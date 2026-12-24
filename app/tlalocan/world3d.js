@@ -1,5 +1,10 @@
 // app/tlalocan/world3d.js
-// TLALOCAN 3D scene — procedural, no external assets.
+// TLALOCAN 3D scene — catalog texture wraps on every surface
+// (Merlin, Dec 23 2026: "Wrap tlalocan"),
+// mirrored in every edge, register in lib/tlalocan/wraps.js. The
+// river/pools already wore the blue scratched wrap, the temple
+// tiers the green one, the arches the gold one; everything else
+// bare now wears its catalog wrap too. No bare flat colours.
 //
 // Tlaloc's paradise — rain, green water, and flowers that never fade. First-person walk; the camera rig lives here too so
 // the page shell stays lean. Bright higher realm: sunlight and
@@ -39,6 +44,7 @@ import {
   right,
   stepPosition,
 } from '@/lib/tlalocan/world';
+import { TLALOCAN_WRAPS } from '@/lib/tlalocan/wraps';
 import DayNightRig from '@/components/DayNightRig';
 import StreamingGround from '@/components/afterlife/StreamingGround';
 import ShadeFigure from '@/components/afterlife/ShadeFigure';
@@ -48,34 +54,55 @@ const PALE_STONE = '#b8b0a0';
 const LEAF = '#2f7a3d';
 const PORTAL_GLOW = '#34d399';
 
-// --- canvas textures (procedural, seeded) ---------------------------------
+// --- texture wraps (Merlin, Dec 23 2026) -------------------------------
+//
+// Every mesh material in this scene is born in wrapMat/wrapBasic
+// below (or the older scratched/gold wrap hooks): a catalog wrap
+// from lib/tlalocan/wraps.js, mirrored in every edge, repeat scaled
+// to the surface. Tint rides on top of the wrap — portal greens,
+// lantern hues — never instead of it.
 
-function groundTexture() {
-  const c = document.createElement('canvas');
-  c.width = 1024;
-  c.height = 1024;
-  const g = c.getContext('2d');
-  g.fillStyle = '#0d1f12';
-  g.fillRect(0, 0, 1024, 1024);
-  // Speckled bright ground.
-  for (let i = 0; i < 9000; i += 1) {
-    const v = 40 + Math.floor(Math.random() * 40);
-    g.fillStyle = `rgb(${Math.floor(v * 0.8)},${v},${Math.floor(v * 0.9)})`;
-    g.fillRect(Math.random() * 1024, Math.random() * 1024, 2, 2);
+const textureCache = new Map();
+function loadWrap(file) {
+  if (!textureCache.has(file)) {
+    const tex = new THREE.TextureLoader().load(file);
+    tex.wrapS = THREE.MirroredRepeatWrapping;
+    tex.wrapT = THREE.MirroredRepeatWrapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    textureCache.set(file, tex);
   }
-  // Soft pale patches — sunlit grass, petals, cloud-shade.
-  for (let i = 0; i < 40; i += 1) {
-    g.fillStyle = `rgba(255, 255, 240, ${0.03 + Math.random() * 0.05})`;
-    g.beginPath();
-    g.arc(Math.random() * 1024, Math.random() * 1024, 20 + Math.random() * 60, 0, Math.PI * 2);
-    g.fill();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(6, 6);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  return textureCache.get(file);
+}
+
+function wrapTexture(file, repeatX = 1, repeatY = 1) {
+  const tex = loadWrap(file).clone();
+  tex.wrapS = THREE.MirroredRepeatWrapping;
+  tex.wrapT = THREE.MirroredRepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.needsUpdate = true;
   return tex;
+}
+
+const materialCache = new Map();
+function wrapMat(file, repeatX = 1, repeatY = 1, opts = {}) {
+  const key = `std|${file}|${repeatX}|${repeatY}|${JSON.stringify(opts)}`;
+  if (!materialCache.has(key)) {
+    materialCache.set(key, new THREE.MeshStandardMaterial({
+      map: wrapTexture(file, repeatX, repeatY), roughness: 0.9, metalness: 0, ...opts,
+    }));
+  }
+  return materialCache.get(key);
+}
+
+function wrapBasic(file, repeatX = 1, repeatY = 1, opts = {}) {
+  const key = `basic|${file}|${repeatX}|${repeatY}|${JSON.stringify(opts)}`;
+  if (!materialCache.has(key)) {
+    materialCache.set(key, new THREE.MeshBasicMaterial({
+      map: wrapTexture(file, repeatX, repeatY), ...opts,
+    }));
+  }
+  return materialCache.get(key);
 }
 
 function riverTexture() {
@@ -95,8 +122,8 @@ function riverTexture() {
     g.stroke();
   }
   const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
+  tex.wrapS = THREE.MirroredRepeatWrapping;
+  tex.wrapT = THREE.MirroredRepeatWrapping;
   tex.repeat.set(4, 1);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -128,7 +155,7 @@ const regionLabelStyle = {
 // --- static pieces ----------------------------------------------------------
 
 function Ground({ playerRef }) {
-  const tex = useMemo(() => groundTexture(), []);
+  const tex = useMemo(() => wrapTexture(TLALOCAN_WRAPS.ground, 6, 6), []);
   // ENDLESS (Merlin, Nov 18, 2026): the fixed r=400 disc is gone —
   // the same floor streams in chunks around the walker (the shared
   // StreamingGround samples the old disc's UVs, so the home region
@@ -178,8 +205,8 @@ function River({reduced}) {
   const blueRiverTex = useMemo(() => {
     if (!blueTex) return null;
     const t = blueTex.clone();
-    t.wrapS = THREE.RepeatWrapping;
-    t.wrapT = THREE.RepeatWrapping;
+    t.wrapS = THREE.MirroredRepeatWrapping;
+    t.wrapT = THREE.MirroredRepeatWrapping;
     t.repeat.set(4, 1);
     t.needsUpdate = true;
     return t;
@@ -218,7 +245,7 @@ function Bridge() {
       {slabs.map((x) => (
         <mesh key={x} position={[x, 0.3, 0]}>
           <boxGeometry args={[3.2, 0.6, 38]} />
-          <meshStandardMaterial color={STONE} roughness={0.9} />
+          <primitive object={wrapMat(TLALOCAN_WRAPS.stone, 1, 8)} attach="material" />
         </mesh>
       ))}
     </group>
@@ -232,16 +259,16 @@ function Gates() {
       {[-6, 6].map((x) => (
         <mesh key={x} position={[x, 7, 0]}>
           <boxGeometry args={[3, 14, 3]} />
-          <meshStandardMaterial color={PALE_STONE} roughness={0.85} />
+          <primitive object={wrapMat(TLALOCAN_WRAPS.sandstone, 1, 3, { roughness: 0.85 })} attach="material" />
         </mesh>
       ))}
       <mesh position={[0, 14.5, 0]}>
         <boxGeometry args={[15, 2, 3]} />
-        <meshStandardMaterial color={PALE_STONE} roughness={0.85} />
+        <primitive object={wrapMat(TLALOCAN_WRAPS.sandstone, 4, 1, { roughness: 0.85 })} attach="material" />
       </mesh>
       <mesh position={[0, 13.2, 0]}>
         <boxGeometry args={[11, 0.5, 0.4]} />
-        <meshBasicMaterial color="#34d399" />
+        <primitive object={wrapBasic(TLALOCAN_WRAPS.portalGlow, 6, 1, { color: '#34d399' })} attach="material" />
       </mesh>
       <Html center distanceFactor={120} position={[0, 17, 0]} zIndexRange={[20, 0]} style={regionLabelStyle}>
         The Rain Gates
@@ -281,11 +308,11 @@ function Center() {
       </mesh>
       <mesh position={[0, 19, 0]}>
         <coneGeometry args={[3.5, 5, 4]} />
-        <meshStandardMaterial color="#f5c542" roughness={0.4} metalness={0.5} />
+        <primitive object={wrapMat(TLALOCAN_WRAPS.goldCap, 2, 1, { color: '#f5c542', roughness: 0.4, metalness: 0.5 })} attach="material" />
       </mesh>
       <mesh position={[0, 6, 13]}>
         <boxGeometry args={[6, 8, 2]} />
-        <meshStandardMaterial color="#2a1f14" roughness={0.9} />
+        <primitive object={wrapMat(TLALOCAN_WRAPS.obsidian, 1, 2, { color: '#8a6a4a' })} attach="material" />
       </mesh>
       <Html center distanceFactor={140} position={[0, 26, 0]} zIndexRange={[20, 0]} style={regionLabelStyle}>
         Tlaloc’s Temple
@@ -310,12 +337,12 @@ function WestRegion({stones, drifters, reduced}) {
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-160, 0.05, -70]}>
         <circleGeometry args={[70, 40]} />
-        <meshStandardMaterial color="#16281a" roughness={1} />
+        <primitive object={wrapMat(TLALOCAN_WRAPS.flowerFields, 10, 10, { color: '#9fd8a8', roughness: 1 })} attach="material" />
       </mesh>
       {stones.map((s) => (
         <mesh key={s.id} position={[s.x, s.h / 2, s.z]} rotation={[0, s.id * 0.7, 0]}>
           <boxGeometry args={[1.2, s.h, 0.8]} />
-          <meshStandardMaterial color={PALE_STONE} roughness={1} />
+          <primitive object={wrapMat(TLALOCAN_WRAPS.greyGreenStone, 1, 2, { roughness: 1 })} attach="material" />
         </mesh>
       ))}
       {westDrifters.map((s, i) => (
@@ -340,17 +367,17 @@ function EastRegion({pillars, drifters}) {
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[160, 0.05, -70]}>
         <circleGeometry args={[70, 40]} />
-        <meshStandardMaterial color="#16281a" roughness={1} />
+        <primitive object={wrapMat(TLALOCAN_WRAPS.rainGardens, 10, 10, { color: '#7fae8a', roughness: 1 })} attach="material" />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[160, 0.08, -70]}>
         <circleGeometry args={[12, 24]} />
-        <meshBasicMaterial color="#34d399" transparent opacity={0.35} />
+        <primitive object={wrapBasic(TLALOCAN_WRAPS.rainGlow, 3, 3, { color: '#34d399', transparent: true, opacity: 0.35 })} attach="material" />
       </mesh>
       <pointLight position={[160, 10, -70]} color="#34d399" intensity={45} distance={95} />
       {pillars.map((p) => (
         <mesh key={p.id} position={[p.x, p.h / 2, p.z]}>
           <cylinderGeometry args={[0.9, 1.1, p.h, 10]} />
-          <meshStandardMaterial color="#e8e0cc" roughness={0.9} />
+          <primitive object={wrapMat(TLALOCAN_WRAPS.sandstone, 2, 3, { color: '#e8e0cc' })} attach="material" />
         </mesh>
       ))}
       {drifters.filter((s) => s.id.startsWith('e')).map((s, i) => (
@@ -378,21 +405,21 @@ function NorthRegion({pits, drifters, reduced}) {
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.05, -230]}>
         <circleGeometry args={[80, 40]} />
-        <meshStandardMaterial color="#16281a" roughness={1} />
+        <primitive object={wrapMat(TLALOCAN_WRAPS.greenLake, 10, 10, { color: '#5f9e7d', roughness: 0.6 })} attach="material" />
       </mesh>
       <pointLight position={[0, 8, -230]} color="#34d399" intensity={55} distance={110} />
       {pits.map((p) => (
         <group key={p.id} position={[p.x, 0, p.z]}>
           <mesh position={[0, 0.1, 0]} rotation={[-Math.PI / 2, 0, 0]}>
             <circleGeometry args={[p.r * 1.6, 20]} />
-            <meshBasicMaterial color="#2fae7d" transparent opacity={0.3} />
+            <primitive object={wrapBasic(TLALOCAN_WRAPS.waterFlow, 2, 2, { color: '#2fae7d', transparent: true, opacity: 0.3 })} attach="material" />
           </mesh>
           <mesh
             ref={(m) => { pitRefs.current[p.id] = m; }}
             position={[0, 1.8, 0]}
           >
             <coneGeometry args={[p.r * 0.7, 3.6, 8]} />
-            <meshBasicMaterial color="#34d399" transparent opacity={0.85} />
+            <primitive object={wrapBasic(TLALOCAN_WRAPS.rainGlow, 2, 1, { color: '#34d399', transparent: true, opacity: 0.85 })} attach="material" />
           </mesh>
         </group>
       ))}
@@ -414,7 +441,7 @@ function PortalArches() {
         <group key={p.key} position={[p.x, 0, p.z]}>
           <mesh position={[0, 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]}>
             <circleGeometry args={[4.2, 24]} />
-            <meshBasicMaterial color={PORTAL_GLOW} transparent opacity={0.16} />
+            <primitive object={wrapBasic(TLALOCAN_WRAPS.portalGlow, 2, 2, { color: PORTAL_GLOW, transparent: true, opacity: 0.16 })} attach="material" />
           </mesh>
           {[-3.2, 3.2].map((x) => (
             <mesh key={x} position={[x, 4, 0]}>
@@ -428,11 +455,11 @@ function PortalArches() {
           </mesh>
           <mesh position={[0, 3.6, 0.1]}>
             <circleGeometry args={[2.6, 24]} />
-            <meshBasicMaterial color={PORTAL_GLOW} transparent opacity={0.55} side={THREE.DoubleSide} />
+            <primitive object={wrapBasic(TLALOCAN_WRAPS.portalGlow, 1, 1, { color: PORTAL_GLOW, transparent: true, opacity: 0.55, side: THREE.DoubleSide })} attach="material" />
           </mesh>
           <mesh position={[0, 3.6, 0.15]}>
             <circleGeometry args={[1.5, 24]} />
-            <meshBasicMaterial color="#ffffff" transparent opacity={0.4} side={THREE.DoubleSide} />
+            <primitive object={wrapBasic(TLALOCAN_WRAPS.portalHeart, 1, 1, { transparent: true, opacity: 0.4, side: THREE.DoubleSide })} attach="material" />
           </mesh>
           <Html center distanceFactor={80} position={[0, 10.4, 0]} zIndexRange={[20, 0]} style={portalLabelStyle}>
             {p.label}
@@ -466,24 +493,24 @@ function EntryPortal() {
       {stones.map((s) => (
         <mesh key={s.key} position={[s.x, 0.8, s.z]}>
           <boxGeometry args={[1.4, 1.6, 1]} />
-          <meshStandardMaterial color={STONE} roughness={0.9} />
+          <primitive object={wrapMat(TLALOCAN_WRAPS.stone, 1, 1)} attach="material" />
         </mesh>
       ))}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.1, 0]}>
         <circleGeometry args={[3, 20]} />
-        <meshBasicMaterial color={PORTAL_GLOW} transparent opacity={0.55} />
+        <primitive object={wrapBasic(TLALOCAN_WRAPS.portalGlow, 2, 2, { color: PORTAL_GLOW, transparent: true, opacity: 0.55 })} attach="material" />
       </mesh>
       <mesh position={[0, 4.5, 0]}>
         <torusGeometry args={[ENTRY_PORTAL.radius, 0.7, 12, 32]} />
-        <meshStandardMaterial color={STONE} roughness={0.9} />
+        <primitive object={wrapMat(TLALOCAN_WRAPS.stone, 8, 1)} attach="material" />
       </mesh>
       <mesh position={[0, 4.5, 0]}>
         <circleGeometry args={[3.6, 32]} />
-        <meshBasicMaterial color={PORTAL_GLOW} transparent opacity={0.6} side={THREE.DoubleSide} />
+        <primitive object={wrapBasic(TLALOCAN_WRAPS.portalGlow, 1, 1, { color: PORTAL_GLOW, transparent: true, opacity: 0.6, side: THREE.DoubleSide })} attach="material" />
       </mesh>
       <mesh position={[0, 4.5, 0.05]}>
         <circleGeometry args={[2.2, 32]} />
-        <meshBasicMaterial color="#ffffff" transparent opacity={0.45} side={THREE.DoubleSide} />
+        <primitive object={wrapBasic(TLALOCAN_WRAPS.portalHeart, 1, 1, { transparent: true, opacity: 0.45, side: THREE.DoubleSide })} attach="material" />
       </mesh>
       {/* The name rides low, as a plaque at the portal's foot: a label
           above the ring is clipped by the viewport edge at spawn (the
@@ -538,11 +565,11 @@ function Torches({reduced}) {
           <group key={torch.id} position={[torch.x, 0, torch.z]}>
             <mesh position={[0, 1.1, 0]}>
               <cylinderGeometry args={[0.06, 0.08, 2.2, 8]} />
-              <meshStandardMaterial color="#3a3a30" roughness={0.9} />
+              <primitive object={wrapMat(TLALOCAN_WRAPS.obsidian, 1, 2, { color: '#9a9a8a' })} attach="material" />
             </mesh>
             <mesh position={[0, 2.25, 0]} rotation={[Math.PI, 0, 0]}>
               <coneGeometry args={[0.17, 0.2, 8]} />
-              <meshStandardMaterial color="#3a3a30" roughness={0.9} />
+              <primitive object={wrapMat(TLALOCAN_WRAPS.obsidian, 1, 1, { color: '#9a9a8a' })} attach="material" />
             </mesh>
             {/* glow-orb: bright sphere + halo, breathing with the light */}
             <group
@@ -551,11 +578,11 @@ function Torches({reduced}) {
             >
               <mesh>
                 <sphereGeometry args={[0.22, 12, 10]} />
-                <meshBasicMaterial color={colors.core} />
+                <primitive object={wrapBasic(TLALOCAN_WRAPS.portalGlow, 1, 1, { color: colors.core })} attach="material" />
               </mesh>
               <mesh>
                 <sphereGeometry args={[0.38, 12, 10]} />
-                <meshBasicMaterial color={colors.flame} transparent opacity={0.45} />
+                <primitive object={wrapBasic(TLALOCAN_WRAPS.portalGlow, 1, 1, { color: colors.flame, transparent: true, opacity: 0.45 })} attach="material" />
               </mesh>
             </group>
             {torch.lit && (

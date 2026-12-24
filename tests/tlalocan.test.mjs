@@ -351,3 +351,26 @@ test('the entry portal is a named ring in the scene graph, distinct from the arc
 test('portal trigger radius is a short walk, not a teleport', () => {
   assert.ok(PORTAL_TRIGGER_RADIUS >= 3 && PORTAL_TRIGGER_RADIUS <= 6);
 });
+
+test('every surface wears a catalog wrap, mirrored in every edge (Merlin Dec 23 2026)', async () => {
+  const { TLALOCAN_WRAPS } = await import('../lib/tlalocan/wraps.js');
+  const files = Object.values(TLALOCAN_WRAPS);
+  assert.ok(files.length >= 12, 'wrap register covers the realm');
+  for (const f of files) {
+    assert.ok(existsSync(`public${f}`), `wrap file exists: ${f}`);
+  }
+  // The scene is born in the wrap helpers; no bare flat colours left.
+  assert.ok(sceneSrc.includes('TLALOCAN_WRAPS'), 'scene reads the wrap register');
+  assert.ok(sceneSrc.includes('MirroredRepeatWrapping'), 'mirrored in every edge');
+  assert.ok(!sceneSrc.replaceAll('MirroredRepeatWrapping', '').includes('RepeatWrapping'),
+    'no plain repeat wrapping left');
+  assert.ok(!sceneSrc.includes('<meshBasicMaterial color'), 'no bare basic materials');
+  assert.ok(!sceneSrc.includes('groundTexture'), 'canvas ground replaced by jungle-floor wrap');
+  // The 9 remaining standard-material JSX tags are the older wrap
+  // hooks: pools x2 + river (blue scratched), temple tiers x4
+  // (green scratched), portal arches x2 (gold).
+  assert.equal(sceneSrc.split('<meshStandardMaterial').length - 1, 9);
+  assert.ok(sceneSrc.includes("useScratchedMaterial('blue'"), 'pools keep blue wrap');
+  assert.ok(sceneSrc.includes("useScratchedMaterial('green'"), 'tiers keep green wrap');
+  assert.ok(sceneSrc.includes('useGoldArchMaterial'), 'arches keep gold wrap');
+});
