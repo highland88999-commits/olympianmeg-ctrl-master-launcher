@@ -72,48 +72,96 @@ function getBest() {
 // Menu / waiting / game-over screens
 // ---------------------------------------------------------------------------
 
+// Merlin, Dec 24 2026: wraps for the ENTIRE menu — background,
+// buttons and the letters that make up the words. Every surface wears
+// a catalog Dutchman wrap (cover, so no seam ever shows); tint rides
+// over the wrap for readability, never instead of it. Letters are
+// filled with the graphic itself via background-clip: text.
+function menuWrapBg(file, overlay) {
+  return {
+    backgroundImage: `linear-gradient(${overlay}), url(${file})`,
+    backgroundSize: 'cover',
+    backgroundPosition: 'center',
+    backgroundRepeat: 'no-repeat',
+  };
+}
+
+function menuWrapText(file, tint, shadow = 'drop-shadow(0 1px 2px rgba(0,0,0,0.9))') {
+  return {
+    backgroundImage: `linear-gradient(${tint}), url(${file})`,
+    backgroundSize: 'cover',
+    backgroundPosition: 'center',
+    WebkitBackgroundClip: 'text',
+    backgroundClip: 'text',
+    color: 'transparent',
+    WebkitTextFillColor: 'transparent',
+    filter: shadow,
+  };
+}
+
 function MenuScreen({ best, joinCode, setJoinCode, onSolo, onCreate, onJoin, duelError }) {
   return (
-    <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-5 bg-[#020608]/95 px-6 text-center">
-      <p className="text-[11px] tracking-[0.5em] text-emerald-300/70">THE CURSED SEA</p>
-      <h1 className="text-4xl font-black tracking-wide text-emerald-100" style={{ textShadow: '0 0 24px rgba(0,255,160,0.45)' }}>
+    <div
+      className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-5 overflow-y-auto px-6 py-10 text-center"
+      style={{
+        backgroundImage: `linear-gradient(rgba(1,10,14,0.72), rgba(1,16,20,0.86)), url(${DUTCHMAN_WRAPS.sky}), url(${DUTCHMAN_WRAPS.sea})`,
+        backgroundSize: 'cover, cover, cover',
+        backgroundPosition: 'center, center top, center bottom',
+        backgroundRepeat: 'no-repeat',
+      }}
+    >
+      <style>{`.dutchman-code-input::placeholder { background-image: linear-gradient(rgba(255,236,190,0.75), rgba(255,236,190,0.75)), url(${DUTCHMAN_WRAPS.gold}); background-size: cover; -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; }`}</style>
+      <p className="text-[11px] font-bold tracking-[0.5em]" style={menuWrapText(DUTCHMAN_WRAPS.gold, 'rgba(255,240,200,0.45), rgba(255,240,200,0.45)')}>THE CURSED SEA</p>
+      <h1
+        className="text-4xl font-black tracking-wide"
+        style={menuWrapText(DUTCHMAN_WRAPS.sea, 'rgba(190,255,228,0.52), rgba(120,255,205,0.30)', 'drop-shadow(0 0 18px rgba(0,255,170,0.45)) drop-shadow(0 2px 3px rgba(0,0,0,0.9))')}
+      >
         THE FLYING<br />DUTCHMAN
       </h1>
-      <p className="max-w-sm text-sm text-zinc-400">
+      <p className="max-w-sm text-sm font-semibold leading-relaxed" style={menuWrapText(DUTCHMAN_WRAPS.sail, 'rgba(245,248,240,0.68), rgba(245,248,240,0.68)')}>
         Crew the Dutchman. Sail the storm. Sink ghost ships with your broadsides
         and claim their souls to man your guns.
       </p>
-      {best > 0 && <p className="text-xs text-amber-300/80">BEST VOYAGE — {best} SOULS</p>}
+      {best > 0 && <p className="text-xs font-black tracking-widest" style={menuWrapText(DUTCHMAN_WRAPS.gold, 'rgba(255,240,200,0.5), rgba(255,240,200,0.5)')}>BEST VOYAGE — {best} SOULS</p>}
       <button
         type="button" onClick={onSolo}
-        className="w-64 rounded-xl bg-emerald-500/90 py-4 text-base font-black tracking-[0.2em] text-black hover:bg-emerald-400"
+        className="w-64 rounded-xl border border-emerald-200/70 py-4 text-base font-black tracking-[0.2em] shadow-[0_0_28px_rgba(0,255,170,0.35)] transition hover:brightness-125"
+        style={menuWrapBg(DUTCHMAN_WRAPS.sea, 'rgba(0,120,80,0.45), rgba(0,60,50,0.55)')}
       >
-        ⚓ SOLO VOYAGE
+        ⚓ <span style={menuWrapText(DUTCHMAN_WRAPS.gold, 'rgba(255,246,214,0.62), rgba(255,246,214,0.62)')}>SOLO VOYAGE</span>
       </button>
-      <div className="mt-2 flex w-64 flex-col gap-2 border-t border-zinc-800 pt-4">
-        <p className="text-[11px] tracking-[0.3em] text-zinc-500">DUEL ANOTHER CAPTAIN</p>
+      <div
+        className="mt-2 flex w-64 flex-col gap-2 pt-4"
+        style={{ borderTop: '2px solid transparent', borderImage: `url(${DUTCHMAN_WRAPS.gold}) 30 stretch` }}
+      >
+        <p className="text-[11px] font-bold tracking-[0.3em]" style={menuWrapText(DUTCHMAN_WRAPS.sail, 'rgba(240,244,238,0.62), rgba(240,244,238,0.62)')}>DUEL ANOTHER CAPTAIN</p>
         <button
           type="button" onClick={onCreate}
-          className="rounded-xl border border-red-400/60 bg-red-950/40 py-3 text-sm font-black tracking-[0.2em] text-red-200 hover:bg-red-900/50"
+          className="rounded-xl border border-red-300/70 py-3 text-sm font-black tracking-[0.2em] shadow-[0_0_22px_rgba(255,60,60,0.28)] transition hover:brightness-125"
+          style={menuWrapBg(DUTCHMAN_WRAPS.kraken, 'rgba(120,10,20,0.55), rgba(50,0,10,0.68)')}
         >
-          ⚔ CREATE DUEL
+          ⚔ <span style={menuWrapText(DUTCHMAN_WRAPS.gold, 'rgba(255,226,214,0.66), rgba(255,226,214,0.66)')}>CREATE DUEL</span>
         </button>
         <div className="flex gap-2">
-          <input
-            value={joinCode} onChange={(e) => setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}
-            placeholder="CODE" aria-label="Duel code"
-            className="w-24 rounded-lg border border-zinc-700 bg-black/60 px-3 py-3 text-center text-lg font-black tracking-[0.3em] text-zinc-100"
-          />
+          <div className="w-24 rounded-lg border border-amber-200/60" style={menuWrapBg(DUTCHMAN_WRAPS.darkWood, 'rgba(0,0,0,0.55), rgba(0,0,0,0.65)')}>
+            <input
+              value={joinCode} onChange={(e) => setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}
+              placeholder="CODE" aria-label="Duel code"
+              className="dutchman-code-input w-full bg-transparent px-3 py-3 text-center text-lg font-black tracking-[0.3em] outline-none"
+              style={{ ...menuWrapText(DUTCHMAN_WRAPS.gold, 'rgba(255,240,200,0.58), rgba(255,240,200,0.58)'), caretColor: '#ffe9b0' }}
+            />
+          </div>
           <button
             type="button" onClick={onJoin}
-            className="flex-1 rounded-xl border border-zinc-600 bg-zinc-800/60 py-3 text-sm font-black tracking-[0.2em] text-zinc-100 hover:bg-zinc-700/60"
+            className="flex-1 rounded-xl border border-amber-100/50 py-3 text-sm font-black tracking-[0.2em] transition hover:brightness-125"
+            style={menuWrapBg(DUTCHMAN_WRAPS.deck, 'rgba(10,24,30,0.42), rgba(4,12,16,0.58)')}
           >
-            JOIN
+            <span style={menuWrapText(DUTCHMAN_WRAPS.sail, 'rgba(250,252,246,0.72), rgba(250,252,246,0.72)')}>JOIN</span>
           </button>
         </div>
-        {duelError && <p className="text-xs text-red-300">{duelError}</p>}
+        {duelError && <p className="text-xs font-bold" style={menuWrapText(DUTCHMAN_WRAPS.kraken, 'rgba(255,190,190,0.72), rgba(255,190,190,0.72)')}>{duelError}</p>}
       </div>
-      <p className="mt-2 max-w-xs text-[11px] leading-relaxed text-zinc-600">
+      <p className="mt-2 max-w-xs text-[11px] font-semibold leading-relaxed" style={menuWrapText(DUTCHMAN_WRAPS.sea, 'rgba(225,246,238,0.66), rgba(225,246,238,0.66)')}>
         Helm with the left stick · trim sails for the wind · broadsides with PORT / STBD.
         Running before the wind is fastest — never sail straight into it.
       </p>

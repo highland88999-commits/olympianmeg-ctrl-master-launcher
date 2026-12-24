@@ -1,6 +1,7 @@
 // tests/flying-dutchman-wraps.test.mjs
 // Merlin, Dec 23 2026: "Wrap the Flying Dutchman and perfect that
-// world". Pins: every wrap file exists in public/, every mesh
+// world"; Dec 24: wraps for the entire menu, background to buttons
+// to the letters. Pins: every wrap file exists in public/, every mesh
 // material in the world builders carries a map (zero bare flat
 // colours), wraps mirror in every edge, gameplay controls are plain
 // circle orbs (no rectangles), fullscreen on sail, and non-default
@@ -83,4 +84,31 @@ test('gameplay controls are plain circle orbs, fullscreen on sail', () => {
   assert.match(page, /function goFullscreen\(\)/);
   assert.match(page, /function startSolo\(\) \{\s*goFullscreen\(\);/);
   assert.ok(!/requestFullscreen[\s\S]{0,200}button/i.test(page), 'no fullscreen button');
+});
+
+test('entire menu wrapped: background, buttons, letters', () => {
+  const menu = page.slice(page.indexOf('function menuWrapBg'), page.indexOf('function WaitingScreen'));
+  assert.ok(menu.length > 0, 'menu wrap helpers present');
+  // Background wears storm sky + sea wraps.
+  assert.match(menu, /DUTCHMAN_WRAPS\.sky/);
+  assert.match(menu, /DUTCHMAN_WRAPS\.sea/);
+  // Letters are filled with the graphic itself.
+  assert.match(menu, /WebkitBackgroundClip: 'text'/);
+  assert.match(menu, /backgroundClip: 'text'/);
+  assert.match(menu, /WebkitTextFillColor: 'transparent'/);
+  for (const label of ['THE CURSED SEA', 'THE FLYING', 'SOLO VOYAGE', 'DUEL ANOTHER CAPTAIN', 'CREATE DUEL', 'JOIN']) {
+    assert.ok(menu.includes(label), `menu label missing: ${label}`);
+  }
+  // Buttons + code input wear wraps (sea / kraken / deck / dark wood).
+  for (const wrap of ['sea', 'kraken', 'deck', 'darkWood', 'gold', 'sail']) {
+    assert.ok(menu.includes(`DUTCHMAN_WRAPS.${wrap}`), `menu missing ${wrap} wrap`);
+  }
+  assert.match(menu, /menuWrapBg\(DUTCHMAN_WRAPS\.sea/);
+  assert.match(menu, /menuWrapBg\(DUTCHMAN_WRAPS\.kraken/);
+  assert.match(menu, /menuWrapBg\(DUTCHMAN_WRAPS\.deck/);
+  assert.match(menu, /dutchman-code-input::placeholder/);
+  // No bare flat-colour menu surfaces left.
+  for (const flat of ['bg-[#020608]', 'bg-emerald-500', 'bg-red-950', 'bg-black/60', 'bg-zinc-800', 'text-emerald-100', 'text-zinc-400']) {
+    assert.ok(!menu.includes(flat), `flat menu surface left: ${flat}`);
+  }
 });
