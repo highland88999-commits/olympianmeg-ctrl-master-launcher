@@ -302,3 +302,36 @@ test('validateScore rejects bad bodies', () => {
   assert.equal(validateScore({ username: 'X', total_ms: 182400, best_lap_ms: 58100, racers: 5 }).ok, false);
   assert.equal(validateScore({ username: 'X', total_ms: 182400.5, best_lap_ms: 58100, racers: 6 }).ok, false);
 });
+
+// ------------------------------------------------- wraps + fullscreen
+// Merlin, Dec 23 2026: "Wrap this world and make it a full screen
+// experience. (Keep it simple)".
+import { existsSync, readFileSync } from 'node:fs';
+import { TIDAL_WRAPS } from '../lib/tidal-rush/wraps.js';
+
+test('every tidal wrap file exists in public/', () => {
+  for (const [name, file] of Object.entries(TIDAL_WRAPS)) {
+    assert.ok(file.startsWith('/textures/'), `${name} is a catalog texture`);
+    assert.ok(existsSync(new URL(`../public${file}`, import.meta.url)), `${name}: ${file}`);
+  }
+});
+
+test('scene wears wraps on every surface, mirrored, no bare colours', () => {
+  const scene = readFileSync(new URL('../components/tidal-rush/TidalRushScene.jsx', import.meta.url), 'utf8');
+  assert.match(scene, /MirroredRepeatWrapping/, 'mirrored every edge');
+  assert.match(scene, /TIDAL_WRAPS\.sea/, 'sea wrapped');
+  assert.match(scene, /TIDAL_WRAPS\.sky/, 'sky wrapped');
+  for (const key of ['sand', 'island', 'buoy', 'archPost', 'archBanner', 'orb', 'spray', 'hull', 'deck', 'rider']) {
+    assert.match(scene, new RegExp(`TIDAL_WRAPS\\.${key}`), `${key} wrapped`);
+  }
+  assert.doesNotMatch(scene, /<meshStandardMaterial color=/, 'no bare flat-colour standard material');
+  assert.doesNotMatch(scene, /<meshBasicMaterial color=/, 'no bare flat-colour basic material');
+});
+
+test('page is a simple fullscreen experience', () => {
+  const page = readFileSync(new URL('../app/tidal-rush/page.jsx', import.meta.url), 'utf8');
+  assert.match(page, /fixed inset-0/, 'sea fills the screen');
+  assert.match(page, /requestFullscreen/, 'fullscreen on start');
+  assert.doesNotMatch(page, /aspect-\[/, 'no boxed play field');
+  assert.doesNotMatch(page, /max-w-4xl/, 'no page column');
+});

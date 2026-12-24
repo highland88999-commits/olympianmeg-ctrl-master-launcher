@@ -5,12 +5,17 @@
 // boost, and a missed gate costs 3 seconds. Global leaderboard (honest
 // offline fallback to this device), swipe / hold-button / keyboard
 // controls, synthesized engine + sea sound, and haptics throughout.
+//
+// Merlin, Dec 23 2026: "Wrap this world and make it a full screen
+// experience. (Keep it simple)". The sea fills the whole screen —
+// info strip across the top, plain circle orbs across the bottom,
+// fullscreen on START RACE, no boxed play field, no header/footer.
+// Every 3D surface is texture-wrapped (see TidalRushScene).
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { BackButton } from '@/components/ui';
 import {
   ChevronLeft,
   ChevronRight,
@@ -81,6 +86,7 @@ export default function TidalRushPage() {
   const pausedRef = useRef(false);
   const wasBoostingRef = useRef(false);
   const togglePauseRef = useRef(null);
+  const containerRef = useRef(null);
 
   const [uiPhase, setUiPhase] = useState('menu'); // menu | race | paused | finished
   const [racerCount, setRacerCount] = useState(6);
@@ -294,6 +300,11 @@ export default function TidalRushPage() {
 
   const startRace = useCallback(() => {
     soundRef.current.unlock();
+    // Fullscreen experience: the sea takes the whole screen on start.
+    const el = containerRef.current;
+    if (el && el.requestFullscreen && !document.fullscreenElement) {
+      el.requestFullscreen().catch(() => {});
+    }
     soundRef.current.engineStop();
     stateRef.current = createRace({ racerCount });
     setResults(null);
@@ -415,7 +426,7 @@ export default function TidalRushPage() {
     'rounded-full border border-cyan-200/25 bg-slate-950/60 p-2 text-cyan-100 backdrop-blur transition hover:border-cyan-300/70 hover:text-white active:scale-90';
 
   return (
-    <main className="min-h-screen bg-[linear-gradient(180deg,#04101d_0%,#06283d_55%,#020a14_100%)] text-zinc-100">
+    <main ref={containerRef} className="fixed inset-0 overflow-hidden bg-[#06283d] text-zinc-100">
       <style>{`
         @keyframes tr-count-pop { 0% { transform: scale(1.9); opacity: 0; } 25% { opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
         @keyframes tr-rise { from { transform: translateY(14px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
@@ -426,42 +437,40 @@ export default function TidalRushPage() {
         .tr-flash { animation: tr-flash 1.4s ease-out forwards; }
       `}</style>
 
-      <div className="mx-auto flex max-w-4xl flex-col px-3 pb-10 pt-4 sm:px-4">
-        {/* Header */}
-        <div className="mb-3 flex items-center justify-between">
-          <BackButton />
-          <h1 className="bg-gradient-to-r from-cyan-300 via-sky-200 to-amber-300 bg-clip-text text-center font-['Orbitron'] text-xl font-black tracking-[0.28em] text-transparent drop-shadow-[0_0_18px_rgba(34,211,238,0.35)] sm:text-2xl">
+      {/* The sea, edge to edge */}
+      <div
+        className="absolute inset-0 touch-none select-none"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+      >
+        <TidalRushCanvas stateRef={stateRef} />
+      </div>
+
+      {/* Info strip across the top */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-3">
+        <Link
+          href="/hub"
+          aria-label="Back to hub"
+          className="pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-cyan-200/25 bg-slate-950/60 text-lg text-cyan-100 backdrop-blur active:scale-90"
+        >
+          ‹
+        </Link>
+
+        {uiPhase === 'menu' ? (
+          <h1 className="pt-1 text-center font-['Orbitron'] text-xl font-black tracking-[0.28em] text-white drop-shadow-[0_0_18px_rgba(34,211,238,0.6)] sm:text-2xl">
             TIDAL&nbsp;RUSH
           </h1>
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'} className={iconBtn}>
-              {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
-            </button>
-            {inRace && (
-              <button type="button" onClick={togglePause} aria-label={uiPhase === 'paused' ? 'Resume' : 'Pause'} className={iconBtn}>
-                {uiPhase === 'paused' ? <Play size={16} /> : <Pause size={16} />}
-              </button>
-            )}
-            <button type="button" onClick={openBoard} aria-label="Leaderboard" className={`${iconBtn} hover:border-amber-300/70 hover:text-amber-200`}>
-              <Trophy size={16} />
-            </button>
-          </div>
-        </div>
-
-        {/* HUD */}
-        {uiPhase !== 'menu' && (
-          <div className="tr-rise mb-3 grid grid-cols-[auto_1fr_auto] items-center gap-3 rounded-2xl border border-cyan-200/15 bg-slate-950/70 px-4 py-2.5 shadow-[0_8px_30px_rgba(0,0,0,0.45)] backdrop-blur">
-            <div className="flex items-baseline gap-1.5">
-              <span className="font-['Orbitron'] text-3xl font-black leading-none text-white">
-                {hud.position}
-                <span className="text-base text-cyan-300">
-                  {ordinal(hud.position).replace(/[0-9]/g, '')}
-                </span>
-              </span>
-              <span className="font-mono text-xs text-zinc-400">/ {hud.field}</span>
-            </div>
-            <div className="flex flex-col items-center gap-1.5">
-              <div className="flex items-center gap-3 font-mono text-[11px] uppercase tracking-wider text-zinc-300">
+        ) : (
+          <div className="tr-rise flex min-w-0 flex-1 max-w-md items-center gap-3 rounded-full border border-cyan-200/15 bg-slate-950/70 px-4 py-2 backdrop-blur">
+            <span className="font-['Orbitron'] text-2xl font-black leading-none text-white">
+              {hud.position}
+              <span className="text-sm text-cyan-300">{ordinal(hud.position).replace(/[0-9]/g, '')}</span>
+              <span className="ml-1 font-mono text-[11px] font-normal text-zinc-400">/ {hud.field}</span>
+            </span>
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <div className="flex items-center justify-center gap-3 font-mono text-[11px] uppercase tracking-wider text-zinc-200">
                 <span className="flex items-center gap-1">
                   <Flag size={12} className="text-cyan-300" /> Lap {hud.lap}/{LAPS}
                 </span>
@@ -473,8 +482,7 @@ export default function TidalRushPage() {
                 </span>
                 {hud.style > 0 && <span className="text-amber-300">✦ {hud.style}</span>}
               </div>
-              {/* Boost meter */}
-              <div className="relative h-3.5 w-full max-w-xs overflow-hidden rounded-full border border-cyan-200/25 bg-slate-900">
+              <div className="relative h-3 w-full overflow-hidden rounded-full border border-cyan-200/25 bg-slate-900">
                 <div
                   className={`h-full rounded-full bg-gradient-to-r from-cyan-400 via-sky-300 to-amber-300 transition-[width] duration-150 ${hud.boosting ? 'shadow-[0_0_14px_rgba(34,211,238,0.9)]' : ''}`}
                   style={{
@@ -488,283 +496,278 @@ export default function TidalRushPage() {
                       : {}),
                   }}
                 />
-                <span className="absolute inset-0 flex items-center justify-center gap-1 text-[9px] font-bold uppercase tracking-[0.2em] text-slate-950/70">
-                  <Zap size={9} /> Boost {hud.boost}%
+                <span className="absolute inset-0 flex items-center justify-center gap-1 text-[8px] font-bold uppercase tracking-[0.2em] text-slate-950/70">
+                  <Zap size={8} /> Boost {hud.boost}%
                 </span>
               </div>
-            </div>
-            <div className="text-right font-mono text-[11px] leading-tight text-zinc-400">
-              <span className="block text-zinc-500">FIELD</span>
-              <span className="text-cyan-200">{hud.field} racers</span>
             </div>
           </div>
         )}
 
-        {/* Play field */}
-        <div
-          className="relative aspect-[4/5] w-full touch-none select-none overflow-hidden rounded-3xl border border-cyan-300/25 shadow-[0_0_45px_rgba(14,116,144,0.35),inset_0_0_60px_rgba(0,0,0,0.25)] sm:aspect-[16/10]"
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerUp}
-        >
-          <TidalRushCanvas stateRef={stateRef} />
-
-          {/* Missed-gate flash */}
-          {inRace && hud.missedFlash > 0 && Date.now() - hud.missedFlash < 1500 && (
-            <div key={hud.missedFlash} className="tr-flash pointer-events-none absolute inset-x-0 top-16 flex justify-center">
-              <span className="rounded-full border border-rose-400/60 bg-rose-950/80 px-4 py-1.5 font-['Orbitron'] text-xs font-bold tracking-[0.2em] text-rose-200">
-                GATE MISSED · +3s
-              </span>
-            </div>
+        <div className="pointer-events-auto flex shrink-0 gap-2">
+          <button type="button" onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'} className={iconBtn}>
+            {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+          </button>
+          {inRace && (
+            <button type="button" onClick={togglePause} aria-label={uiPhase === 'paused' ? 'Resume' : 'Pause'} className={iconBtn}>
+              {uiPhase === 'paused' ? <Play size={16} /> : <Pause size={16} />}
+            </button>
           )}
+          <button type="button" onClick={openBoard} aria-label="Leaderboard" className={`${iconBtn} hover:border-amber-300/70 hover:text-amber-200`}>
+            <Trophy size={16} />
+          </button>
+        </div>
+      </div>
 
-          {/* Countdown */}
-          {uiPhase === 'race' && hud.phase === 'countdown' && (
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <span
-                key={hud.countdown}
-                className="tr-count font-['Orbitron'] text-[7rem] font-black leading-none text-white drop-shadow-[0_0_35px_rgba(34,211,238,0.85)] sm:text-[9rem]"
-              >
-                {hud.countdown > 0 ? hud.countdown : 'GO!'}
-              </span>
+      {/* Missed-gate flash */}
+      {inRace && hud.missedFlash > 0 && Date.now() - hud.missedFlash < 1500 && (
+        <div key={hud.missedFlash} className="tr-flash pointer-events-none absolute inset-x-0 top-20 flex justify-center">
+          <span className="rounded-full border border-rose-400/60 bg-rose-950/80 px-4 py-1.5 font-['Orbitron'] text-xs font-bold tracking-[0.2em] text-rose-200">
+            GATE MISSED · +3s
+          </span>
+        </div>
+      )}
+
+      {/* Countdown */}
+      {uiPhase === 'race' && hud.phase === 'countdown' && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <span
+            key={hud.countdown}
+            className="tr-count font-['Orbitron'] text-[7rem] font-black leading-none text-white drop-shadow-[0_0_35px_rgba(34,211,238,0.85)] sm:text-[9rem]"
+          >
+            {hud.countdown > 0 ? hud.countdown : 'GO!'}
+          </span>
+        </div>
+      )}
+
+      {/* Start screen — simple, over the living sea */}
+      {uiPhase === 'menu' && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-5 bg-[linear-gradient(180deg,rgba(2,12,24,0.35),rgba(2,12,24,0.72))] p-5 text-center">
+          <p className="tr-rise max-w-md text-sm leading-relaxed text-cyan-50/95">
+            Thread every <b className="text-orange-300">buoy gate</b> in order, ride the swells,
+            grab <b className="text-cyan-300">boost orbs</b>, and outrun the pack over{' '}
+            <b className="text-amber-300">3 laps</b>. Miss a gate: <b className="text-rose-300">+3 seconds</b>.
+          </p>
+
+          <div className="tr-rise flex flex-col items-center gap-2" style={{ animationDelay: '0.05s' }}>
+            <span className="flex items-center gap-1.5 font-['Orbitron'] text-[10px] font-bold uppercase tracking-[0.3em] text-zinc-200">
+              <Users size={12} className="text-cyan-300" /> Racers on the line
+            </span>
+            <div className="flex gap-2">
+              {RACER_COUNTS.map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => setRacerCount(n)}
+                  aria-pressed={racerCount === n}
+                  aria-label={`${n} racers`}
+                  className={`flex h-14 w-14 items-center justify-center rounded-full border font-['Orbitron'] text-base font-bold backdrop-blur transition-all active:scale-90 ${
+                    racerCount === n
+                      ? 'border-cyan-200 bg-cyan-400/85 text-slate-950 shadow-[0_0_18px_rgba(34,211,238,0.55)]'
+                      : 'border-cyan-200/30 bg-slate-950/60 text-zinc-200'
+                  }`}
+                >
+                  {n}
+                </button>
+              ))}
             </div>
-          )}
+            <span className="text-[11px] text-zinc-300">You + {racerCount - 1} rivals</span>
+          </div>
 
-          {/* Start screen */}
-          {uiPhase === 'menu' && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-[linear-gradient(180deg,rgba(2,12,24,0.55),rgba(2,12,24,0.82))] p-5 text-center backdrop-blur-[2px]">
-              <p className="tr-rise max-w-md text-sm leading-relaxed text-cyan-50/90">
-                Thread every <b className="text-orange-300">buoy gate</b> in order, ride the swells,
-                grab <b className="text-cyan-300">boost orbs</b>, and outrun the pack over{' '}
-                <b className="text-amber-300">3 laps</b>. Miss a gate: <b className="text-rose-300">+3 seconds</b>.
+          <button
+            type="button"
+            onClick={startRace}
+            aria-label="Start race"
+            className="tr-rise flex h-28 w-28 flex-col items-center justify-center gap-1 rounded-full border-2 border-cyan-100/70 bg-gradient-to-br from-cyan-400/90 to-sky-600/90 font-['Orbitron'] text-sm font-black tracking-[0.18em] text-white shadow-[0_0_36px_rgba(34,211,238,0.55)] backdrop-blur transition active:scale-95"
+            style={{ animationDelay: '0.1s' }}
+          >
+            <Play size={26} />
+            START
+            <span className="text-[9px] font-bold tracking-[0.3em] text-cyan-100">RACE</span>
+          </button>
+          <p className="max-w-sm text-[11px] leading-relaxed text-zinc-300">
+            Steer: drag, hold ◀ ▶, or A / D &amp; arrow keys · Boost: hold the ⚡ orb or Space.
+            The glowing cyan gate is always your next one.
+          </p>
+        </div>
+      )}
+
+      {/* Pause */}
+      {uiPhase === 'paused' && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-slate-950/70 p-6 text-center backdrop-blur-sm">
+          <p className="font-['Orbitron'] text-lg font-bold tracking-[0.35em] text-cyan-200">PAUSED</p>
+          <div className="flex flex-wrap justify-center gap-2">
+            <button
+              type="button"
+              onClick={togglePause}
+              className="flex items-center gap-2 rounded-full bg-gradient-to-r from-cyan-400 to-sky-500 px-6 py-2.5 font-['Orbitron'] text-sm font-bold text-slate-950 shadow-[0_0_20px_rgba(34,211,238,0.45)] active:scale-95"
+            >
+              <Play size={15} /> Keep racing
+            </button>
+            <button
+              type="button"
+              onClick={backToMenu}
+              className="rounded-full border border-zinc-500/70 bg-slate-900/70 px-6 py-2.5 text-sm text-zinc-200 active:scale-95"
+            >
+              Quit to menu
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Results */}
+      {uiPhase === 'finished' && results && (
+        <div className="absolute inset-0 flex items-center justify-center overflow-y-auto bg-slate-950/78 p-4 backdrop-blur-sm">
+          <div className="tr-rise w-full max-w-md rounded-3xl border border-cyan-200/20 bg-slate-950/90 p-5 shadow-[0_20px_60px_rgba(0,0,0,0.6)]">
+            <p className="text-center font-['Orbitron'] text-[10px] font-bold uppercase tracking-[0.35em] text-cyan-300">
+              Race complete
+            </p>
+            <p className="mt-1 text-center font-['Orbitron'] text-3xl font-black text-white">
+              {playerResultPos ? ordinal(playerResultPos) : '—'}
+              {playerResultPos === 1 && <span className="ml-2 text-amber-300">🏆</span>}
+            </p>
+            {myResult && (
+              <p className="mt-1 text-center font-mono text-xs text-zinc-400">
+                Total <b className="text-cyan-200">{formatTime(myResult.totalMs)}</b> · Best lap{' '}
+                <b className="text-cyan-200">{formatTime(myResult.bestLapMs)}</b>
+                {myResult.style > 0 && (
+                  <>
+                    {' '}· Air style <b className="text-amber-300">✦ {myResult.style}</b>
+                  </>
+                )}
               </p>
+            )}
 
-              <div className="tr-rise flex flex-col items-center gap-2" style={{ animationDelay: '0.05s' }}>
-                <span className="flex items-center gap-1.5 font-['Orbitron'] text-[10px] font-bold uppercase tracking-[0.3em] text-zinc-300">
-                  <Users size={12} className="text-cyan-300" /> Racers on the line
-                </span>
-                <div className="flex overflow-hidden rounded-full border border-cyan-200/30 bg-slate-950/70 p-1 shadow-[inset_0_2px_10px_rgba(0,0,0,0.6)]">
-                  {RACER_COUNTS.map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => setRacerCount(n)}
-                      aria-pressed={racerCount === n}
-                      className={`min-w-[3.2rem] rounded-full px-4 py-2 font-['Orbitron'] text-sm font-bold transition-all active:scale-95 ${
-                        racerCount === n
-                          ? 'bg-gradient-to-r from-cyan-400 to-sky-500 text-slate-950 shadow-[0_0_18px_rgba(34,211,238,0.55)]'
-                          : 'text-zinc-300 hover:text-white'
-                      }`}
-                    >
-                      {n}
-                    </button>
-                  ))}
-                </div>
-                <span className="text-[11px] text-zinc-400">You + {racerCount - 1} rivals</span>
+            <ol className="mt-4 flex flex-col gap-1">
+              {results.map((r) => (
+                <li
+                  key={r.racerId}
+                  className={`flex items-center gap-2 rounded-xl px-3 py-1.5 font-mono text-[13px] ${
+                    r.isPlayer
+                      ? 'border border-amber-300/60 bg-amber-300/10 text-amber-100 shadow-[0_0_16px_rgba(252,211,77,0.15)]'
+                      : 'bg-white/[0.04] text-zinc-300'
+                  }`}
+                >
+                  <span
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-['Orbitron'] text-[11px] font-black ${
+                      r.position === 1
+                        ? 'bg-amber-300 text-slate-950'
+                        : r.position === 2
+                          ? 'bg-zinc-300 text-slate-950'
+                          : r.position === 3
+                            ? 'bg-amber-700 text-white'
+                            : 'bg-slate-800 text-zinc-300'
+                    }`}
+                  >
+                    {r.position}
+                  </span>
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: r.color }} />
+                  <span className="flex-1 truncate">
+                    {r.name}
+                    {r.isPlayer && <span className="ml-1.5 text-[10px] font-bold text-amber-300">YOU</span>}
+                  </span>
+                  {r.penaltiesMs > 0 && <span className="text-[10px] text-rose-300">+{r.penaltiesMs / 1000}s</span>}
+                  <span className="text-zinc-500">{formatTime(r.bestLapMs)}</span>
+                  <span className="font-bold text-cyan-100">
+                    {r.projected ? '~' : ''}
+                    {formatTime(r.totalMs)}
+                  </span>
+                </li>
+              ))}
+            </ol>
+
+            {!submitted ? (
+              <div className="mt-4 flex flex-col items-center gap-2">
+                <input
+                  value={name}
+                  onChange={(e) => setName(e.target.value.slice(0, 24))}
+                  placeholder="Your name for the board"
+                  className="w-full rounded-xl border border-zinc-700 bg-black/60 px-3 py-2.5 text-center text-sm text-white outline-none transition focus:border-cyan-400 focus:shadow-[0_0_14px_rgba(34,211,238,0.3)]"
+                />
+                <button
+                  type="button"
+                  onClick={onSubmitTime}
+                  className="w-full rounded-full bg-gradient-to-r from-amber-300 to-amber-400 px-6 py-2.5 font-['Orbitron'] text-sm font-bold text-slate-950 shadow-[0_0_20px_rgba(252,211,77,0.35)] active:scale-95"
+                >
+                  Post my time
+                </button>
               </div>
+            ) : (
+              <p className="mt-4 text-center text-xs text-emerald-300">{submitNote}</p>
+            )}
 
+            <div className="mt-3 flex gap-2">
               <button
                 type="button"
                 onClick={startRace}
-                className="tr-rise rounded-full bg-gradient-to-r from-cyan-400 via-sky-400 to-amber-300 px-10 py-3.5 font-['Orbitron'] text-base font-black tracking-[0.2em] text-slate-950 shadow-[0_0_32px_rgba(34,211,238,0.5)] transition hover:brightness-110 active:scale-95"
-                style={{ animationDelay: '0.1s' }}
+                className="flex flex-1 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-cyan-400 to-sky-500 px-4 py-2.5 font-['Orbitron'] text-sm font-bold text-slate-950 active:scale-95"
               >
-                START RACE
+                <RotateCcw size={14} /> Race again
               </button>
-              <p className="max-w-sm text-[11px] leading-relaxed text-zinc-400">
-                Steer: drag, hold ◀ ▶, or A / D &amp; arrow keys · Boost: hold the ⚡ button or Space ·
-                Waves are real — crest one at speed and you'll fly.
-              </p>
+              <button
+                type="button"
+                onClick={openBoard}
+                className="flex-1 rounded-full border border-zinc-600 bg-slate-900/60 px-4 py-2.5 text-sm text-zinc-200 active:scale-95"
+              >
+                Leaderboard
+              </button>
+              <button
+                type="button"
+                onClick={backToMenu}
+                className="flex-1 rounded-full border border-zinc-600 bg-slate-900/60 px-4 py-2.5 text-sm text-zinc-200 active:scale-95"
+              >
+                Menu
+              </button>
             </div>
-          )}
-
-          {/* Pause */}
-          {uiPhase === 'paused' && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-slate-950/70 p-6 text-center backdrop-blur-sm">
-              <p className="font-['Orbitron'] text-lg font-bold tracking-[0.35em] text-cyan-200">PAUSED</p>
-              <div className="flex flex-wrap justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={togglePause}
-                  className="flex items-center gap-2 rounded-full bg-gradient-to-r from-cyan-400 to-sky-500 px-6 py-2.5 font-['Orbitron'] text-sm font-bold text-slate-950 shadow-[0_0_20px_rgba(34,211,238,0.45)] active:scale-95"
-                >
-                  <Play size={15} /> Keep racing
-                </button>
-                <button
-                  type="button"
-                  onClick={backToMenu}
-                  className="rounded-full border border-zinc-500/70 bg-slate-900/70 px-6 py-2.5 text-sm text-zinc-200 active:scale-95"
-                >
-                  Quit to menu
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Results */}
-          {uiPhase === 'finished' && results && (
-            <div className="absolute inset-0 flex items-center justify-center overflow-y-auto bg-slate-950/78 p-4 backdrop-blur-sm">
-              <div className="tr-rise w-full max-w-md rounded-3xl border border-cyan-200/20 bg-slate-950/90 p-5 shadow-[0_20px_60px_rgba(0,0,0,0.6)]">
-                <p className="text-center font-['Orbitron'] text-[10px] font-bold uppercase tracking-[0.35em] text-cyan-300">
-                  Race complete
-                </p>
-                <p className="mt-1 text-center font-['Orbitron'] text-3xl font-black text-white">
-                  {playerResultPos ? ordinal(playerResultPos) : '—'}
-                  {playerResultPos === 1 && <span className="ml-2 text-amber-300">🏆</span>}
-                </p>
-                {myResult && (
-                  <p className="mt-1 text-center font-mono text-xs text-zinc-400">
-                    Total <b className="text-cyan-200">{formatTime(myResult.totalMs)}</b> · Best lap{' '}
-                    <b className="text-cyan-200">{formatTime(myResult.bestLapMs)}</b>
-                    {myResult.style > 0 && (
-                      <>
-                        {' '}· Air style <b className="text-amber-300">✦ {myResult.style}</b>
-                      </>
-                    )}
-                  </p>
-                )}
-
-                <ol className="mt-4 flex flex-col gap-1">
-                  {results.map((r) => (
-                    <li
-                      key={r.racerId}
-                      className={`flex items-center gap-2 rounded-xl px-3 py-1.5 font-mono text-[13px] ${
-                        r.isPlayer
-                          ? 'border border-amber-300/60 bg-amber-300/10 text-amber-100 shadow-[0_0_16px_rgba(252,211,77,0.15)]'
-                          : 'bg-white/[0.04] text-zinc-300'
-                      }`}
-                    >
-                      <span
-                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-['Orbitron'] text-[11px] font-black ${
-                          r.position === 1
-                            ? 'bg-amber-300 text-slate-950'
-                            : r.position === 2
-                              ? 'bg-zinc-300 text-slate-950'
-                              : r.position === 3
-                                ? 'bg-amber-700 text-white'
-                                : 'bg-slate-800 text-zinc-300'
-                        }`}
-                      >
-                        {r.position}
-                      </span>
-                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: r.color }} />
-                      <span className="flex-1 truncate">
-                        {r.name}
-                        {r.isPlayer && <span className="ml-1.5 text-[10px] font-bold text-amber-300">YOU</span>}
-                      </span>
-                      {r.penaltiesMs > 0 && <span className="text-[10px] text-rose-300">+{r.penaltiesMs / 1000}s</span>}
-                      <span className="text-zinc-500">{formatTime(r.bestLapMs)}</span>
-                      <span className="font-bold text-cyan-100">
-                        {r.projected ? '~' : ''}
-                        {formatTime(r.totalMs)}
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-
-                {!submitted ? (
-                  <div className="mt-4 flex flex-col items-center gap-2">
-                    <input
-                      value={name}
-                      onChange={(e) => setName(e.target.value.slice(0, 24))}
-                      placeholder="Your name for the board"
-                      className="w-full rounded-xl border border-zinc-700 bg-black/60 px-3 py-2.5 text-center text-sm text-white outline-none transition focus:border-cyan-400 focus:shadow-[0_0_14px_rgba(34,211,238,0.3)]"
-                    />
-                    <button
-                      type="button"
-                      onClick={onSubmitTime}
-                      className="w-full rounded-full bg-gradient-to-r from-amber-300 to-amber-400 px-6 py-2.5 font-['Orbitron'] text-sm font-bold text-slate-950 shadow-[0_0_20px_rgba(252,211,77,0.35)] active:scale-95"
-                    >
-                      Post my time
-                    </button>
-                  </div>
-                ) : (
-                  <p className="mt-4 text-center text-xs text-emerald-300">{submitNote}</p>
-                )}
-
-                <div className="mt-3 flex gap-2">
-                  <button
-                    type="button"
-                    onClick={startRace}
-                    className="flex flex-1 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-cyan-400 to-sky-500 px-4 py-2.5 font-['Orbitron'] text-sm font-bold text-slate-950 active:scale-95"
-                  >
-                    <RotateCcw size={14} /> Race again
-                  </button>
-                  <button
-                    type="button"
-                    onClick={openBoard}
-                    className="flex-1 rounded-full border border-zinc-600 bg-slate-900/60 px-4 py-2.5 text-sm text-zinc-200 active:scale-95"
-                  >
-                    Leaderboard
-                  </button>
-                  <button
-                    type="button"
-                    onClick={backToMenu}
-                    className="flex-1 rounded-full border border-zinc-600 bg-slate-900/60 px-4 py-2.5 text-sm text-zinc-200 active:scale-95"
-                  >
-                    Menu
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
+          </div>
         </div>
+      )}
 
-        {/* Touch controls: steer ◀ ▶ + BOOST */}
-        {inRace && (
-          <div className="mt-4 flex items-end justify-between gap-3 sm:hidden">
-            <div className="flex gap-3">
-              <button
-                type="button"
-                aria-label="Steer left"
-                className="flex h-[4.5rem] w-[4.5rem] touch-none items-center justify-center rounded-full border border-cyan-200/35 bg-slate-950/60 text-cyan-100 shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur active:bg-cyan-400/30"
-                {...holdBtn(-1)}
-              >
-                <ChevronLeft size={34} />
-              </button>
-              <button
-                type="button"
-                aria-label="Steer right"
-                className="flex h-[4.5rem] w-[4.5rem] touch-none items-center justify-center rounded-full border border-cyan-200/35 bg-slate-950/60 text-cyan-100 shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur active:bg-cyan-400/30"
-                {...holdBtn(1)}
-              >
-                <ChevronRight size={34} />
-              </button>
-            </div>
+      {/* Circle orbs across the bottom: steer ◀ ▶ + BOOST */}
+      {inRace && (
+        <div className="absolute inset-x-0 bottom-0 flex items-end justify-between p-4 pb-6">
+          <div className="flex gap-3">
             <button
               type="button"
-              aria-label="Boost"
-              className="flex h-20 w-20 touch-none flex-col items-center justify-center rounded-full border border-amber-200/50 bg-gradient-to-br from-amber-300/85 to-orange-500/85 font-['Orbitron'] text-[10px] font-black tracking-widest text-slate-950 shadow-[0_0_26px_rgba(245,158,11,0.45)] active:scale-95"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                soundRef.current.unlock();
-                inputRef.current.boost = true;
-              }}
-              onPointerUp={() => {
-                if (!keysRef.current.has('boost')) inputRef.current.boost = false;
-              }}
-              onPointerLeave={() => {
-                if (!keysRef.current.has('boost')) inputRef.current.boost = false;
-              }}
-              onPointerCancel={() => {
-                if (!keysRef.current.has('boost')) inputRef.current.boost = false;
-              }}
+              aria-label="Steer left"
+              className="flex h-[4.5rem] w-[4.5rem] touch-none items-center justify-center rounded-full border border-cyan-200/35 bg-slate-950/55 text-cyan-100 backdrop-blur active:bg-cyan-400/30"
+              {...holdBtn(-1)}
             >
-              <Zap size={22} />
-              BOOST
+              <ChevronLeft size={34} />
+            </button>
+            <button
+              type="button"
+              aria-label="Steer right"
+              className="flex h-[4.5rem] w-[4.5rem] touch-none items-center justify-center rounded-full border border-cyan-200/35 bg-slate-950/55 text-cyan-100 backdrop-blur active:bg-cyan-400/30"
+              {...holdBtn(1)}
+            >
+              <ChevronRight size={34} />
             </button>
           </div>
-        )}
-
-        <p className="mt-4 text-center text-xs leading-relaxed text-zinc-500">
-          The pack rubber-bands — nobody runs away with it, and nobody gets left behind.
-          The glowing cyan gate is always your next one. Catch air off a crest for style points.
-        </p>
-        <p className="mt-2 text-center text-xs text-zinc-600">
-          More games in the <Link href="/" className="text-cyan-400 underline">hub</Link>.
-        </p>
-      </div>
+          <button
+            type="button"
+            aria-label="Boost"
+            className="flex h-20 w-20 touch-none flex-col items-center justify-center rounded-full border border-amber-200/50 bg-gradient-to-br from-amber-300/85 to-orange-500/85 font-['Orbitron'] text-[10px] font-black tracking-widest text-slate-950 shadow-[0_0_26px_rgba(245,158,11,0.45)] active:scale-95"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              soundRef.current.unlock();
+              inputRef.current.boost = true;
+            }}
+            onPointerUp={() => {
+              if (!keysRef.current.has('boost')) inputRef.current.boost = false;
+            }}
+            onPointerLeave={() => {
+              if (!keysRef.current.has('boost')) inputRef.current.boost = false;
+            }}
+            onPointerCancel={() => {
+              if (!keysRef.current.has('boost')) inputRef.current.boost = false;
+            }}
+          >
+            <Zap size={22} />
+            BOOST
+          </button>
+        </div>
+      )}
 
       {/* Leaderboard modal */}
       {boardOpen && (

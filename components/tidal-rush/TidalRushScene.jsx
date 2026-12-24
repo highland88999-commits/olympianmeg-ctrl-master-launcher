@@ -5,6 +5,12 @@
 // re-renders in the hot loop). Bright ocean world: turquoise shader sea
 // (the same three swells the engine simulates), gradient sky, golden
 // sun, striped gate buoys, color-coded jet skis and spray.
+//
+// Merlin, Dec 23 2026: "Wrap this world and make it a full screen
+// experience. (Keep it simple)". Every surface wears a catalog texture
+// wrap (lib/tidal-rush/wraps.js), mirrored in every edge: the sea and
+// sky shaders sample their wraps, and every mesh material is born in
+// wrapMat below. No bare flat colours.
 
 import { useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
@@ -16,8 +22,35 @@ import {
   waveHeight,
   waveSlope,
 } from '@/app/tidal-rush/engine';
+import { TIDAL_WRAPS } from '@/lib/tidal-rush/wraps';
 
 const SUN_DIR = new THREE.Vector3(-0.45, 0.62, -0.64).normalize();
+
+// ------------------------------------------------------------ wrap helpers
+const textureCache = new Map();
+function loadWrap(file) {
+  if (!textureCache.has(file)) {
+    const tex = new THREE.TextureLoader().load(file);
+    tex.wrapS = THREE.MirroredRepeatWrapping;
+    tex.wrapT = THREE.MirroredRepeatWrapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    textureCache.set(file, tex);
+  }
+  return textureCache.get(file);
+}
+
+// Every mesh material in the scene is born here: a catalog wrap,
+// mirrored in every edge, repeat scaled to the surface. Tint rides on
+// top of the wrap (racer colours, buoy stripes) — never instead of it.
+function wrapMat(file, repeatX = 1, repeatY = 1, opts = {}) {
+  const tex = loadWrap(file).clone();
+  tex.wrapS = THREE.MirroredRepeatWrapping;
+  tex.wrapT = THREE.MirroredRepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.needsUpdate = true;
+  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6, metalness: 0.05, ...opts });
+}
 
 // ------------------------------------------------------------ ocean shader
 function waveGLSL() {
@@ -37,6 +70,7 @@ function Ocean() {
       uFogColor: { value: new THREE.Color('#a8d8ea') },
       uFogNear: { value: 260 },
       uFogFar: { value: 1050 },
+      uMap: { value: loadWrap(TIDAL_WRAPS.sea) },
     }),
     []
   );
@@ -83,6 +117,7 @@ function Ocean() {
       uniform float uFogNear;
       uniform float uFogFar;
       uniform float uTime;
+      uniform sampler2D uMap;
       varying float vH;
       varying vec3 vWorld;
       varying vec3 vNormalW;
@@ -93,6 +128,9 @@ function Ocean() {
         vec3 deep = vec3(0.023, 0.36, 0.55);
         vec3 shallow = vec3(0.13, 0.78, 0.85);
         vec3 col = mix(deep, shallow, smoothstep(-1.4, 1.7, vH));
+        // catalog sea wrap, mirrored repeat, drifting with the swell
+        vec3 wrapCol = texture2D(uMap, vWorld.xz * 0.012 + vec2(uTime * 0.004, uTime * 0.0025)).rgb;
+        col = mix(col, wrapCol * (0.55 + 0.65 * smoothstep(-1.4, 1.7, vH)), 0.55);
         // sun glints dancing on the surface
         vec3 hv = normalize(viewDir + uSunDir);
         float spec = pow(max(dot(n, hv), 0.0), 140.0) * 1.4;
@@ -130,7 +168,10 @@ function Ocean() {
 
 // ---------------------------------------------------------------- sky dome
 function SkyDome() {
-  const uniforms = useMemo(() => ({ uSunDir: { value: SUN_DIR } }), []);
+  const uniforms = useMemo(
+    () => ({ uSunDir: { value: SUN_DIR }, uMap: { value: loadWrap(TIDAL_WRAPS.sky) } }),
+    []
+  );
   return (
     <mesh scale={[1100, 1100, 1100]}>
       <sphereGeometry args={[1, 24, 16]} />
@@ -147,12 +188,16 @@ function SkyDome() {
         `}
         fragmentShader={/* glsl */ `
           uniform vec3 uSunDir;
+          uniform sampler2D uMap;
           varying vec3 vDir;
           void main() {
             float y = clamp(vDir.y, -0.08, 1.0);
             vec3 horizon = vec3(0.78, 0.92, 0.98);
             vec3 zenith = vec3(0.16, 0.5, 0.86);
             vec3 col = mix(horizon, zenith, pow(max(y, 0.0), 0.62));
+            // catalog sky wrap around the dome, mirrored every edge
+            vec2 skyUv = vec2(atan(vDir.z, vDir.x) / 6.28318 + 0.5, clamp(vDir.y * 0.5 + 0.5, 0.0, 1.0));
+            col = mix(col, texture2D(uMap, skyUv * vec2(3.0, 1.0)).rgb, 0.5);
             float sunD = max(dot(normalize(vDir), uSunDir), 0.0);
             col += vec3(1.0, 0.85, 0.5) * pow(sunD, 220.0) * 1.6; // disc
             col += vec3(1.0, 0.8, 0.45) * pow(sunD, 7.0) * 0.22;   // halo
@@ -173,21 +218,26 @@ const ISLANDS = [
 ];
 
 function Islands() {
+  const mats = useMemo(
+    () => ({
+      sand: wrapMat(TIDAL_WRAPS.sand, 10, 2, { roughness: 1 }),
+      jungle: wrapMat(TIDAL_WRAPS.island, 6, 3, { roughness: 1, flatShading: true }),
+      shade: wrapMat(TIDAL_WRAPS.islandShade, 5, 3, { roughness: 1, flatShading: true }),
+    }),
+    []
+  );
   return (
     <group>
       {ISLANDS.map((isle, i) => (
         <group key={i} position={[isle.x, 0, isle.z]}>
-          <mesh position={[0, 0.8, 0]}>
+          <mesh position={[0, 0.8, 0]} material={mats.sand}>
             <cylinderGeometry args={[isle.r * 1.06, isle.r * 1.18, 2.4, 24]} />
-            <meshStandardMaterial color="#e9d9a2" roughness={1} />
           </mesh>
-          <mesh position={[0, isle.h / 2, 0]}>
+          <mesh position={[0, isle.h / 2, 0]} material={mats.jungle}>
             <coneGeometry args={[isle.r, isle.h, 8]} />
-            <meshStandardMaterial color="#2f8f57" roughness={1} flatShading />
           </mesh>
-          <mesh position={[isle.r * 0.28, isle.h * 0.55, isle.r * 0.12]}>
+          <mesh position={[isle.r * 0.28, isle.h * 0.55, isle.r * 0.12]} material={mats.shade}>
             <coneGeometry args={[isle.r * 0.45, isle.h * 0.8, 7]} />
-            <meshStandardMaterial color="#27784a" roughness={1} flatShading />
           </mesh>
         </group>
       ))}
@@ -199,6 +249,19 @@ function Islands() {
 function Buoys({ stateRef }) {
   const groupRef = useRef(null);
   const gates = useMemo(() => gatePositions(), []);
+  const mats = useMemo(
+    () => ({
+      // one body material per buoy so the next-gate emissive pulse
+      // lights only that pair; wrap tinted gate-orange
+      bodies: gates.flatMap(() => [
+        wrapMat(TIDAL_WRAPS.buoy, 2, 1, { color: '#ff9a3c' }),
+        wrapMat(TIDAL_WRAPS.buoy, 2, 1, { color: '#ff9a3c' }),
+      ]),
+      stripe: wrapMat(TIDAL_WRAPS.buoy, 2, 1, { color: '#ffffff' }),
+      top: wrapMat(TIDAL_WRAPS.buoy, 1, 1, { color: '#ff6b7a', roughness: 0.5 }),
+    }),
+    [gates]
+  );
   useFrame(({ clock }) => {
     const s = stateRef.current;
     const g = groupRef.current;
@@ -230,19 +293,16 @@ function Buoys({ stateRef }) {
   return (
     <group ref={groupRef}>
       {gates.flatMap((gate, i) =>
-        ['left', 'right'].map((side) => (
+        ['left', 'right'].map((side, sideIdx) => (
           <group key={`${i}-${side}`}>
-            <mesh>
+            <mesh material={mats.bodies[i * 2 + sideIdx]}>
               <cylinderGeometry args={[0.85, 1.05, 2.4, 10]} />
-              <meshStandardMaterial color="#ff7b1c" roughness={0.6} />
             </mesh>
-            <mesh position={[0, 0.35, 0]}>
+            <mesh position={[0, 0.35, 0]} material={mats.stripe}>
               <cylinderGeometry args={[0.92, 0.92, 0.55, 10]} />
-              <meshStandardMaterial color="#ffffff" roughness={0.6} />
             </mesh>
-            <mesh position={[0, 1.45, 0]}>
+            <mesh position={[0, 1.45, 0]} material={mats.top}>
               <sphereGeometry args={[0.42, 10, 8]} />
-              <meshStandardMaterial color="#ff4757" roughness={0.5} />
             </mesh>
           </group>
         ))
@@ -263,17 +323,26 @@ function StartArch() {
     }),
     [gate0]
   );
+  const mats = useMemo(
+    () => ({
+      post: wrapMat(TIDAL_WRAPS.archPost, 1, 4, {
+        emissive: '#8a5d00', emissiveIntensity: 0.35, metalness: 0.7, roughness: 0.35,
+      }),
+      banner: wrapMat(TIDAL_WRAPS.archBanner, 4, 1, {
+        emissive: '#00b8d9', emissiveIntensity: 0.35, roughness: 0.4,
+      }),
+    }),
+    []
+  );
   return (
     <group position={[mid.x, 0, mid.z]} rotation={[0, mid.angle, 0]}>
       {[-1, 1].map((side) => (
-        <mesh key={side} position={[side * (mid.span / 2), 4.4, 0]}>
+        <mesh key={side} position={[side * (mid.span / 2), 4.4, 0]} material={mats.post}>
           <boxGeometry args={[1.2, 8.8, 1.2]} />
-          <meshStandardMaterial color="#c99327" emissive="#8a5d00" emissiveIntensity={0.35} metalness={0.7} roughness={0.35} />
         </mesh>
       ))}
-      <mesh position={[0, 9.2, 0]}>
+      <mesh position={[0, 9.2, 0]} material={mats.banner}>
         <boxGeometry args={[mid.span + 2.4, 1.9, 0.7]} />
-        <meshStandardMaterial color="#0b2a3f" emissive="#00b8d9" emissiveIntensity={0.5} roughness={0.4} />
       </mesh>
     </group>
   );
@@ -282,6 +351,23 @@ function StartArch() {
 // --------------------------------------------------------------------- orbs
 function Orbs({ stateRef }) {
   const groupRef = useRef(null);
+  const mats = useMemo(
+    () => ({
+      core: wrapMat(TIDAL_WRAPS.orb, 2, 2, {
+        color: '#a5f3fc', emissive: '#06b6d4', emissiveIntensity: 1.2, roughness: 0.2,
+      }),
+      halo: (() => {
+        const tex = loadWrap(TIDAL_WRAPS.orbHalo).clone();
+        tex.wrapS = THREE.MirroredRepeatWrapping;
+        tex.wrapT = THREE.MirroredRepeatWrapping;
+        tex.needsUpdate = true;
+        return new THREE.MeshBasicMaterial({
+          map: tex, color: '#67e8f9', transparent: true, opacity: 0.22, depthWrite: false,
+        });
+      })(),
+    }),
+    []
+  );
   useFrame(({ clock }) => {
     const s = stateRef.current;
     const g = groupRef.current;
@@ -300,13 +386,11 @@ function Orbs({ stateRef }) {
     <group ref={groupRef}>
       {Array.from({ length: 10 }).map((_, i) => (
         <group key={i}>
-          <mesh>
+          <mesh material={mats.core}>
             <icosahedronGeometry args={[0.95, 1]} />
-            <meshStandardMaterial color="#67e8f9" emissive="#06b6d4" emissiveIntensity={1.6} roughness={0.2} />
           </mesh>
-          <mesh scale={[2.6, 2.6, 2.6]}>
+          <mesh scale={[2.6, 2.6, 2.6]} material={mats.halo}>
             <icosahedronGeometry args={[0.95, 0]} />
-            <meshBasicMaterial color="#22d3ee" transparent opacity={0.14} depthWrite={false} />
           </mesh>
         </group>
       ))}
@@ -378,7 +462,15 @@ function Spray({ stateRef, index }) {
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" args={[data.pos, 3]} />
       </bufferGeometry>
-      <pointsMaterial size={0.85} color="#ffffff" transparent opacity={0.6} depthWrite={false} sizeAttenuation />
+      <pointsMaterial
+        size={0.85}
+        map={loadWrap(TIDAL_WRAPS.spray)}
+        color="#ffffff"
+        transparent
+        opacity={0.6}
+        depthWrite={false}
+        sizeAttenuation
+      />
     </points>
   );
 }
@@ -409,37 +501,40 @@ function Ski({ stateRef, index }) {
     g.rotateX(pitch);
     g.rotateZ(THREE.MathUtils.clamp(-racer.steer * 0.3 + slopeSide * 0.25, -0.45, 0.45));
   });
-  const color = useMemo(() => {
+  const mats = useMemo(() => {
     // Colors come from the engine's racer defs once the race exists; the
     // palette below mirrors engine RIVALS + player so first paint is right.
+    // The racer colour tints the hull/helmet wrap — wrap underneath, always.
     const palette = ['#ffd60a', '#ff5964', '#ff9f1c', '#c77dff', '#4cc9f0', '#80ed99', '#f72585', '#ffd166', '#a8dadc', '#e0aaff'];
-    return palette[index] || '#ffffff';
+    const color = palette[index] || '#ffffff';
+    return {
+      hull: wrapMat(TIDAL_WRAPS.hull, 2, 1, { color, roughness: 0.35, metalness: 0.15 }),
+      deck: wrapMat(TIDAL_WRAPS.deck, 1, 1, { color: '#5b7a8c', roughness: 0.8 }),
+      bar: wrapMat(TIDAL_WRAPS.deck, 1, 1, { color: '#33505f', roughness: 0.6 }),
+      rider: wrapMat(TIDAL_WRAPS.rider, 1, 1, { color: '#7fb2cc', roughness: 0.7 }),
+      helmet: wrapMat(TIDAL_WRAPS.hull, 1, 1, { color, roughness: 0.25, metalness: 0.3 }),
+    };
   }, [index]);
   return (
     <group ref={groupRef}>
       {/* hull — a capsule laid flat along the travel axis */}
-      <mesh position={[0, 0.1, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[1, 1, 0.62]}>
+      <mesh position={[0, 0.1, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[1, 1, 0.62]} material={mats.hull}>
         <capsuleGeometry args={[0.78, 1.9, 4, 10]} />
-        <meshStandardMaterial color={color} roughness={0.35} metalness={0.15} />
       </mesh>
       {/* deck + seat */}
-      <mesh position={[0, 0.52, -0.45]} rotation={[Math.PI / 2, 0, 0]}>
+      <mesh position={[0, 0.52, -0.45]} rotation={[Math.PI / 2, 0, 0]} material={mats.deck}>
         <boxGeometry args={[0.95, 1.5, 0.22]} />
-        <meshStandardMaterial color="#12212e" roughness={0.8} />
       </mesh>
       {/* handlebar */}
-      <mesh position={[0, 0.78, 1.05]} rotation={[0, 0, Math.PI / 2]}>
+      <mesh position={[0, 0.78, 1.05]} rotation={[0, 0, Math.PI / 2]} material={mats.bar}>
         <cylinderGeometry args={[0.07, 0.07, 0.85, 8]} />
-        <meshStandardMaterial color="#0d1620" roughness={0.6} />
       </mesh>
       {/* rider: torso + helmet */}
-      <mesh position={[0, 1.05, -0.35]} rotation={[0.35, 0, 0]}>
+      <mesh position={[0, 1.05, -0.35]} rotation={[0.35, 0, 0]} material={mats.rider}>
         <capsuleGeometry args={[0.34, 0.62, 4, 10]} />
-        <meshStandardMaterial color="#17384f" roughness={0.7} />
       </mesh>
-      <mesh position={[0, 1.72, -0.12]}>
+      <mesh position={[0, 1.72, -0.12]} material={mats.helmet}>
         <sphereGeometry args={[0.3, 14, 12]} />
-        <meshStandardMaterial color={color} roughness={0.25} metalness={0.3} />
       </mesh>
     </group>
   );
