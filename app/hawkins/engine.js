@@ -16,9 +16,15 @@ import { ChunkRing, chunkBounds, chunkGroundGeometry, hashString32, mulberry32 }
 const EYE = 7;
 const TRACES_NEEDED = 5;
 
+// Palette (Dec 24 2026 black-screen fix): the old values were
+// near-black on near-black - sky 0x050005, ambient 0x220a12 and
+// FogExp2 0.005 left ~1% visibility at the portal (420 from
+// spawn), so Merlin's phone showed HUD over black. Still a red
+// horror night, but with an ambient floor (house glow law:
+// nothing fully dark) and fog the town can be seen through.
 const PAL = {
-  hawkins: { fog: 0x0a0005, fogD: 0.005,  sky: 0x050005, ash: 0x553333, amb: 0x220a12 },
-  upside:  { fog: 0x1c0310, fogD: 0.0075, sky: 0x0d0208, ash: 0x3a1a2a, amb: 0x0a0a22 },
+  hawkins: { fog: 0x200812, fogD: 0.0026, sky: 0x180a12, ash: 0x885555, amb: 0x8a5a66 },
+  upside:  { fog: 0x2c0a1c, fogD: 0.0038, sky: 0x1c0614, ash: 0x6a3a4a, amb: 0x5a4a7a },
 };
 
 function makeGlowTex() {
@@ -79,7 +85,7 @@ export function createEngine(canvas, hooks) {
     E.contextGuard = guardCanvasContext(E.canvas, { label: 'HAWKINS' });
     E.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     E.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    E.renderer.toneMappingExposure = 1.15;
+    E.renderer.toneMappingExposure = 1.35;
     E.renderer.outputColorSpace = THREE.SRGBColorSpace;
     E.renderer.shadowMap.enabled = true;
     E.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -117,15 +123,26 @@ export function createEngine(canvas, hooks) {
   // Live travelling pick from the menu CharacterPicker (effective
   // roster id, or null = native Eleven). Roster-validated inside
   // the adapter; an unknown id is refused, current body kept.
+  // ONE identity announcement (Dec 24 2026: the feed read
+  // 'you are THANOS' AND 'you are ELEVEN' - the native GLB load
+  // and the roster pick each announced). The traveller pick is
+  // who you are; Eleven is only the no-pick native. Announce
+  // exactly when the effective identity changes, from one place.
+  engine.announceIdentity = function () {
+    const E = engine;
+    const ability = E.traveller && E.traveller.characterId()
+      ? E.traveller.ability() : null;
+    const name = ability ? ability.name.toUpperCase() : 'ELEVEN';
+    if (E._announcedIdentity === name) return;
+    E._announcedIdentity = name;
+    E.hooks.feed('you are ' + name);
+  };
+
   engine.setTravellingCharacter = function (id) {
     const E = engine;
     if (!E.traveller) return false;
-    const before = E.traveller.characterId();
     const ok = E.traveller.setCharacter(id ?? null);
-    if (ok && E.traveller.characterId() !== before) {
-      const ability = E.traveller.ability();
-      if (ability) E.hooks.feed('you are ' + ability.name.toUpperCase());
-    }
+    if (ok) E.announceIdentity();
     return ok;
   };
 
@@ -168,7 +185,9 @@ export function createEngine(canvas, hooks) {
       if (E.avatarPose && E.avatarPose !== handle) E.avatarPose.dispose();
       E.avatarPose = handle;
       E.setPlayerAvatarModel(handle.group);
-      E.hooks.feed('you are ' + entry.name.toUpperCase());
+      // No 'you are ELEVEN' here: announceIdentity owns the line
+      // and the roster pick (Thanos etc.) outranks the native.
+      E.announceIdentity();
     });
   };
 
@@ -241,25 +260,31 @@ export function createEngine(canvas, hooks) {
   /* ---------------- world builders ---------------- */
   engine.buildLights = function () {
     const E = engine;
-    E.ambient = new THREE.AmbientLight(PAL.hawkins.amb, 0.7); E.scene.add(E.ambient);
-    const moon = new THREE.DirectionalLight(0x5a1020, 0.35);
+    // Physical lights (three >= 0.155): point/spot intensity is
+    // candela, falling with distance squared. The legacy values
+    // here (flashlight 1.6, lamps ~1.1) were ~zero at Hawkins
+    // scale - that, not a missing scene, was the black screen.
+    E.ambient = new THREE.AmbientLight(PAL.hawkins.amb, 0.85); E.scene.add(E.ambient);
+    const hemi = new THREE.HemisphereLight(0x7a4a5a, 0x2a141c, 0.55);
+    E.scene.add(hemi); E.hemi = hemi;
+    const moon = new THREE.DirectionalLight(0xcc5566, 1.5);
     moon.position.set(-300, 500, -600); E.scene.add(moon); E.scene.add(moon.target);
     E.moonLight = moon;
     E.bloodSun = new THREE.Mesh(new THREE.SphereGeometry(70, 24, 24),
-      new THREE.MeshBasicMaterial({ color: 0x880000, fog: false }));
+      new THREE.MeshBasicMaterial({ color: 0xcc2233, fog: false }));
     E.bloodSun.position.set(0, 620, -2200); E.scene.add(E.bloodSun);
     E.lightningLight = new THREE.PointLight(0xff2222, 0, 7000);
     E.lightningLight.position.set(0, 900, 0); E.scene.add(E.lightningLight);
-    E.skyFlash = new THREE.AmbientLight(0x110011, 0.5); E.scene.add(E.skyFlash);
+    E.skyFlash = new THREE.AmbientLight(0x553355, 0.35); E.scene.add(E.skyFlash);
   };
 
   engine.buildGround = function () {
     const E = engine;
     const g1 = new THREE.Mesh(new THREE.PlaneGeometry(4000, 7000),
-      new THREE.MeshStandardMaterial({ color: 0x0b0508, roughness: 1 }));
+      new THREE.MeshStandardMaterial({ color: 0x33202a, roughness: 1 }));
     g1.rotation.x = -Math.PI / 2; g1.position.z = -1200; E.scene.add(g1);
     const g2 = new THREE.Mesh(new THREE.PlaneGeometry(4000, 7000),
-      new THREE.MeshStandardMaterial({ color: 0x140608, roughness: 1, transparent: true, opacity: 0 }));
+      new THREE.MeshStandardMaterial({ color: 0x3a1622, roughness: 1, transparent: true, opacity: 0 }));
     g2.rotation.x = -Math.PI / 2; g2.position.set(0, 0.15, -1200); E.scene.add(g2);
     E.groundUD = g2;
     E.veinMat = new THREE.MeshBasicMaterial({ color: 0x550a1a, transparent: true, opacity: 0 });
@@ -278,9 +303,9 @@ export function createEngine(canvas, hooks) {
     // main road (60 m wide on x=0, dashes every 90 m, same law as the
     // home road) wherever a chunk crosses it. Veins, lamps, buildings
     // and the portal stay home-region features.
-    const groundMat = new THREE.MeshStandardMaterial({ color: 0x0b0508, roughness: 1 });
-    const roadMat = new THREE.MeshStandardMaterial({ color: 0x111114, roughness: 0.9 });
-    const dashMat = new THREE.MeshBasicMaterial({ color: 0x551111 });
+    const groundMat = new THREE.MeshStandardMaterial({ color: 0x33202a, roughness: 1 });
+    const roadMat = new THREE.MeshStandardMaterial({ color: 0x3a3a44, roughness: 0.9 });
+    const dashMat = new THREE.MeshBasicMaterial({ color: 0xaa3333 });
     const roadGeo = new THREE.PlaneGeometry(60, 64);
     const dashGeo = new THREE.PlaneGeometry(2, 34);
     const streamGroup = new THREE.Group();
@@ -334,11 +359,11 @@ export function createEngine(canvas, hooks) {
   engine.buildRoad = function () {
     const E = engine;
     const road = new THREE.Mesh(new THREE.PlaneGeometry(60, 7000),
-      new THREE.MeshStandardMaterial({ color: 0x111114, roughness: 0.9 }));
+      new THREE.MeshStandardMaterial({ color: 0x3a3a44, roughness: 0.9 }));
     road.rotation.x = -Math.PI / 2; road.position.set(0, 0.1, -1200); E.scene.add(road);
     for (let z = 1600; z > -4600; z -= 90) {
       const dash = new THREE.Mesh(new THREE.PlaneGeometry(2, 34),
-        new THREE.MeshBasicMaterial({ color: 0x551111 }));
+        new THREE.MeshBasicMaterial({ color: 0xaa3333 }));
       dash.rotation.x = -Math.PI / 2;
       dash.position.set((Math.random() - 0.5) * 6, 0.2, z); E.scene.add(dash);
     }
@@ -355,16 +380,16 @@ export function createEngine(canvas, hooks) {
 
   engine.buildHawkins = function () {
     const E = engine;
-    E.box(46, 3, 1, 0x1a0505, 0, 26, 380);
+    E.box(46, 3, 1, 0x4a2028, 0, 26, 380);
     E.box(2, 26, 2, 0x0d0d0d, -21, 13, 380);
     E.box(2, 26, 2, 0x0d0d0d, 21, 13, 380);
     E.colliders.push({ x: 0, z: 380, r: 26 });
     E.addFlickerSign(0, 26, 380);
     // church
     const cx = -260, cz = -500;
-    E.box(70, 55, 50, 0x0a0a0c, cx, 27, cz);
+    E.box(70, 55, 50, 0x3d3644, cx, 27, cz);
     const steeple = new THREE.Mesh(new THREE.ConeGeometry(16, 55, 4),
-      new THREE.MeshStandardMaterial({ color: 0x08080a, roughness: 1 }));
+      new THREE.MeshStandardMaterial({ color: 0x2e2a38, roughness: 1 }));
     steeple.position.set(cx, 82, cz); steeple.rotation.y = Math.PI / 4; E.scene.add(steeple);
     for (let i = -1; i <= 1; i++) {
       const w = new THREE.Mesh(new THREE.PlaneGeometry(8, 18),
@@ -374,7 +399,7 @@ export function createEngine(canvas, hooks) {
     E.colliders.push({ x: cx, z: cz, r: 48 });
     // radio station + tower
     const rx = 300, rz = -260;
-    E.box(55, 30, 40, 0x0c0c0e, rx, 15, rz);
+    E.box(55, 30, 40, 0x403a48, rx, 15, rz);
     const tower = new THREE.Mesh(
       new THREE.CylinderGeometry(6, 14, 130, 6, 6, true),
       new THREE.MeshBasicMaterial({ color: 0x330a0a, wireframe: true }));
@@ -386,7 +411,7 @@ export function createEngine(canvas, hooks) {
     // water tower
     const wx = -380, wz = -80;
     const tank = new THREE.Mesh(new THREE.SphereGeometry(22, 14, 12),
-      new THREE.MeshStandardMaterial({ color: 0x111114, roughness: 0.9 }));
+      new THREE.MeshStandardMaterial({ color: 0x4a4454, roughness: 0.9 }));
     tank.position.set(wx, 62, wz); E.scene.add(tank);
     for (let i = 0; i < 4; i++) {
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(2, 2, 55, 6),
@@ -398,7 +423,7 @@ export function createEngine(canvas, hooks) {
     E.colliders.push({ x: wx, z: wz, r: 26 });
     // arcade
     const ax = 240, az = -40;
-    E.box(60, 26, 45, 0x0d0d10, ax, 13, az);
+    E.box(60, 26, 45, 0x423c4e, ax, 13, az);
     E.neon = new THREE.Mesh(new THREE.PlaneGeometry(44, 9),
       new THREE.MeshBasicMaterial({ color: 0xff2266 }));
     E.neon.position.set(ax, 22, az + 22.8); E.scene.add(E.neon);
@@ -406,8 +431,8 @@ export function createEngine(canvas, hooks) {
     // houses
     const houseGeo = new THREE.BoxGeometry(40, 26, 40);
     const roofGeo = new THREE.ConeGeometry(32, 22, 4);
-    const houseMat = new THREE.MeshStandardMaterial({ color: 0x0a0a0c, roughness: 1 });
-    const roofMat = new THREE.MeshStandardMaterial({ color: 0x060607, roughness: 1 });
+    const houseMat = new THREE.MeshStandardMaterial({ color: 0x453e4c, roughness: 1 });
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x2a2434, roughness: 1 });
     for (let i = 0; i < 60; i++) {
       const hx = (Math.random() - 0.5) * 1400, hz = 500 - Math.random() * 4200;
       if (Math.abs(hx) < 110) continue;
@@ -425,7 +450,7 @@ export function createEngine(canvas, hooks) {
     }
     // graveyard
     for (let i = 0; i < 26; i++) {
-      const slab = E.box(5, 7 + Math.random() * 4, 1.5, 0x151518,
+      const slab = E.box(5, 7 + Math.random() * 4, 1.5, 0x55505e,
         -300 + (Math.random() - 0.5) * 120, 3, 250 + (Math.random() - 0.5) * 120,
         (Math.random() - 0.5) * 0.5);
       slab.rotation.z = (Math.random() - 0.5) * 0.25;
@@ -450,7 +475,7 @@ export function createEngine(canvas, hooks) {
           ? (lampIdx % 2 === 0 ? 'buzz' : 'dropout')
           : 'steady';
         const lampColor = kind === 'steady' ? 0xff5533 : 0xff2222;
-        const lamp = new THREE.PointLight(lampColor, kind === 'steady' ? 1.1 : 1.2, 190);
+        const lamp = new THREE.PointLight(lampColor, kind === 'steady' ? 2600 : 3000, 280, 2);
         lamp.position.set(sx, 54, z); E.scene.add(lamp);
         const glow = new THREE.Sprite(new THREE.SpriteMaterial({
           map: GLOW_TEX(), color: lampColor, transparent: true, opacity: 0.35,
@@ -464,9 +489,9 @@ export function createEngine(canvas, hooks) {
     }
     // Creel house — Vecna's concealed lair
     const vx = 520, vz = -1500;
-    E.box(80, 60, 60, 0x070708, vx, 30, vz, 0.3);
+    E.box(80, 60, 60, 0x38323e, vx, 30, vz, 0.3);
     const vroof = new THREE.Mesh(new THREE.ConeGeometry(60, 40, 4),
-      new THREE.MeshStandardMaterial({ color: 0x050506, roughness: 1 }));
+      new THREE.MeshStandardMaterial({ color: 0x241e2c, roughness: 1 }));
     vroof.position.set(vx, 80, vz); vroof.rotation.y = Math.PI / 4 + 0.3; E.scene.add(vroof);
     E.colliders.push({ x: vx, z: vz, r: 60 });
     E.creel = { x: vx, z: vz };
@@ -488,7 +513,7 @@ export function createEngine(canvas, hooks) {
     const E = engine;
     const g = new THREE.Group();
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 4.5, 42, 7),
-      new THREE.MeshStandardMaterial({ color: 0x0c0a08, roughness: 1 }));
+      new THREE.MeshStandardMaterial({ color: 0x3d2c22, roughness: 1 }));
     trunk.position.y = 21; g.add(trunk);
     for (let i = 0; i < 6; i++) {
       const br = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.6, 20, 5), trunk.material);
@@ -532,13 +557,13 @@ export function createEngine(canvas, hooks) {
 
   engine.buildFlashlight = function () {
     const E = engine;
-    E.flashlight = new THREE.SpotLight(0xffe8c0, 1.6, 280, 0.42, 0.45, 1.2);
+    E.flashlight = new THREE.SpotLight(0xffe8c0, 9000, 460, 0.5, 0.5, 2);
     E.flashlight.castShadow = true;
     E.flashlight.shadow.mapSize.set(512, 512);
     E.scene.add(E.flashlight); E.scene.add(E.flashlight.target);
   };
   engine.buildMuzzle = function () {
-    engine.muzzle = new THREE.PointLight(0xffcc66, 0, 60);
+    engine.muzzle = new THREE.PointLight(0xffcc66, 0, 140, 2);
     engine.scene.add(engine.muzzle);
   };
 
@@ -557,7 +582,7 @@ export function createEngine(canvas, hooks) {
       map: GLOW_TEX(), color: 0x9955ff, transparent: true, opacity: 0.65,
       blending: THREE.AdditiveBlending, depthWrite: false }));
     glow.scale.set(56, 66, 1); glow.position.y = 17; g.add(glow);
-    const light = new THREE.PointLight(0x9955ff, 2.2, 160);
+    const light = new THREE.PointLight(0x9955ff, 4200, 240, 2);
     light.position.y = 17; g.add(light);
     // sky beam — visible from anywhere in town
     const beam = new THREE.Mesh(
@@ -582,7 +607,7 @@ export function createEngine(canvas, hooks) {
     gt.ring.rotation.z = t * 1.1;
     gt.disc.material.opacity = 0.55 + Math.sin(t * 4) * 0.16;
     gt.beam.material.opacity = 0.13 + Math.sin(t * 2.2) * 0.05;
-    gt.light.intensity = 1.9 + Math.sin(t * 5) * 0.6;
+    gt.light.intensity = 4200 + Math.sin(t * 5) * 1200;
     if (gt.cd > 0) gt.cd -= dt;
     const d = Math.hypot(E.player.pos.x - gt.x, E.player.pos.z - gt.z);
     if (d < 14 && gt.cd <= 0 && E.dimTransition <= 0) { gt.cd = 3; E.shiftDimension(); }
@@ -716,7 +741,7 @@ export function createEngine(canvas, hooks) {
         map: GLOW_TEX(), color: 0x8833ff, transparent: true,
         opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
       aura.scale.set(26, 30, 1); aura.position.y = 12; g.add(aura);
-      const light = new THREE.PointLight(0x8833ff, 1.4, 60);
+      const light = new THREE.PointLight(0x8833ff, 900, 110, 2);
       light.position.y = 14; g.add(light);
       g.position.set(s.x, 0, s.z);
       E.scene.add(g);
@@ -915,7 +940,7 @@ export function createEngine(canvas, hooks) {
     const E = engine;
     E.vecna.dead = true;
     E.hooks.onCapturePrompt(false);
-    const flash = new THREE.PointLight(0x66ff99, 10, 220);
+    const flash = new THREE.PointLight(0x66ff99, 9000, 260, 2);
     flash.position.copy(E.vecna.mesh.position); flash.position.y = 24;
     E.scene.add(flash);
     let s = 1;
@@ -1149,7 +1174,7 @@ export function createEngine(canvas, hooks) {
     recordSoulArrival({ kind: 'demogorgon', name: 'Demogorgon', origin: 'hawkins', diedAt: Date.now() });
     E.hooks.onKill(E.kills);
     E.hooks.feed('DEMOGORGON DOWN — ' + E.kills);
-    const flash = new THREE.PointLight(0xff2222, 6, 60);
+    const flash = new THREE.PointLight(0xff2222, 3000, 120, 2);
     flash.position.copy(d.mesh.position); flash.position.y = 15;
     E.scene.add(flash);
     setTimeout(() => E.scene.remove(flash), 220);
@@ -1243,7 +1268,7 @@ export function createEngine(canvas, hooks) {
     for (const d of E.demogorgons) { d.heardShot = true; d.lastKnown.copy(P.pos); }
     E.muzzle.position.copy(E.getShotOrigin()).add(new THREE.Vector3(0, -1.5, 0))
       .add(E.getForward().multiplyScalar(6));
-    E.muzzle.intensity = 5;
+    E.muzzle.intensity = 2600;
     setTimeout(() => { E.muzzle.intensity = 0; }, 60);
     const dir = E.getForward();
     let hit = false;
@@ -1334,7 +1359,7 @@ export function createEngine(canvas, hooks) {
   };
   engine.spawnBlood = function (at, color) {
     const E = engine;
-    const f = new THREE.PointLight(color, 4, 40);
+    const f = new THREE.PointLight(color, 2000, 90, 2);
     f.position.copy(at); E.scene.add(f);
     setTimeout(() => E.scene.remove(f), 130);
   };
@@ -1418,14 +1443,14 @@ export function createEngine(canvas, hooks) {
     const bolt = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),
       new THREE.LineBasicMaterial({ color: boltColor, transparent: true }));
     E.scene.add(bolt);
-    E.lightningLight.intensity = 260;
-    E.skyFlash.intensity = 6;
+    E.lightningLight.intensity = 1500000;
+    E.skyFlash.intensity = 2.4;
     const fogC = E.convergence > 0.5 ? 0x331133 : (E.dimension === 'upside' ? 0x1a0a2a : 0x550a0a);
     E.scene.fog.color.setHex(fogC);
     E.bloodSun.material.color.setHex(0xff6666);
     for (const d of E.demogorgons) if (!d.dead) d.stun = Math.max(d.stun, 1.4);
     setTimeout(() => {
-      E.lightningLight.intensity = 0; E.skyFlash.intensity = 0.5;
+      E.lightningLight.intensity = 0; E.skyFlash.intensity = 0.35;
       E.scene.remove(bolt);
     }, 160);
   };
@@ -1772,16 +1797,16 @@ export function createEngine(canvas, hooks) {
         // looks dead instead of glowing anyway.
         const u = l.userData;
         if (u.kind === 'steady') {
-          l.intensity = u.base + Math.sin(t * 1.3 + u.phase) * 0.05;
+          l.intensity = u.base * (1 + Math.sin(t * 1.3 + u.phase) * 0.04);
         } else if (u.kind === 'buzz') {
-          l.intensity = Math.max(0.05,
-            u.base * (0.75 + Math.sin(t * 23 + u.phase) * 0.25) + (Math.random() > 0.97 ? -0.8 : 0));
+          l.intensity = Math.max(u.base * 0.04,
+            u.base * (0.75 + Math.sin(t * 23 + u.phase) * 0.25) + (Math.random() > 0.97 ? -u.base * 0.65 : 0));
         } else { // dropout
           l.intensity = Math.random() > 0.985
-            ? 0.05
-            : u.base + Math.sin(t * 9 + u.phase) * 0.3;
+            ? u.base * 0.04
+            : u.base * (1 + Math.sin(t * 9 + u.phase) * 0.25);
         }
-        if (u.glow) u.glow.material.opacity = 0.08 + (l.intensity / 1.2) * 0.3;
+        if (u.glow) u.glow.material.opacity = 0.08 + Math.min(1, l.intensity / u.base) * 0.3;
       }
       if (E.beacon) E.beacon.material.color.setHex(Math.sin(t * 4) > 0 ? 0xff0000 : 0x440000);
       if (E.neon) E.neon.material.color.setHex(Math.random() > 0.94 ? 0x551122 : 0xff2266);

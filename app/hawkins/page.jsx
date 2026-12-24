@@ -14,7 +14,7 @@ import BackpackHud from '@/components/backpack/BackpackHud';
 import CharacterPicker from '@/components/characters/CharacterPicker';
 import { getEmbodiment } from '@/lib/characters/embodiment';
 
-const BANNER_CLEAR = 'max(3.5rem, calc(env(safe-area-inset-top) + 3rem))';
+const BANNER_CLEAR = 'calc(env(safe-area-inset-top, 0px) + 138px)'; // clear mail/master orbs + STATS orb (bottom: safe + 124px)
 const BOTTOM_CLEAR = 'max(1.5rem, calc(env(safe-area-inset-bottom) + 1rem))';
 
 export default function HawkinsPage() {
@@ -216,8 +216,11 @@ export default function HawkinsPage() {
           {hud.dmgFlash > 0 && <div style={styles.dmgvin} />}
           {hud.dimFlash > 0 && <div style={styles.dimflash} />}
 
-          {/* Top row: objective + feed | traces + boss + nav | stats + buttons.
-              Wraps on narrow screens instead of colliding. */}
+          {/* Top: objective + feed | stats column (kills, wave,
+              ammo, vitals, buttons), then traces + nav centred on
+              their own row. Two rows by design at every width -
+              the old three-column row wrapped on phones and pushed
+              kills / 1ST PERSON / PACK into the stick and ACT. */}
           <div style={styles.topRow}>
             <div style={styles.topLeft}>
               <div style={styles.objective} dangerouslySetInnerHTML={{ __html: '◈ ' + objective }} />
@@ -225,7 +228,36 @@ export default function HawkinsPage() {
                 {feed.map((f) => <div key={f.id}>{f.msg}</div>)}
               </div>
             </div>
-            <div style={styles.topCenter}>
+            <div style={styles.topRight}>
+              <div style={styles.stats}>
+                <div style={styles.kills}>{hud.kills} KILLS</div>
+                <div style={styles.wave}>WAVE {hud.wave}</div>
+              </div>
+              <div style={styles.ammobar}>
+                <div style={styles.barLabel}>AMMO — R TO RELOAD</div>
+                <div style={styles.ammobg}>
+                  <div style={{ ...styles.ammofill, width: `${(hud.ammo / hud.magSize) * 100}%` }} />
+                </div>
+              </div>
+              <div style={styles.healthbar}>
+                <div style={styles.barLabel}>VITALS</div>
+                <div style={styles.healthbg}>
+                  <div style={{ ...styles.healthfill, width: `${hud.health * 100}%` }} />
+                </div>
+              </div>
+              <div style={styles.topBtns}>
+                <button
+                  style={styles.perspbtn}
+                  onClick={() => engineRef.current && engineRef.current.togglePerspective()}
+                >
+                  {(hud.perspective === 'third' ? '3RD' : '1ST') + ' PERSON · V'}
+                </button>
+                <BackpackHud realm="hawkins" realmLabel="Hawkins" docked
+                  displayNote="The pack rides along — Hawkins keeps its own arms." />
+              </div>
+            </div>
+          </div>
+          <div style={styles.topCenter}>
               <div style={styles.tracemeter}>
                 <div style={styles.traceLabel}>VECNA TRACES</div>
                 <div style={styles.tracebg}>
@@ -249,23 +281,6 @@ export default function HawkinsPage() {
                   <div style={styles.navlabel}>{hud.nav.label} · {Math.round(hud.nav.dist)}m</div>
                 </div>
               )}
-            </div>
-            <div style={styles.topRight}>
-              <div style={styles.stats}>
-                <div style={styles.kills}>{hud.kills} KILLS</div>
-                <div style={styles.wave}>WAVE {hud.wave}</div>
-              </div>
-              <div style={styles.topBtns}>
-                <button
-                  style={styles.perspbtn}
-                  onClick={() => engineRef.current && engineRef.current.togglePerspective()}
-                >
-                  {(hud.perspective === 'third' ? '3RD' : '1ST') + ' PERSON · V'}
-                </button>
-                <BackpackHud realm="hawkins" realmLabel="Hawkins" docked
-                  displayNote="The pack rides along — Hawkins keeps its own arms." />
-              </div>
-            </div>
           </div>
 
           {/* Middle column: banners and the capture prompt stack in
@@ -294,20 +309,6 @@ export default function HawkinsPage() {
               </div>
             )}
             <div style={styles.bottomRow}>
-              <div style={styles.bottomLeft}>
-                <div style={styles.ammobar}>
-                  <div style={styles.barLabel}>AMMO — R TO RELOAD</div>
-                  <div style={styles.ammobg}>
-                    <div style={{ ...styles.ammofill, width: `${(hud.ammo / hud.magSize) * 100}%` }} />
-                  </div>
-                </div>
-                <div style={styles.healthbar}>
-                  <div style={styles.barLabel}>VITALS</div>
-                  <div style={styles.healthbg}>
-                    <div style={{ ...styles.healthfill, width: `${hud.health * 100}%` }} />
-                  </div>
-                </div>
-              </div>
               <div style={{ ...styles.dimlabel, ...(dimClass ? styles['dim_' + dimClass] : {}) }}>{dimLabel}</div>
             </div>
           </div>
@@ -395,17 +396,16 @@ export default function HawkinsPage() {
 const styles = {
   root: { position: 'fixed', inset: 0, background: '#050005', overflow: 'hidden' },
   canvas: { position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' },
-  hud: { position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 50, display: 'flex', flexDirection: 'column', gap: 12, paddingTop: BANNER_CLEAR, paddingBottom: BOTTOM_CLEAR, paddingLeft: 24, paddingRight: 24, boxSizing: 'border-box' },
-  topRow: { display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' },
-  topLeft: { flex: '1 1 220px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 },
-  topCenter: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, flexShrink: 0, minWidth: 0 },
-  topRight: { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8, flexShrink: 0 },
+  hud: { position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 50, display: 'flex', flexDirection: 'column', gap: 8, paddingTop: BANNER_CLEAR, paddingBottom: BOTTOM_CLEAR, paddingLeft: 14, paddingRight: 14, boxSizing: 'border-box' },
+  topRow: { display: 'flex', gap: 12, alignItems: 'flex-start', flexWrap: 'nowrap' },
+  topLeft: { flex: '1 1 0', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 },
+  topCenter: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, flexShrink: 0, minWidth: 0 },
+  topRight: { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6, flexShrink: 0, width: 'min(168px, 44vw)' },
   topBtns: { display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end', pointerEvents: 'auto' },
   midCol: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12 },
   bottomCol: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 },
   bottomRow: { width: '100%', display: 'flex', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap' },
-  bottomLeft: { display: 'flex', flexDirection: 'column', gap: 8, flexShrink: 0 },
-  menuInner: { margin: 'auto', width: 'min(92vw, 600px)', minWidth: 0 },
+    menuInner: { margin: 'auto', width: 'min(92vw, 600px)', minWidth: 0 },
   reticle: {
     position: 'absolute', left: '50%', top: '50%', width: 44, height: 44,
     transform: 'translate(-50%,-50%)', opacity: 0.95, pointerEvents: 'none',
@@ -427,7 +427,7 @@ const styles = {
     pointerEvents: 'auto', cursor: 'pointer',
     background: 'rgba(10,5,12,0.72)', color: '#ff8899',
     border: '1px solid rgba(255,80,100,0.5)', borderRadius: 8,
-    padding: '8px 12px', fontSize: 11, letterSpacing: 2, fontWeight: 700,
+    padding: '7px 9px', fontSize: 9, letterSpacing: 1.5, fontWeight: 700,
   },
   hitmarker: {
     position: 'absolute', left: '50%', top: '50%', width: 34, height: 34,
@@ -444,15 +444,16 @@ const styles = {
     transition: 'opacity 0.9s',
   },
   objective: {
-    color: '#ccaa66', fontSize: 13,
-    letterSpacing: 1, maxWidth: 360, minWidth: 0, lineHeight: 1.8,
+    color: '#e8c888', fontSize: 12,
+    letterSpacing: 0.5, maxWidth: 420, minWidth: 0, lineHeight: 1.55,
     textShadow: '0 0 8px rgba(200,150,50,0.5)',
+    background: 'rgba(8,2,10,0.55)', borderRadius: 8, padding: '6px 8px',
   },
   tracemeter: { textAlign: 'center', minWidth: 0 },
-  traceLabel: { color: '#9944ff', fontSize: 12, letterSpacing: 4, textShadow: '0 0 10px #8833ff', marginBottom: 6 },
-  tracebg: { width: 'min(300px, 55vw)', height: 10, background: 'rgba(120,40,255,0.12)', border: '1px solid #7744cc', margin: '0 auto' },
+  traceLabel: { color: '#bb77ff', fontSize: 11, letterSpacing: 4, textShadow: '0 0 10px #8833ff', marginBottom: 4 },
+  tracebg: { width: 'min(260px, 62vw)', height: 9, background: 'rgba(120,40,255,0.12)', border: '1px solid #7744cc', margin: '0 auto' },
   tracefill: { height: '100%', background: 'linear-gradient(90deg, #6622cc, #bb88ff)', boxShadow: '0 0 12px #8833ff', transition: 'width 0.4s' },
-  traceslots: { color: '#bb88ff', fontSize: 20, letterSpacing: 6, marginTop: 6 },
+  traceslots: { color: '#bb88ff', fontSize: 15, letterSpacing: 6, marginTop: 3, lineHeight: 1 },
   bossbar: { width: 'min(480px, 80vw)', textAlign: 'center' },
   bossLabel: { color: '#ff2222', fontSize: 16, letterSpacing: 8, textShadow: '0 0 16px #ff0000', marginBottom: 6 },
   bossbg: { height: 16, background: 'rgba(255,0,0,0.12)', border: '1px solid #ff2222' },
@@ -463,16 +464,16 @@ const styles = {
   },
   dim_upside: { color: '#ff5555', textShadow: '0 0 12px #ff0000' },
   dim_converged: { color: '#cc66ff', textShadow: '0 0 16px #aa33ff' },
-  healthbar: { width: 'min(260px, 62vw)' },
-  barLabel: { color: '#ff4444', fontSize: 12, letterSpacing: 3, marginBottom: 6, textShadow: '0 0 8px #ff0000' },
-  healthbg: { height: 14, background: 'rgba(255,0,0,0.15)', border: '1px solid #ff2222' },
+  healthbar: { width: '100%' },
+  barLabel: { color: '#ff6666', fontSize: 9, letterSpacing: 2, marginBottom: 3, textAlign: 'right', textShadow: '0 0 8px #ff0000' },
+  healthbg: { height: 10, background: 'rgba(255,0,0,0.15)', border: '1px solid #ff2222' },
   healthfill: { height: '100%', background: 'linear-gradient(90deg, #ff2222, #ff6666)', boxShadow: '0 0 12px #ff0000', transition: 'width 0.25s' },
-  ammobar: { width: 'min(180px, 45vw)' },
-  ammobg: { height: 10, background: 'rgba(255,170,50,0.12)', border: '1px solid #cc8833' },
+  ammobar: { width: '100%' },
+  ammobg: { height: 8, background: 'rgba(255,170,50,0.12)', border: '1px solid #cc8833' },
   ammofill: { height: '100%', background: 'linear-gradient(90deg, #cc8833, #ffcc66)', transition: 'width 0.2s' },
   stats: { textAlign: 'right', color: '#ff4444' },
-  kills: { fontSize: 30, textShadow: '0 0 12px #ff0000' },
-  wave: { fontSize: 14, color: '#aa6666', letterSpacing: 2, marginTop: 4 },
+  kills: { fontSize: 22, lineHeight: 1.1, textShadow: '0 0 12px #ff0000' },
+  wave: { fontSize: 11, color: '#cc8888', letterSpacing: 2, marginTop: 2 },
   wavebanner: {
     textAlign: 'center', maxWidth: '100%',
     color: '#ff2222', fontSize: 'min(40px, 8vw)', letterSpacing: 10, textShadow: '0 0 30px #ff0000',
@@ -481,7 +482,7 @@ const styles = {
     textAlign: 'center', maxWidth: '100%',
     color: '#bb88ff', fontSize: 'min(26px, 6vw)', letterSpacing: 6, textShadow: '0 0 24px #8833ff',
   },
-  killfeed: { color: '#ff8888', fontSize: 13, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 },
+  killfeed: { color: '#ff9999', fontSize: 12, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, textShadow: '0 1px 4px #000' },
   reloadtip: {
     textAlign: 'center',
     color: '#ffaa33', fontSize: 15, letterSpacing: 3, textShadow: '0 0 10px #ff8800',
@@ -520,20 +521,21 @@ const styles = {
     color: '#ffcc44', fontSize: 16, letterSpacing: 3, textShadow: '0 0 10px #ffaa00',
   },
   navwrap: {
+    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
     textAlign: 'center', pointerEvents: 'none',
   },
   navarrow: {
-    fontSize: 30, color: '#aa66ff', textShadow: '0 0 14px #8833ff',
+    fontSize: 20, lineHeight: 1, color: '#bb77ff', textShadow: '0 0 14px #8833ff',
     transition: 'transform 0.25s linear', display: 'inline-block',
   },
   navlabel: {
-    color: '#aa66ff', fontSize: 11, letterSpacing: 3, marginTop: 2,
+    color: '#bb77ff', fontSize: 10, letterSpacing: 2, marginTop: 0,
     textShadow: '0 0 8px #8833ff',
   },
   overlay: {
     position: 'absolute', inset: 0, zIndex: 100, display: 'flex',
     justifyContent: 'center', alignItems: 'center', textAlign: 'center',
-    overflowY: 'auto', padding: '24px 16px', boxSizing: 'border-box',
+    overflowY: 'auto', padding: 'calc(env(safe-area-inset-top, 0px) + 92px) 16px 24px', boxSizing: 'border-box',
     background: 'radial-gradient(circle, #1a0000 0%, #050005 100%)',
     color: '#ff2222', cursor: 'pointer', fontFamily: "'Courier New', monospace",
   },
@@ -547,7 +549,7 @@ const styles = {
   charnote: { fontSize: 10, color: '#555', marginTop: 8, letterSpacing: 1 },
   cta: { fontSize: 13, marginTop: 18, color: '#888' },
   stick: {
-    position: 'absolute', left: 30, bottom: 110, width: 120, height: 120,
+    position: 'absolute', left: 22, bottom: 92, width: 118, height: 118,
     border: '2px solid rgba(255,60,60,0.4)', borderRadius: '50%', zIndex: 60, pointerEvents: 'auto',
     touchAction: 'none',
   },
@@ -556,14 +558,14 @@ const styles = {
     background: 'rgba(255,60,60,0.35)', borderRadius: '50%',
   },
   firebtn: {
-    position: 'absolute', right: 34, bottom: 120, width: 96, height: 96,
+    position: 'absolute', right: 24, bottom: 100, width: 94, height: 94,
     border: '2px solid rgba(255,60,60,0.6)', borderRadius: '50%', zIndex: 60,
     color: '#ff4444', fontSize: 13, display: 'flex', alignItems: 'center',
     justifyContent: 'center', background: 'rgba(255,0,0,0.08)', pointerEvents: 'auto',
     touchAction: 'none',
   },
   actbtn: {
-    position: 'absolute', right: 150, bottom: 120, width: 76, height: 76,
+    position: 'absolute', right: 134, bottom: 100, width: 74, height: 74,
     border: '2px solid rgba(100,255,150,0.6)', borderRadius: '50%', zIndex: 60,
     color: '#66ff99', fontSize: 11, display: 'flex', alignItems: 'center',
     justifyContent: 'center', background: 'rgba(0,255,100,0.06)', pointerEvents: 'auto',
