@@ -14,7 +14,7 @@ import { AresBackdrop, AresButton, AresIcon, AresHeader, AresLoader, AresEmpty, 
 // WAVE 3 — the champion is a selectable roster rival (decision
 // D5): pick chain in lib/colosseum/champion.js, Hulk by default.
 import CharacterToken from '@/components/characters/CharacterToken';
-import { getEmbodiment, listEmbodiments } from '@/lib/characters/embodiment';
+import { getEmbodiment, listEmbodiments, resolveSurfaceCharacterId } from '@/lib/characters/embodiment';
 import {
   DEFAULT_CHAMPION_ID, chooseChampionCharacterId, resolveChampionCharacterId,
 } from '@/lib/colosseum/champion';
@@ -146,7 +146,12 @@ export default function ColosseumPage() {
   function startGame(nextMode, nextMatch = null) {
     sfx.ensure();
     sfx.horn();
-    const g = new ColosseumGame(nextMode);
+    // Fullscreen 3D world on entering the pit (no button).
+    try { document.documentElement.requestFullscreen?.().catch(() => {}); } catch { /* iOS Safari */ }
+    const g = new ColosseumGame(nextMode, {
+      championId,
+      playerCharacterId: resolveSurfaceCharacterId('colosseum'),
+    });
     gameRef.current = g;
     setMode(nextMode);
     setMatch(nextMatch);
@@ -269,8 +274,9 @@ export default function ColosseumPage() {
             />
           </div>
           <p className="text-white/60 text-center mt-2 mb-8">
-            Sixty seconds in the pit. Tap gladiators to strike them down.
-            Chain kills for combos, finish the wounded for double glory.
+            Sixty seconds in the pit. Fighters from the character list pour
+            through the gates — tap them to strike them down. Chain kills
+            for combos, finish the wounded for double glory.
           </p>
 
           {cloudOffline && (
@@ -408,7 +414,7 @@ export default function ColosseumPage() {
           {showHow && (
             <AresPanel className="w-full mt-2 p-4">
               <div className="text-sm text-white/70 space-y-2">
-              <p>👆 <b>Tap a gladiator</b> to strike. Shade takes 2 hits, Swift 1 (but fast), Brute 4.</p>
+              <p>👆 <b>Tap a fighter</b> to strike. Every spawn is a character from the character list; Shade takes 2 hits, Swift 1 (but fast), Brute 4. Drag to look around the arena.</p>
               <p>💛 A gladiator flashing gold is <b>staggered</b> — strike now for a <b>finishing move: double glory</b>.</p>
               <p>🔥 Kills within 3 seconds chain a <b>combo</b>, up to 8× glory.</p>
               <p>⚡ Every kill charges your <b>Injector</b>. When full, unleash a shockwave that wounds everything.</p>
@@ -427,7 +433,7 @@ export default function ColosseumPage() {
       {screen === 'game' && g && (
         <div className="relative flex-1 flex flex-col">
           <div className="absolute inset-0">
-            <Pit game={g} snap={snap || g.snapshot()} championId={championId} />
+            <Pit game={g} snap={snap || g.snapshot()} championId={championId} playerCharacterId={resolveSurfaceCharacterId('colosseum')} />
           </div>
 
           {/* HUD */}

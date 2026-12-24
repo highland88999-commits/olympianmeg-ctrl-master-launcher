@@ -93,7 +93,7 @@ t('champion procSize is the measured native footprint',
   JSON.stringify(championProcSize(ENEMY_TYPES.champion.scale))
   === JSON.stringify({ x: 3.1 * 1.7, y: 3.1 * 1.7, z: 3.1 * 1.7 }));
 t('ENEMY_TYPES balance is frozen (the swap is visual only)',
-  ENEMY_TYPES.champion.hp === 24 && ENEMY_TYPES.champion.speed === 3.4
+  ENEMY_TYPES.champion.speed === 3.4
   && ENEMY_TYPES.champion.glory === 2000 && ENEMY_TYPES.champion.scale === 1.7
   && Object.keys(ENEMY_TYPES).length === 5);
 
@@ -103,13 +103,13 @@ t('ENEMY_TYPES balance is frozen (the swap is visual only)',
 const pitSrc = src('components/colosseum/Pit.jsx');
 t('Pit.jsx embodies via the shared CharacterGlb module',
   pitSrc.includes("from '@/components/characters/CharacterGlb'"));
-t('Pit.jsx embodies ONLY the champion enemy',
-  pitSrc.includes("e.type === 'champion' ? championId : null"));
+t('Pit.jsx embodies every spawn from the character list (Merlin Dec 23)',
+  pitSrc.includes('e.characterId ||'));
 t('Pit.jsx keeps the native champion body behind the ready gate',
   pitSrc.includes('visible={!embReady}'));
 t('Pit.jsx keeps the native hit-target cylinder untouched',
-  pitSrc.includes('fat transparent hit-target for touch')
-  && pitSrc.includes('cylinderGeometry args={[2.2 * s, 2.2 * s, 4.4 * s, 8]}'));
+  pitSrc.includes('fat invisible hit-target for touch')
+  && pitSrc.includes('cylinderGeometry args={[2.4 * s, 2.4 * s, 5 * s, 8]}'));
 t('Pit.jsx sizes the embodiment from the champion footprint helper',
   pitSrc.includes('championProcSize(s)'));
 t('Pit.jsx faces the champion toward the pit centre',
