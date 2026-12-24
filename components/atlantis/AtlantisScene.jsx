@@ -1028,8 +1028,8 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, onHud, comm
     });
 
     // --- ROLL PODS (Merlin, Dec 22 2026): one assigned pod per
-    // registered user on the rim racks; pods appear as users
-    // register (count + own slot from /api/atlantis/pods).
+    // user on the rim racks, claimed on first Atlantis visit
+    // (actual count + own rank from /api/atlantis/pods).
     // Instanced shells/seats/canopies/lights for everyone else,
     // one detailed pod for you with a closing canopy + label.
     // Until the SQL runs: one honest local pod, labelled as such
@@ -1404,8 +1404,12 @@ export default function AtlantisScene({ inputRef, flyRef, scaleMode, onHud, comm
           podState.registered = false;
           return;
         }
-        const ownIndex = data.ownSlot ? Math.max(0, data.ownSlot - 1) : podState.ownIndex;
-        const count = Math.max(1, data.count || 1, ownIndex + 1);
+        // Actual pods only: rank + real count from the
+        // registry, never the slot number (slots can gap;
+        // deriving count from slot drew phantom pods).
+        const ownIndex = Number.isInteger(data.ownIndex)
+          ? Math.max(0, data.ownIndex) : podState.ownIndex;
+        const count = Math.max(1, data.count || 1);
         if (count !== podState.count || ownIndex !== podState.ownIndex || !podState.registered) {
           buildPods(count, ownIndex);
         }

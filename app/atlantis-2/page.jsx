@@ -421,7 +421,7 @@ export default function Atlantis2Page() {
                   is a true 80 m and the buoys a true 10 km — literal mode renders both 1:1,
                   the scaled prototype at 1:20 with the true figures labelled. ROLL is the full
                   survival cutscene: everyone on Atlantis 2 is mustered to their assigned pod on the rim racks (one
-                  pod per registered user — pods appear as users register), you sit, black cross
+                  pod per user — claimed on your first Atlantis visit), you sit, black cross
                   seatbelts buckle automatically, the Aegis canopy/dome seals so water never
                   comes through, the island rolls a full 360°, then you unbuckle and resume
                   where you were. During the roll, tap the 1ST orb for first person inside

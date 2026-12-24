@@ -1534,8 +1534,12 @@ export default function Atlantis2Scene({ inputRef, flyRef, scaleMode, onHud, com
           podState.registered = false;
           return;
         }
-        const ownIndex = data.ownSlot ? Math.max(0, data.ownSlot - 1) : podState.ownIndex;
-        const count = Math.max(1, data.count || 1, ownIndex + 1);
+        // Actual pods only: rank + real count from the
+        // registry, never the slot number (slots can gap;
+        // deriving count from slot drew phantom pods).
+        const ownIndex = Number.isInteger(data.ownIndex)
+          ? Math.max(0, data.ownIndex) : podState.ownIndex;
+        const count = Math.max(1, data.count || 1);
         if (count !== podState.count || ownIndex !== podState.ownIndex || !podState.registered) {
           buildPods(count, ownIndex);
         }
