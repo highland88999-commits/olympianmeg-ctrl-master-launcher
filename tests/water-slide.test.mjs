@@ -1,0 +1,88 @@
+// tests/water-slide.test.mjs — wraps + distance options, perfected.
+// Merlin, Dec 23 2026: "add wraps, add distance options, perfect that
+// program". Pure-lib behaviour + static page guards (three.js scene
+// itself needs a browser; Merlin's phone is the proof).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import {
+  SLIDE_DISTANCES, SLIDE_THEMES, SLIDE_WRAPS,
+  slidePoints, poolCentre, approxLengthM, slideStep, formatRideTime,
+} from '../lib/water-slide/slide.js';
+
+const page = readFileSync(new URL('../app/water-slide/page.jsx', import.meta.url), 'utf8');
+const pub = (f) => new URL(`../public${f}`, import.meta.url);
+
+test('five distance options, 90 m to 1,200 m, generated length honest', () => {
+  assert.equal(SLIDE_DISTANCES.length, 5);
+  assert.deepEqual(SLIDE_DISTANCES.map((d) => d.targetM), [90, 180, 360, 720, 1200]);
+  for (const d of SLIDE_DISTANCES) {
+    const len = approxLengthM(d);
+    assert.ok(Math.abs(len - d.targetM) / d.targetM < 0.08, `${d.id} ${len} vs ${d.targetM}`);
+  }
+  const lens = SLIDE_DISTANCES.map(approxLengthM);
+  assert.deepEqual([...lens].sort((a, b) => a - b), lens, 'longer option = longer ride');
+});
+
+test('slide only goes down and ends level at the pool', () => {
+  for (const d of SLIDE_DISTANCES) {
+    const pts = slidePoints(d);
+    for (let i = 1; i < pts.length; i++) {
+      assert.ok(pts[i][1] <= pts[i - 1][1] + 0.01, `${d.id} rises at ${i}`);
+    }
+    const pool = poolCentre(d);
+    const last = pts[pts.length - 1];
+    assert.ok(Math.hypot(last[0] - pool[0], last[2] - pool[2]) < 0.1);
+    assert.ok(last[1] <= 0.4);
+    assert.equal(pts[0][1], d.towerM);
+  }
+});
+
+test('six wrap themes, every wrap file exists in public/', () => {
+  assert.equal(SLIDE_THEMES.length, 6);
+  for (const t of SLIDE_THEMES) {
+    assert.ok(existsSync(pub(t.flume)), t.flume);
+    assert.ok(existsSync(pub(t.env)), t.env);
+  }
+  for (const f of Object.values(SLIDE_WRAPS)) assert.ok(existsSync(pub(f)), f);
+});
+
+test('physics: downhill speeds up, lean helps, never stalls or runs away', () => {
+  const down = slideStep({ speed: 6, slope: -0.25, lean: 0, dt: 0.5 });
+  const flat = slideStep({ speed: 6, slope: 0, lean: 0, dt: 0.5 });
+  const lean = slideStep({ speed: 6, slope: -0.25, lean: 1, dt: 0.5 });
+  assert.ok(down > flat && lean > down);
+  assert.ok(slideStep({ speed: 3.2, slope: 0.1, lean: 0, dt: 1 }) >= 3.2);
+  assert.ok(slideStep({ speed: 34, slope: -1, lean: 1, dt: 1 }) <= 34);
+  assert.equal(formatRideTime(42.34), '42.3s');
+  assert.equal(formatRideTime(75.2), '1:15.2');
+});
+
+test('page: every material is a mirrored wrap, no bare colours', () => {
+  assert.match(page, /MirroredRepeatWrapping/);
+  assert.match(page, /function wrapMat\(/);
+  assert.match(page, /function canvasWrap\(/);
+  // No MeshStandardMaterial with a flat color anywhere.
+  assert.doesNotMatch(page, /MeshStandardMaterial\(\{\s*color/);
+  assert.doesNotMatch(page, /color: '#[0-9a-f]{6}', roughness/);
+  for (const surface of ['sky', 'ground', 'flume', 'water', 'pillar', 'tower', 'deck', 'poolMesh', 'rim', 'flag', 'mat', 'body', 'sign']) {
+    assert.ok(page.includes(surface), surface);
+  }
+  assert.match(page, /SLIDE_WRAPS\.waterFlow/);
+  assert.match(page, /SLIDE_WRAPS\.splashPool/);
+  assert.match(page, /SLIDE_WRAPS\.splashSpray/);
+  assert.match(page, /th\.flume/);
+  assert.match(page, /th\.env/);
+});
+
+test('page: distance orbs, theme/view/slide orbs, no rectangle controls', () => {
+  assert.match(page, /SLIDE_DISTANCES\.map/);
+  assert.match(page, /ariaLabel=\{`\$\{d\.name\} slide, \$\{approxLengthM\(d\)\} metres`\}/);
+  assert.match(page, /<OrbLabel>THEME<\/OrbLabel>/);
+  assert.match(page, /<OrbLabel>SLIDE<\/OrbLabel>/);
+  assert.match(page, /<OrbLabel>STOP<\/OrbLabel>/);
+  assert.match(page, /<OrbLabel>INFO<\/OrbLabel>/);
+  assert.doesNotMatch(page, /<button/);
+  assert.match(page, /requestFullscreen/);
+  assert.match(page, /water-slide-best-/);
+});

@@ -1,142 +1,323 @@
-// app/water-slide/page.jsx — Olympus Water Slide: a winding slide ride.
+// app/water-slide/page.jsx — Olympus Water Slide, perfected.
 //
-// Tower start, twisting slide tube down to a splash pool, first-person
-// slide camera with speed physics. One self-contained component.
+// Merlin, Dec 23 2026: "add wraps, add distance options, perfect that
+// program". Five distance options (90 m Sprint → 1,200 m Olympus), six
+// catalog wrap themes (flume + environment art per theme), every
+// surface texture-wrapped with mirrored repeat — sky, ground, flume,
+// water, pillars, tower, stairs, rails, pool, rim, mat, rider, sign,
+// flags, spray. Circle-orb controls only, info strip across the top,
+// controls across the bottom, fullscreen on slide, no rectangles.
 
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import * as THREE from 'three';
+import {
+  SLIDE_DISTANCES, SLIDE_THEMES, SLIDE_WRAPS,
+  slideDistance, slideTheme, slidePoints, poolCentre,
+  approxLengthM, slideStep, formatRideTime,
+} from '@/lib/water-slide/slide';
 
-const SLIDE_POINTS = [
-  [0, 24, 0], [0, 23, -8], [4, 21, -14], [10, 19, -16], [14, 16, -12],
-  [14, 13, -4], [10, 10, 2], [4, 8, 4], [-2, 6, 2], [-6, 4, -4],
-  [-8, 2, -12], [-6, 1, -20], [0, 0.5, -26], [8, 0.3, -28], [16, 0.2, -26],
-];
+const textureCache = new Map();
+function loadWrap(file) {
+  if (!textureCache.has(file)) {
+    const tex = new THREE.TextureLoader().load(file);
+    tex.wrapS = THREE.MirroredRepeatWrapping;
+    tex.wrapT = THREE.MirroredRepeatWrapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    textureCache.set(file, tex);
+  }
+  return textureCache.get(file);
+}
 
-function buildSlideCurve() {
-  const pts = SLIDE_POINTS.map(([x, y, z]) => new THREE.Vector3(x, y, z));
-  return new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.5);
+// Every material in the scene is born here: a catalog wrap, mirrored in
+// every edge, repeat scaled to the surface. No bare flat colours.
+function wrapMat(file, repeatX = 1, repeatY = 1, opts = {}) {
+  const tex = loadWrap(file).clone();
+  tex.wrapS = THREE.MirroredRepeatWrapping;
+  tex.wrapT = THREE.MirroredRepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.needsUpdate = true;
+  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, metalness: 0.05, ...opts });
+}
+
+// Procedural wrap for the rider suit + tower sign (no catalog art fits).
+function canvasWrap(draw, repeatX = 1, repeatY = 1) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 256;
+  draw(canvas.getContext('2d'), 256, 256);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.MirroredRepeatWrapping;
+  tex.wrapT = THREE.MirroredRepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6, metalness: 0.02 });
 }
 
 export default function WaterSlidePage() {
   const containerRef = useRef(null);
+  const [distanceId, setDistanceId] = useState('classic');
+  const [themeId, setThemeId] = useState('olympus');
   const [sliding, setSliding] = useState(false);
-  const [speed, setSpeed] = useState(0);
-  const slideRef = useRef({ t: 0, speed: 0, sliding: false });
+  const [view, setView] = useState('chase');
+  const [info, setInfo] = useState(false);
+  const [hud, setHud] = useState({ speedKmh: 0, leftM: 0, progress: 0, timeS: 0 });
+  const [finished, setFinished] = useState(null);
+  const rideRef = useRef({ t: 0, speed: 0, sliding: false, lean: 0, timeS: 0 });
+  const viewRef = useRef('chase');
+  viewRef.current = view;
+
+  const distance = slideDistance(distanceId);
+  const theme = slideTheme(themeId);
+  const lengthM = approxLengthM(distance);
+
+  const startSlide = () => {
+    rideRef.current = { t: 0, speed: 4.5, sliding: true, lean: 0, timeS: 0 };
+    setFinished(null);
+    setSliding(true);
+    const el = containerRef.current;
+    if (el && el.requestFullscreen && !document.fullscreenElement) {
+      el.requestFullscreen().catch(() => {});
+    }
+  };
+  const stopSlide = () => {
+    rideRef.current.sliding = false;
+    setSliding(false);
+  };
+  const cycleTheme = () => {
+    const i = SLIDE_THEMES.findIndex((t) => t.id === themeId);
+    setThemeId(SLIDE_THEMES[(i + 1) % SLIDE_THEMES.length].id);
+  };
+
+  // Lean: drag sideways while sliding, or arrow keys. Leaning with the
+  // turn keeps speed and rolls the camera; spray kicks up behind you.
+  useEffect(() => {
+    let startX = null;
+    const down = (e) => { startX = e.clientX; };
+    const move = (e) => {
+      if (startX === null || !rideRef.current.sliding) return;
+      rideRef.current.lean = Math.max(-1, Math.min(1, (e.clientX - startX) / 90));
+    };
+    const up = () => { startX = null; rideRef.current.lean = 0; };
+    const key = (e) => {
+      if (e.key === 'ArrowLeft') rideRef.current.lean = -1;
+      if (e.key === 'ArrowRight') rideRef.current.lean = 1;
+    };
+    const keyUp = (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') rideRef.current.lean = 0;
+    };
+    window.addEventListener('pointerdown', down);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('keydown', key);
+    window.addEventListener('keyup', keyUp);
+    return () => {
+      window.removeEventListener('pointerdown', down);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('keydown', key);
+      window.removeEventListener('keyup', keyUp);
+    };
+  }, []);
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return undefined;
+    rideRef.current = { t: 0, speed: 0, sliding: false, lean: 0, timeS: 0 };
+    setSliding(false);
+    setFinished(null);
+
+    const d = slideDistance(distanceId);
+    const th = slideTheme(themeId);
+    const pool = poolCentre(d);
+    const worldR = d.radiusM * 3.4;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#0a1a2e');
-    scene.fog = new THREE.Fog('#0a1a2e', 60, 200);
+    scene.fog = new THREE.Fog('#0a2a44', worldR * 1.6, worldR * 4.2);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(container.clientWidth, container.clientHeight);
     container.appendChild(renderer.domElement);
-    const camera = new THREE.PerspectiveCamera(70, container.clientWidth / container.clientHeight, 0.1, 400);
+    const camera = new THREE.PerspectiveCamera(70, container.clientWidth / container.clientHeight, 0.1, worldR * 8);
 
-    scene.add(new THREE.AmbientLight(0xffffff, 0.55));
-    const sun = new THREE.DirectionalLight(0xfff2cc, 0.85);
-    sun.position.set(25, 40, 15);
+    scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+    const sun = new THREE.DirectionalLight(0xfff2cc, 1.15);
+    sun.position.set(worldR * 0.5, d.towerM * 1.6, worldR * 0.3);
     scene.add(sun);
+    const fill = new THREE.HemisphereLight(0xbfe8ff, 0x2a4a3a, 0.5);
+    scene.add(fill);
 
-    // Ground — sandy
+    // Sky dome + ground wear the theme environment wrap.
+    const sky = new THREE.Mesh(
+      new THREE.SphereGeometry(worldR * 3.6, 32, 20),
+      wrapMat(th.env, 6, 3, { side: THREE.BackSide, roughness: 1 })
+    );
+    scene.add(sky);
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(300, 300),
-      new THREE.MeshStandardMaterial({ color: '#d4a76a', roughness: 1 })
+      new THREE.CircleGeometry(worldR * 2.2, 48),
+      wrapMat(th.env, 18, 18, { roughness: 1 })
     );
     ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.05;
     scene.add(ground);
 
-    const curve = buildSlideCurve();
+    const pts = slidePoints(d).map(([x, y, z]) => new THREE.Vector3(x, y, z));
+    const curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.5);
+    const curveLen = curve.getLength();
 
-    // Slide tube (open-top half pipe look via tube + water strip)
-    const slideGeo = new THREE.TubeGeometry(curve, 200, 1.1, 12, false);
-    const slideMat = new THREE.MeshStandardMaterial({ color: '#00b4d8', roughness: 0.25, metalness: 0.1 });
-    scene.add(new THREE.Mesh(slideGeo, slideMat));
-
-    // Water strip inside the slide
-    const waterGeo = new THREE.TubeGeometry(curve, 200, 0.55, 8, false);
-    const waterMat = new THREE.MeshStandardMaterial({
-      color: '#48cae4', roughness: 0.1, metalness: 0.3,
-      transparent: true, opacity: 0.75,
+    // Flume: theme flume wrap, repeat scaled to ride length.
+    const flume = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, Math.min(900, Math.round(curveLen * 1.6)), 1.15, 14, false),
+      wrapMat(th.flume, Math.max(8, Math.round(curveLen / 6)), 2, { roughness: 0.3, metalness: 0.08 })
+    );
+    scene.add(flume);
+    // Water strip: animated water-flow wrap scrolling downhill.
+    const waterMat = wrapMat(SLIDE_WRAPS.waterFlow, Math.max(10, Math.round(curveLen / 4)), 1, {
+      roughness: 0.12, metalness: 0.25, transparent: true, opacity: 0.82,
     });
-    const waterMesh = new THREE.Mesh(waterGeo, waterMat);
-    waterMesh.position.y = -0.35;
-    scene.add(waterMesh);
+    const water = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, Math.min(700, Math.round(curveLen * 1.2)), 0.62, 10, false),
+      waterMat
+    );
+    water.position.y = -0.38;
+    scene.add(water);
 
-    // Support pillars
-    const pillarMat = new THREE.MeshStandardMaterial({ color: '#90e0ef', roughness: 0.6 });
-    for (let i = 0; i <= 24; i++) {
-      const t = i / 24;
-      const pos = curve.getPointAt(t);
-      if (pos.y > 2.5) {
-        const h = pos.y - 0.8;
-        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, h, 8), pillarMat);
+    // Support pillars wear the tube wrap.
+    const pillarMat = wrapMat(SLIDE_WRAPS.tube, 2, 6, { roughness: 0.6 });
+    const pillarCount = Math.max(10, Math.round(curveLen / 14));
+    for (let i = 0; i <= pillarCount; i++) {
+      const pos = curve.getPointAt(i / pillarCount);
+      if (pos.y > 2.6) {
+        const h = pos.y - 0.9;
+        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.45, h, 10), pillarMat);
         pillar.position.set(pos.x, h / 2, pos.z);
         scene.add(pillar);
+        const collar = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.14, 8, 20), pillarMat);
+        collar.position.copy(pos);
+        collar.lookAt(pos.clone().add(curve.getTangentAt(i / pillarCount)));
+        scene.add(collar);
       }
     }
 
-    // Start tower
+    // Start tower: env wrap walls, flume-wrap deck + stairs, tube rails.
+    const start = pts[0];
     const tower = new THREE.Mesh(
-      new THREE.BoxGeometry(5, 24, 5),
-      new THREE.MeshStandardMaterial({ color: '#0077b6', roughness: 0.7 })
+      new THREE.BoxGeometry(6, d.towerM, 6),
+      wrapMat(th.env, 3, Math.max(3, Math.round(d.towerM / 5)), { roughness: 0.75 })
     );
-    tower.position.set(0, 12, 3);
+    tower.position.set(start.x, d.towerM / 2, start.z + 4.6);
     scene.add(tower);
-    const towerTop = new THREE.Mesh(
-      new THREE.BoxGeometry(7, 1, 7),
-      new THREE.MeshStandardMaterial({ color: '#023e8a', roughness: 0.7 })
+    const deck = new THREE.Mesh(
+      new THREE.BoxGeometry(8.5, 1, 8.5),
+      wrapMat(th.flume, 3, 3, { roughness: 0.5 })
     );
-    towerTop.position.set(0, 24.5, 2);
-    scene.add(towerTop);
+    deck.position.set(start.x, d.towerM + 0.4, start.z + 2.6);
+    scene.add(deck);
+    const stairMat = wrapMat(th.flume, 2, 1, { roughness: 0.65 });
+    const stairCount = Math.max(8, Math.round(d.towerM / 2.2));
+    for (let i = 0; i < stairCount; i++) {
+      const f = i / stairCount;
+      const step = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.35, 1.1), stairMat);
+      step.position.set(start.x + 4.6, 0.4 + f * d.towerM, start.z + 4.6 - f * 2);
+      scene.add(step);
+    }
+    const railMat = wrapMat(SLIDE_WRAPS.tube, 6, 1, { roughness: 0.4, metalness: 0.3 });
+    for (const side of [-1, 1]) {
+      const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 8.5, 8), railMat);
+      rail.rotation.z = Math.PI / 2;
+      rail.position.set(start.x, d.towerM + 1.9, start.z + 2.6 + side * 4.1);
+      scene.add(rail);
+    }
+    // Tower sign: canvas wrap naming the ride + distance.
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(7.6, 2.4),
+      canvasWrap((ctx, w, h) => {
+        ctx.fillStyle = '#06263d'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = th.accent; ctx.lineWidth = 10; ctx.strokeRect(8, 8, w - 16, h - 16);
+        ctx.fillStyle = '#f8fafc'; ctx.textAlign = 'center';
+        ctx.font = '800 44px system-ui, sans-serif';
+        ctx.fillText('WATER SLIDE', w / 2, h / 2 - 8);
+        ctx.font = '700 34px system-ui, sans-serif';
+        ctx.fillStyle = th.accent;
+        ctx.fillText(`${d.name} · ${Math.round(curveLen)} m`, w / 2, h / 2 + 44);
+      })
+    );
+    sign.position.set(start.x, d.towerM - 2.4, start.z + 1.55);
+    sign.rotation.y = Math.PI;
+    scene.add(sign);
 
-    // Splash pool
-    const pool = new THREE.Mesh(
-      new THREE.CylinderGeometry(10, 10, 1, 24),
-      new THREE.MeshStandardMaterial({ color: '#0096c7', roughness: 0.15, metalness: 0.2, transparent: true, opacity: 0.85 })
+    // Splash pool: splash-pool wrap water, flume rim, spray flags.
+    const poolMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(11, 11, 1.1, 36),
+      wrapMat(SLIDE_WRAPS.splashPool, 5, 2, { roughness: 0.15, metalness: 0.2, transparent: true, opacity: 0.92 })
     );
-    pool.position.set(16, 0.4, -26);
-    scene.add(pool);
-    const poolRim = new THREE.Mesh(
-      new THREE.TorusGeometry(10, 0.5, 8, 32),
-      new THREE.MeshStandardMaterial({ color: '#caf0f8', roughness: 0.5 })
+    poolMesh.position.set(pool[0], 0.45, pool[2]);
+    scene.add(poolMesh);
+    const rim = new THREE.Mesh(
+      new THREE.TorusGeometry(11, 0.55, 10, 44),
+      wrapMat(th.flume, 16, 2, { roughness: 0.45 })
     );
-    poolRim.rotation.x = Math.PI / 2;
-    poolRim.position.set(16, 0.9, -26);
-    scene.add(poolRim);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.set(pool[0], 1, pool[2]);
+    scene.add(rim);
+    const flagMat = wrapMat(th.flume, 1, 1, { roughness: 0.7, side: THREE.DoubleSide });
+    const poleMat = wrapMat(SLIDE_WRAPS.tube, 1, 4, { roughness: 0.5 });
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const fx = pool[0] + Math.cos(a) * 13.5;
+      const fz = pool[2] + Math.sin(a) * 13.5;
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 5.5, 8), poleMat);
+      pole.position.set(fx, 2.75, fz);
+      scene.add(pole);
+      const flag = new THREE.Mesh(new THREE.ConeGeometry(0.85, 2.4, 4), flagMat);
+      flag.rotation.z = Math.PI / 2;
+      flag.position.set(fx + 1.1, 5.1, fz);
+      scene.add(flag);
+    }
 
-    // Rider (simple capsule on a mat)
+    // Rider: flume-wrap mat, procedural suit wrap body.
     const rider = new THREE.Group();
     const mat = new THREE.Mesh(
-      new THREE.BoxGeometry(1, 0.15, 2),
-      new THREE.MeshStandardMaterial({ color: '#ff595e', roughness: 0.6 })
+      new THREE.BoxGeometry(1.05, 0.16, 2.1),
+      wrapMat(th.flume, 1, 2, { roughness: 0.55 })
     );
-    const bodyR = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.35, 1.1, 4, 10),
-      new THREE.MeshStandardMaterial({ color: '#ffd6a5', roughness: 0.6 })
+    const body = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.36, 1.15, 4, 12),
+      canvasWrap((ctx, w, h) => {
+        ctx.fillStyle = '#0e7490'; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = th.accent;
+        for (let y = 0; y < h; y += 42) ctx.fillRect(0, y, w, 16);
+        ctx.fillStyle = '#f8fafc';
+        for (let x = 0; x < w; x += 42) ctx.fillRect(x, 0, 8, h);
+      }, 2, 2)
     );
-    bodyR.rotation.x = Math.PI / 2;
-    bodyR.position.y = 0.45;
-    rider.add(mat, bodyR);
+    body.rotation.x = Math.PI / 2;
+    body.position.y = 0.48;
+    rider.add(mat, body);
     rider.visible = false;
     scene.add(rider);
 
-    // Splash particles
-    const splashGeo = new THREE.BufferGeometry();
-    const splashCount = 60;
-    const splashPos = new Float32Array(splashCount * 3);
-    splashGeo.setAttribute('position', new THREE.BufferAttribute(splashPos, 3));
-    const splashMat = new THREE.PointsMaterial({ color: '#caf0f8', size: 0.35, transparent: true, opacity: 0.9 });
-    const splash = new THREE.Points(splashGeo, splashMat);
-    splash.visible = false;
-    scene.add(splash);
+    // Splash + spray particles wear the splash-spray wrap.
+    const makePoints = (count, size) => {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+      const tex = loadWrap(SLIDE_WRAPS.splashSpray).clone();
+      tex.needsUpdate = true;
+      const material = new THREE.PointsMaterial({
+        map: tex, size, transparent: true, opacity: 0.9, depthWrite: false,
+      });
+      const points = new THREE.Points(geo, material);
+      points.visible = false;
+      points.frustumCulled = false;
+      scene.add(points);
+      return points;
+    };
+    const splash = makePoints(140, 0.55);
     const splashVel = [];
+    const spray = makePoints(90, 0.34);
+    const sprayVel = [];
 
     const onResize = () => {
       renderer.setSize(container.clientWidth, container.clientHeight);
@@ -148,78 +329,127 @@ export default function WaterSlidePage() {
     let raf = 0;
     let last = performance.now();
     let cancelled = false;
+    let hudAt = 0;
 
     const frame = (now) => {
       if (cancelled) return;
       raf = requestAnimationFrame(frame);
       const dt = Math.min((now - last) / 1000, 0.05);
       last = now;
-      const s = slideRef.current;
+      const ride = rideRef.current;
 
-      if (s.sliding) {
-        const pos = curve.getPointAt(s.t);
-        const ahead = curve.getPointAt(Math.min(s.t + 0.005, 1));
+      // Water always flows downhill.
+      if (waterMat.map) waterMat.map.offset.x -= dt * 0.55;
+      sky.rotation.y += dt * 0.004;
+
+      if (ride.sliding) {
+        const pos = curve.getPointAt(ride.t);
+        const ahead = curve.getPointAt(Math.min(ride.t + 0.004, 1));
         const slope = (ahead.y - pos.y) / Math.max(0.001, ahead.distanceTo(pos));
-        s.speed += -slope * 22 * dt;
-        s.speed -= s.speed * 0.05 * dt;
-        s.speed = Math.max(3, Math.min(s.speed, 30));
-        s.t += (s.speed * dt) / curve.getLength();
+        ride.speed = slideStep({ speed: ride.speed, slope, lean: ride.lean, dt });
+        ride.t += (ride.speed * dt) / curveLen;
+        ride.timeS += dt;
 
-        if (s.t >= 1) {
-          // Splashdown!
-          s.sliding = false;
+        if (ride.t >= 1) {
+          ride.sliding = false;
           setSliding(false);
-          setSpeed(0);
           rider.visible = false;
-          // Burst the splash particles
+          spray.visible = false;
+          const timeS = ride.timeS;
+          const key = `water-slide-best-${d.id}`;
+          let best = null;
+          try {
+            const prev = Number(localStorage.getItem(key));
+            best = prev > 0 ? Math.min(prev, timeS) : timeS;
+            localStorage.setItem(key, String(best));
+          } catch { best = timeS; }
+          setFinished({ timeS, bestS: best, lengthM: Math.round(curveLen) });
           splash.visible = true;
           splashVel.length = 0;
-          const arr = splashGeo.attributes.position.array;
-          for (let i = 0; i < splashCount; i++) {
-            arr[i * 3] = 16 + (Math.random() - 0.5) * 2;
-            arr[i * 3 + 1] = 1;
-            arr[i * 3 + 2] = -26 + (Math.random() - 0.5) * 2;
-            splashVel.push([(Math.random() - 0.5) * 6, 4 + Math.random() * 5, (Math.random() - 0.5) * 6]);
+          const arr = splash.geometry.attributes.position.array;
+          for (let i = 0; i < 140; i++) {
+            arr[i * 3] = pool[0] + (Math.random() - 0.5) * 3;
+            arr[i * 3 + 1] = 1.1;
+            arr[i * 3 + 2] = pool[2] + (Math.random() - 0.5) * 3;
+            splashVel.push([(Math.random() - 0.5) * 8, 5 + Math.random() * 7, (Math.random() - 0.5) * 8]);
           }
-          splashGeo.attributes.position.needsUpdate = true;
-          setTimeout(() => { splash.visible = false; }, 1500);
+          splash.geometry.attributes.position.needsUpdate = true;
+          setTimeout(() => { splash.visible = false; }, 2200);
         } else {
-          setSpeed(Math.round(s.speed * 3.6));
-          const p = curve.getPointAt(s.t);
-          const tangent = curve.getTangentAt(s.t);
+          const p = curve.getPointAt(ride.t);
+          const tangent = curve.getTangentAt(ride.t);
           rider.visible = true;
           rider.position.copy(p);
-          rider.position.y += 0.15;
+          rider.position.y += 0.22;
           rider.lookAt(p.clone().add(tangent));
-          // First-person slide camera
-          const camPos = p.clone().addScaledVector(tangent, -2.2);
-          camPos.y += 1.4;
-          camera.position.copy(camPos);
-          camera.lookAt(p.clone().addScaledVector(tangent, 10));
+          rider.rotateZ(ride.lean * 0.45);
+          if (viewRef.current === 'first') {
+            const camPos = p.clone().addScaledVector(tangent, 0.4);
+            camPos.y += 1.05;
+            camera.position.copy(camPos);
+            camera.lookAt(p.clone().addScaledVector(tangent, 14));
+          } else {
+            const camPos = p.clone().addScaledVector(tangent, -6.5);
+            camPos.y += 3.1;
+            camera.position.lerp(camPos, 0.35);
+            camera.lookAt(p.clone().addScaledVector(tangent, 9));
+          }
+          camera.rotateZ(ride.lean * 0.22);
+          // Spray kicks up behind the mat, harder with speed + lean.
+          spray.visible = ride.speed > 7;
+          if (spray.visible) {
+            const arr = spray.geometry.attributes.position.array;
+            for (let i = 0; i < 90; i++) {
+              if (!sprayVel[i] || arr[i * 3 + 1] < p.y - 1.5) {
+                arr[i * 3] = p.x + (Math.random() - 0.5) * 0.9;
+                arr[i * 3 + 1] = p.y + 0.25;
+                arr[i * 3 + 2] = p.z + (Math.random() - 0.5) * 0.9;
+                sprayVel[i] = [
+                  -tangent.x * ride.speed * 0.32 + (Math.random() - 0.5) * 3 + ride.lean * 2.4,
+                  2 + Math.random() * 3.2,
+                  -tangent.z * ride.speed * 0.32 + (Math.random() - 0.5) * 3,
+                ];
+              }
+              sprayVel[i][1] -= 11 * dt;
+              arr[i * 3] += sprayVel[i][0] * dt;
+              arr[i * 3 + 1] += sprayVel[i][1] * dt;
+              arr[i * 3 + 2] += sprayVel[i][2] * dt;
+            }
+            spray.geometry.attributes.position.needsUpdate = true;
+          }
+          if (now - hudAt > 120) {
+            hudAt = now;
+            setHud({
+              speedKmh: Math.round(ride.speed * 3.6),
+              leftM: Math.max(0, Math.round(curveLen * (1 - ride.t))),
+              progress: ride.t,
+              timeS: ride.timeS,
+            });
+          }
         }
       }
 
-      // Splash particles fall
       if (splash.visible) {
-        const arr = splashGeo.attributes.position.array;
-        for (let i = 0; i < splashCount; i++) {
+        const arr = splash.geometry.attributes.position.array;
+        for (let i = 0; i < splashVel.length; i++) {
           splashVel[i][1] -= 12 * dt;
           arr[i * 3] += splashVel[i][0] * dt;
           arr[i * 3 + 1] += splashVel[i][1] * dt;
           arr[i * 3 + 2] += splashVel[i][2] * dt;
-          if (arr[i * 3 + 1] < 0.5) arr[i * 3 + 1] = 0.5;
+          if (arr[i * 3 + 1] < 0.6) arr[i * 3 + 1] = 0.6;
         }
-        splashGeo.attributes.position.needsUpdate = true;
+        splash.geometry.attributes.position.needsUpdate = true;
       }
 
-      if (!s.sliding && !splash.visible) {
-        const t = now * 0.00025;
-        camera.position.set(Math.sin(t) * 35, 20, -10 + Math.cos(t) * 35);
-        camera.lookAt(4, 8, -12);
+      if (!ride.sliding) {
+        // Idle orbit framing the whole ride, scaled to the distance.
+        const t = now * 0.00016;
+        const orbitR = d.radiusM * 2.5;
+        camera.position.set(Math.sin(t) * orbitR, d.towerM * 0.72 + 6, -d.radiusM * 0.5 + Math.cos(t) * orbitR);
+        camera.lookAt(0, d.towerM * 0.34, -d.radiusM * 0.55);
+        rider.visible = false;
+        spray.visible = false;
       }
-
-      // Water shimmer
-      waterMat.opacity = 0.65 + Math.sin(now * 0.003) * 0.1;
 
       renderer.render(scene, camera);
     };
@@ -229,47 +459,147 @@ export default function WaterSlidePage() {
       cancelled = true;
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', onResize);
+      scene.traverse((obj) => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          if (obj.material.map && obj.material.map.isCanvasTexture) obj.material.map.dispose();
+          obj.material.dispose();
+        }
+      });
       renderer.dispose();
       if (renderer.domElement.parentNode === container) container.removeChild(renderer.domElement);
     };
-  }, []);
+  }, [distanceId, themeId]);
+
+  const orbRow = {
+    display: 'flex', gap: 10, justifyContent: 'center', alignItems: 'center',
+    flexWrap: 'wrap', pointerEvents: 'none',
+  };
 
   return (
-    <div ref={containerRef} style={{ position: 'relative', width: '100%', height: '100dvh', overflow: 'hidden', background: '#0a1a2e' }}>
-      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', pointerEvents: 'none' }}>
-        <div style={{ color: '#f8fafc', fontWeight: 800, fontSize: 18 }}>🌊 WATER SLIDE</div>
-        <OrbButton fn="leave" href="/" accent={'#94a3b8'} ariaLabel="Leave" style={{ pointerEvents: 'auto' }}>
+    <div ref={containerRef} style={{ position: 'relative', width: '100%', height: '100dvh', overflow: 'hidden', background: '#0a2a44', touchAction: 'none' }}>
+      {/* Info strip across the top — never covers the ride. */}
+      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 5, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10, padding: '10px 12px', pointerEvents: 'none' }}>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ color: '#f8fafc', fontWeight: 800, fontSize: 18, textShadow: '0 1px 6px rgba(0,0,0,0.7)' }}>🌊 WATER SLIDE</div>
+          <div style={{ color: theme.accent, fontWeight: 700, fontSize: 13, textShadow: '0 1px 6px rgba(0,0,0,0.7)' }}>
+            {distance.name} · {lengthM} m · {theme.name} wraps
+          </div>
+          {sliding && (
+            <div style={{ marginTop: 6, color: '#e0f2fe', fontWeight: 700, fontSize: 14, textShadow: '0 1px 6px rgba(0,0,0,0.7)' }}>
+              {hud.speedKmh} km/h · {hud.leftM} m to splash · {formatRideTime(hud.timeS)}
+              <div style={{ marginTop: 4, width: 180, height: 8, borderRadius: 999, background: 'rgba(255,255,255,0.25)', overflow: 'hidden' }}>
+                <div style={{ width: `${Math.round(hud.progress * 100)}%`, height: '100%', borderRadius: 999, background: theme.accent }} />
+              </div>
+            </div>
+          )}
+        </div>
+        <OrbButton fn="leave" href="/" accent="#94a3b8" ariaLabel="Leave" style={{ pointerEvents: 'auto' }}>
           <OrbLabel>LEAVE</OrbLabel>
         </OrbButton>
       </div>
-      {sliding && (
-        <div style={{ position: 'absolute', top: 48, left: 12, zIndex: 5, background: 'rgba(15,23,42,0.8)', color: '#48cae4', padding: '8px 16px', borderRadius: 12, fontSize: 16, fontWeight: 700 }}>
-          {speed} km/h
+
+      {info && !sliding && (
+        <div style={{ position: 'absolute', top: 76, left: '50%', transform: 'translateX(-50%)', zIndex: 6, width: 'min(92vw, 420px)', borderRadius: 20, overflow: 'hidden', backgroundImage: `url(${SLIDE_WRAPS.pickerPanel})`, backgroundSize: 'cover', backgroundPosition: 'center', boxShadow: '0 12px 40px rgba(0,0,0,0.55)' }}>
+          <div style={{ background: 'rgba(4,24,42,0.82)', color: '#e0f2fe', padding: '14px 18px', fontSize: 14, lineHeight: 1.55 }}>
+            Pick a distance — 90 m Sprint up to the 1,200 m Olympus — then tap SLIDE.
+            Drag sideways (or arrow keys) to lean into the turns and keep your speed.
+            THEME cycles six wrap looks: Olympus, Jungle, Neon, Ice, Volcano, Mars.
+            VIEW swaps chase camera and first-person. Your best time is kept per distance.
+          </div>
         </div>
       )}
-      {!sliding && (
-        <div style={{ position: 'absolute', inset: 0, zIndex: 10, overflow: 'hidden' }}>
-          {/* Water-slide art wrap (Merlin, 2026-11-01): generated backdrop +
-              readability scrim; the card and every control below are
-              untouched. */}
-          <div aria-hidden="true" style={{ position: 'absolute', inset: 0, backgroundSize: 'cover', backgroundPosition: 'center', backgroundImage: 'url(/images/water-slide/water-slide-menu-bg.webp)' }} />
-          <div aria-hidden="true" style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, rgba(8,20,38,0.72), rgba(8,20,38,0.5), rgba(8,20,38,0.85))' }} />
-          <div style={{ position: 'relative', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 20, textAlign: 'center' }}>
-          <div style={{ fontSize: 56 }}>🌊</div>
-          <div style={{ color: '#f8fafc', fontSize: 28, fontWeight: 800 }}>WATER SLIDE</div>
-          <div style={{ color: '#cbd5e1', fontSize: 15, maxWidth: 320 }}>
-            Climb the tower, twist down the slide, splash into the pool.
+
+      {finished && !sliding && (
+        <div style={{ position: 'absolute', top: '34%', left: '50%', transform: 'translateX(-50%)', zIndex: 6, textAlign: 'center', background: 'rgba(4,24,42,0.85)', border: `2px solid ${theme.accent}`, borderRadius: 999, padding: '14px 34px', color: '#f8fafc' }}>
+          <div style={{ fontWeight: 800, fontSize: 20 }}>💦 SPLASHDOWN!</div>
+          <div style={{ fontSize: 14, marginTop: 2 }}>
+            {finished.lengthM} m in {formatRideTime(finished.timeS)} · best {formatRideTime(finished.bestS)}
           </div>
-          <button
-            type="button"
-            onClick={() => { slideRef.current = { t: 0, speed: 4, sliding: true }; setSliding(true); }}
-            style={{ marginTop: 8, background: '#00b4d8', color: '#fff', border: 'none', borderRadius: 999, padding: '14px 40px', fontSize: 18, fontWeight: 800, cursor: 'pointer' }}
+        </div>
+      )}
+
+      {/* Controls across the bottom: circle orbs only. */}
+      <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 5, padding: '10px 10px calc(12px + env(safe-area-inset-bottom))', display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={orbRow} aria-label="Slide distance options">
+          {SLIDE_DISTANCES.map((d) => (
+            <OrbButton
+              key={d.id}
+              size={58}
+              accent={theme.accent}
+              active={d.id === distanceId}
+              disabled={sliding}
+              ariaLabel={`${d.name} slide, ${approxLengthM(d)} metres`}
+              title={`${d.name} · ${approxLengthM(d)} m`}
+              onClick={() => setDistanceId(d.id)}
+              style={{ pointerEvents: 'auto' }}
+            >
+              <OrbLabel>{d.targetM >= 1000 ? '1.2k' : d.targetM}</OrbLabel>
+              <OrbLabel>m</OrbLabel>
+            </OrbButton>
+          ))}
+        </div>
+        <div style={orbRow}>
+          <OrbButton
+            size={58}
+            accent={theme.accent}
+            art={theme.flume}
+            disabled={sliding}
+            ariaLabel={`Wrap theme ${theme.name}. Tap for the next theme`}
+            title={`Theme: ${theme.name}`}
+            onClick={cycleTheme}
+            style={{ pointerEvents: 'auto' }}
           >
-            SLIDE
-          </button>
-          </div>
+            <OrbLabel>THEME</OrbLabel>
+          </OrbButton>
+          <OrbButton
+            size={58}
+            accent={theme.accent}
+            ariaLabel={view === 'chase' ? 'Switch to first-person view' : 'Switch to chase view'}
+            title={view === 'chase' ? 'First-person' : 'Chase camera'}
+            onClick={() => setView(view === 'chase' ? 'first' : 'chase')}
+            style={{ pointerEvents: 'auto' }}
+          >
+            <OrbLabel>{view === 'chase' ? '1ST' : 'CHASE'}</OrbLabel>
+            <OrbLabel>VIEW</OrbLabel>
+          </OrbButton>
+          {sliding ? (
+            <OrbButton
+              size={76}
+              accent="#f87171"
+              ariaLabel="Stop the slide"
+              title="Stop"
+              onClick={stopSlide}
+              style={{ pointerEvents: 'auto' }}
+            >
+              <OrbLabel>STOP</OrbLabel>
+            </OrbButton>
+          ) : (
+            <OrbButton
+              size={76}
+              accent={theme.accent}
+              active
+              ariaLabel={`Slide the ${distance.name}, ${lengthM} metres`}
+              title="Slide"
+              onClick={startSlide}
+              style={{ pointerEvents: 'auto' }}
+            >
+              <OrbLabel>SLIDE</OrbLabel>
+            </OrbButton>
+          )}
+          <OrbButton
+            size={58}
+            accent={theme.accent}
+            active={info}
+            ariaLabel="How the water slide works"
+            title="Info"
+            onClick={() => setInfo(!info)}
+            style={{ pointerEvents: 'auto' }}
+          >
+            <OrbLabel>INFO</OrbLabel>
+          </OrbButton>
         </div>
-      )}
+      </div>
     </div>
   );
 }
