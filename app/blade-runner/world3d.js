@@ -545,17 +545,40 @@ function vegasRuinTexture() {
   return tex;
 }
 
+// HOT AIR BALLOON HOLIDAY WRAP (Merlin, Dec 24 2026: "Rap [wrap] the
+// hot air balloon in blade runner and give it a message that reads
+// 'Happy Holidays'"). The drifting off-world blimp is the balloon:
+// its envelope was a bare flat-colour sphere, now it wears the
+// holiday graphic (pine sprigs + gold ornaments on emerald, the
+// plaza photo-function wrap) mirrored in every edge as map AND
+// emissiveMap so it glows against the night, and its side screens
+// carry the message. Gondola + tail fins wear the same graphic.
+const BLIMP_WRAP_ID = 'photo-function-wrap';
+const BLIMP_MESSAGE = 'HAPPY HOLIDAYS';
+
 function blimpScreenTexture(accent = '#ffd27a') {
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 64;
+  c.width = 512;
+  c.height = 96;
   const g = c.getContext('2d');
-  g.fillStyle = '#0d1420';
-  g.fillRect(0, 0, 256, 64);
+  g.fillStyle = '#06231a';
+  g.fillRect(0, 0, 512, 96);
+  g.strokeStyle = accent;
+  g.lineWidth = 4;
+  g.strokeRect(6, 6, 500, 84);
+  // Gold ornament dots along the border.
+  g.fillStyle = '#ffd27a';
+  for (let x = 32; x < 512; x += 48) {
+    g.beginPath(); g.arc(x, 14, 4, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(x, 82, 4, 0, Math.PI * 2); g.fill();
+  }
   g.fillStyle = accent;
-  g.font = 'bold 22px sans-serif';
+  g.font = 'bold 44px sans-serif';
   g.textAlign = 'center';
-  g.fillText('OFF-WORLD  •  BEGIN AGAIN', 128, 40);
+  g.textBaseline = 'middle';
+  g.shadowColor = accent;
+  g.shadowBlur = 12;
+  g.fillText(BLIMP_MESSAGE, 256, 50);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -1850,7 +1873,15 @@ function WastelandGround({ ruins, activeCityKeys }) {
 
 function Blimp({ city, reduced }) {
   const tex = useMemo(() => blimpScreenTexture(city.holo), [city]);
-  const disposables = useMemo(() => [tex], [tex]);
+  const wrapTex = useMemo(() => {
+    const t = new THREE.TextureLoader().load(texturePath(BLIMP_WRAP_ID));
+    t.wrapS = THREE.MirroredRepeatWrapping;
+    t.wrapT = THREE.MirroredRepeatWrapping;
+    t.repeat.set(4, 2);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }, []);
+  const disposables = useMemo(() => [tex, wrapTex], [tex, wrapTex]);
   useDisposeOnUnmount(disposables);
   const groupRef = useRef(null);
   useFrame(({ clock }) => {
@@ -1863,7 +1894,48 @@ function Blimp({ city, reduced }) {
     <group ref={groupRef} position={[city.cx, 190, city.cz - 120]}>
       <mesh scale={[2.2, 1, 1]}>
         <sphereGeometry args={[16, 16, 12]} />
-        <meshStandardMaterial color="#2a2f38" roughness={0.6} metalness={0.5} />
+        <meshStandardMaterial
+          map={wrapTex}
+          emissiveMap={wrapTex}
+          emissive="#ffffff"
+          emissiveIntensity={0.45}
+          roughness={0.55}
+          metalness={0.1}
+        />
+      </mesh>
+      {/* Gondola + tail fins in the same holiday graphic. */}
+      <mesh position={[0, -17, 0]}>
+        <boxGeometry args={[14, 4, 6]} />
+        <meshStandardMaterial
+          map={wrapTex}
+          emissiveMap={wrapTex}
+          emissive="#ffffff"
+          emissiveIntensity={0.35}
+          roughness={0.6}
+          metalness={0.1}
+        />
+      </mesh>
+      <mesh position={[-33, 4, 0]}>
+        <boxGeometry args={[8, 14, 0.6]} />
+        <meshStandardMaterial
+          map={wrapTex}
+          emissiveMap={wrapTex}
+          emissive="#ffffff"
+          emissiveIntensity={0.4}
+          roughness={0.6}
+          metalness={0.1}
+        />
+      </mesh>
+      <mesh position={[-33, 0, 0]}>
+        <boxGeometry args={[8, 0.6, 14]} />
+        <meshStandardMaterial
+          map={wrapTex}
+          emissiveMap={wrapTex}
+          emissive="#ffffff"
+          emissiveIntensity={0.4}
+          roughness={0.6}
+          metalness={0.1}
+        />
       </mesh>
       <mesh position={[0, -2, 17.5]}>
         <planeGeometry args={[26, 6]} />
