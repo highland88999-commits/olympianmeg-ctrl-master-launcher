@@ -44,7 +44,8 @@ import { loadSoulControlState, saveSoulControlState, furyFor } from '@/lib/soul-
 import { dispatchMurderDrones } from '@/lib/soul-control/dispatch';
 import { recordSoulArrival } from '@/lib/land-of-the-dead/souls';
 import { damageDragonSentinel } from '@/lib/sentinels/dragon-sentinels';
-import { creatureVitalsFor, damageCreature, respawnCreature } from '@/lib/combat/creature-vitals';
+import { creatureVitalsFor, damageCreature, respawnCreature, tickCreature } from '@/lib/combat/creature-vitals';
+import { applyElementalEffect } from '@/lib/combat/elemental-effects';
 import { engageOnly, disengage } from '@/lib/combat/demogorgon-sentry';
 import { texturePath } from '@/lib/textures/catalog';
 import { toggleViewMode } from '@/lib/world/camera-law';
@@ -366,6 +367,35 @@ export default function OmegaTower() {
         { id: 'demogorgon-3', pos: [38, -478.3, 54] },
     ].map((d) => ({ ...d, name: 'Demogorgon', engaged: false, ...creatureVitalsFor({ species: 'demogorgon' }), respawnAt: 0 })));
     const dummiesRef = useRef(dummies); dummiesRef.current = dummies;
+    // Elemental effects tick (Merlin Dec 23 2026): poison slowly
+    // takes health, fire burns, acid melts — venom/burn ticks
+    // land here twice a second; a drain kill respawns sentry.
+    useEffect(() => {
+        const id = setInterval(() => {
+            const now = Date.now();
+            let changed = false;
+            const next = dummiesRef.current.map((d) => {
+                if (d.hp <= 0 || !d.elementalEffects
+                    || !Object.keys(d.elementalEffects).length) return d;
+                const copy = { ...d, elementalEffects: { ...d.elementalEffects } };
+                tickCreature(copy, 0.5, now);
+                if (copy.hp !== d.hp || copy.dead !== d.dead
+                    || Object.keys(copy.elementalEffects).length
+                        !== Object.keys(d.elementalEffects).length) {
+                    changed = true;
+                    if (copy.dead && !d.dead) {
+                        recordSoulArrival({ kind: 'demogorgon', name: 'Demogorgon', origin: 'skyscraper', diedAt: now });
+                        setTimeout(() => setDummies((prev) => disengage(prev.map((x) => x.id === copy.id
+                            ? { ...x, ...respawnCreature({ ...x }) } : x), copy.id)), 20000);
+                    }
+                    return copy;
+                }
+                return d;
+            });
+            if (changed) setDummies(next);
+        }, 500);
+        return () => clearInterval(id);
+    }, []);
     const [strikeEffects, setStrikeEffects] = useState([]);
     const fxSeq = useRef(0);
     const pushFx = (fx) => {
@@ -497,6 +527,25 @@ export default function OmegaTower() {
                 setComboHud(label);
             }
             const verdict = damageCreature(best.d, damage); // shield first
+            // Wizard elemental cast (Merlin Dec 23 2026): any
+            // weapon lands the element's configured effect —
+            // poison venom slowly drains health from here.
+            if (!verdict.dead && profile.elemental) {
+                applyElementalEffect(best.d, profile.elemental.element, {
+                    hitDamage: profile.elementalDamage || damage,
+                    sourceId: profile.elemental.characterId,
+                });
+                if (profile.elemental.secondaryElement) {
+                    applyElementalEffect(best.d, profile.elemental.secondaryElement, {
+                        hitDamage: profile.secondaryElementalDamage || 0,
+                        sourceId: profile.elemental.characterId,
+                        strength: profile.elemental.secondaryEffectStrength,
+                    });
+                }
+                label = `${label} · ${profile.elemental.icon} ${profile.elemental.effect.label}`;
+                setComboHud(label);
+                boom = boom || !!profile.elemental.staffOrb;
+            }
             const killed = verdict.dead;
             if (killed) {
                 recordSoulArrival({ kind: 'demogorgon', name: 'Demogorgon', origin: 'skyscraper', diedAt: Date.now() });
@@ -508,7 +557,7 @@ export default function OmegaTower() {
             setDummies((prev) => engageOnly(
                 prev.map((d) => d.id === best.d.id ? { ...best.d } : d),
                 killed ? null : best.d.id));
-            pushFx({ from, to: [best.d.pos[0], best.d.pos[1] + 1.4, best.d.pos[2]], boom, bullet: ['firearm','native'].includes(handling.weaponClass), color: boom ? '#ffb35c' : '#ffd76a' });
+            pushFx({ from, to: [best.d.pos[0], best.d.pos[1] + 1.4, best.d.pos[2]], boom, bullet: ['firearm','native'].includes(handling.weaponClass) && !profile.elemental, orb: !!(profile.elemental && profile.elemental.staffOrb), color: profile.elemental ? profile.elemental.color : (boom ? '#ffb35c' : '#ffd76a') });
             strikeStepRef.current += 1;
             combatVisualRef.current = { ...combatVisualRef.current, on: true, weaponClass: handling.weaponClass, strikeAt: Date.now(), limb, strikeHand: profile.strikeHand || 'main', strikeStep: strikeStepRef.current };
             return { hit: true, damage, killed };

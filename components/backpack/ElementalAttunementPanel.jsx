@@ -97,6 +97,11 @@ export default function ElementalAttunementPanel() {
           </span>
           {' '}· {wizard.power} — your wizard element leads the aura and
           your hits; earned orbs below still equip underneath it.
+          <br />
+          Any weapon you attack with casts {wizard.primaryDef.label} elemental
+          damage; a staff shoots severe {wizard.primaryDef.label} orbs.
+          {wizard.effectLabel ? <> {wizard.effectLabel}</> : null}
+          {wizard.secondaryEffectLabel ? <> Undertow: {wizard.secondaryEffectLabel}</> : null}
         </div>
       )}
       <div style={{ fontSize: 11, opacity: 0.75, marginTop: 2 }}>

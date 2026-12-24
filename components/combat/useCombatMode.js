@@ -51,8 +51,10 @@ import {
   projectLockMarker, targetFrameFor, setCurrentLock,
 } from '@/lib/combat/target-lock';
 import {
-  currentAttunementMultiplier, getElementalAttunement, useElementalAttunement,
+  currentAttunementMultiplier, currentWizardElemental,
+  getAttunementSummary, useElementalAttunement,
 } from '@/lib/combat/elemental-attunement-store';
+import { stampWizardElementalAttack } from '@/lib/characters/wizard-elemental';
 
 // Elemental attunement (Merlin, Dec 22 2026): every fire profile
 // carries the attunement summary + aura, so hosts can read it.
@@ -67,7 +69,7 @@ function stampAttunement(fireProfile, targetElementRaw) {
   const elementalMultiplier = currentAttunementMultiplier(targetElement);
   const stamped = {
     ...fireProfile,
-    attunement: attunementSummary(getElementalAttunement()),
+    attunement: getAttunementSummary(),
     targetElement: targetElement || null,
     elementalMultiplier,
   };
@@ -75,6 +77,18 @@ function stampAttunement(fireProfile, targetElementRaw) {
     stamped.damage = stamped.damage * elementalMultiplier;
   }
   return stamped;
+}
+
+// Wizard attacks (Merlin, Dec 23 2026): any weapon in a
+// wizard's hands casts their multiverse-orb element, and a
+// staff shoots severe elemental orbs. Stamped here, one place,
+// every realm — hosts read profile.elemental / profile.orb
+// and land the configured effect on the target.
+function stampWizard(fireProfile) {
+  const wizard = currentWizardElemental();
+  return wizard
+    ? stampWizardElementalAttack(fireProfile, wizard.characterId)
+    : fireProfile;
 }
 
 export function useCombatMode({ realm = 'combat', onFire, onJump, canFire, targetElement = null, getLockFrame = null } = {}) {
@@ -344,7 +358,7 @@ export function useCombatMode({ realm = 'combat', onFire, onJump, canFire, targe
       const permMult = permanentAttackMultiplier();
       const totalMult = puMult * permMult;
       if (totalMult !== 1 && fireProfile.damage) fireProfile = { ...fireProfile, damage: fireProfile.damage * totalMult };
-      fireProfile = stampAttunement(fireProfile, targetElementRef.current);
+      fireProfile = stampWizard(stampAttunement(fireProfile, targetElementRef.current));
       // Target lock: the strike resolves against the locked
       // target (host reads profile.targetLock; cone waived
       // inside weapon range, character turns to it).
@@ -523,7 +537,7 @@ let result = null;
       const permMult = permanentAttackMultiplier();
       const totalMult = puMult * permMult;
       if (totalMult !== 1 && fireProfile.damage) fireProfile = { ...fireProfile, damage: fireProfile.damage * totalMult };
-      fireProfile = stampAttunement(fireProfile, targetElementRef.current);
+      fireProfile = stampWizard(stampAttunement(fireProfile, targetElementRef.current));
       const abilityLock = refreshLock();
       if (abilityLock) fireProfile.targetLock = abilityLock;
       let result = null;
