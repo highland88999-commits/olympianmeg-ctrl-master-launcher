@@ -42,8 +42,8 @@ export function buildBolt(x1, y1, x2, y2, rng, opts = {}) {
     const py = my + ny * off;
     stack.push({ x1: px, y1: py, x2: seg.x2, y2: seg.y2, gen: seg.gen });
     stack.push({ x1: seg.x1, y1: seg.y1, x2: px, y2: py, gen: seg.gen });
-    // occasional fork
-    if (seg.gen === 0 && rng() < branchChance) {
+    // occasional fork (gen capped so fury can deepen forks truly)
+    if (seg.gen < (opts.maxForkGen ?? 1) && rng() < branchChance) {
       const bl = len * (0.3 + rng() * 0.35);
       const ba = Math.atan2(dy, dx) + (rng() < 0.5 ? -1 : 1) * (0.4 + rng() * 0.6);
       stack.push({
@@ -93,3 +93,49 @@ export function flashEnvelope(ageMs) {
   if (ageMs < 0) return 0;
   return Math.exp(-ageMs / 90);
 }
+
+/**
+ * Fury scale — TRUE scale. fury is 0..1 (slider shows 0..100).
+ * Every number the storm uses comes from here and moves monotonically
+ * with fury: at 0 a distant drizzle with a rare thin bolt, at 1 a
+ * full tempest. Nothing is decorative — each field is consumed by
+ * the page (strike cadence, rain, wind, forks, flash, clouds).
+ */
+export function furyProfile(fury) {
+  const f = Math.min(1, Math.max(0, Number(fury) || 0));
+  const lerp = (a, b) => a + (b - a) * f;
+  return {
+    fury: f,
+    percent: Math.round(f * 100),
+    label: f < 0.2 ? "Distant drizzle" : f < 0.4 ? "Rolling thunder" : f < 0.6 ? "Storm" : f < 0.8 ? "Tempest" : "Zeus unbound",
+    // ms between automatic strikes in storm mode (mean)
+    strikeDelayMin: lerp(5200, 260),
+    strikeDelayMax: lerp(11000, 1100),
+    strikesPerMinute: Math.round(60000 / ((lerp(5200, 260) + lerp(11000, 1100)) / 2)),
+    rainDensity: lerp(0.15, 2.6), // multiplier on base drop count
+    rainSpeed: lerp(0.55, 1.9), // multiplier on drop speed
+    rainLength: lerp(0.6, 1.8),
+    wind: lerp(8, 240), // px/s sideways slant
+    displace: lerp(0.10, 0.42), // bolt jaggedness
+    branchChance: lerp(0.03, 0.55), // fork probability per segment
+    maxForkGen: f < 0.45 ? 1 : 2,
+    boltLife: lerp(170, 620), // ms a bolt stays lit
+    maxBolts: Math.round(lerp(2, 9)),
+    glowWidth: lerp(3, 16),
+    coreWidth: lerp(1.1, 3.2),
+    flashStrength: lerp(0.03, 0.34),
+    cloudAlpha: lerp(0.35, 1),
+    cloudSpeed: lerp(0.4, 3.2),
+    cloudCover: lerp(0.45, 1), // fraction of cloud bank drawn
+    impactRadius: lerp(34, 150),
+    impactAlpha: lerp(0.25, 0.85),
+  };
+}
+
+/** Strike scheduling at a given fury: ms until next automatic strike. */
+export function nextStrikeDelayAt(rng, fury) {
+  const p = furyProfile(fury);
+  return p.strikeDelayMin + rng() * (p.strikeDelayMax - p.strikeDelayMin);
+}
+
+export const RECORD_MAX_MS = 30000;
