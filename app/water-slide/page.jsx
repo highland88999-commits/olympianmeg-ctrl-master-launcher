@@ -1,8 +1,11 @@
 // app/water-slide/page.jsx — Olympus Water Slide, perfected.
 //
 // Merlin, Dec 23 2026: "add wraps, add distance options, perfect that
-// program". Five distance options (90 m Sprint → 1,200 m Olympus), six
-// catalog wrap themes (flume + environment art per theme), every
+// program". Seven distance options (90 m Sprint → 4,800 m Quadruple
+// Olympus, Dec 24 triple/quadruple added), six catalog wrap themes
+// (flume + environment art per theme, every graphic on the theme
+// selector itself), realistic touchdown splash wearing the water
+// graphic, night mode where all graphics glow, every
 // surface texture-wrapped with mirrored repeat — sky, ground, flume,
 // water, pillars, tower, stairs, rails, pool, rim, mat, rider, sign,
 // flags, spray. Circle-orb controls only, info strip across the top,
@@ -17,6 +20,7 @@ import {
   SLIDE_DISTANCES, SLIDE_THEMES, SLIDE_WRAPS,
   slideDistance, slideTheme, slidePoints, poolCentre,
   approxLengthM, slideStep, formatRideTime, waterFlowOffsetRate,
+  distanceOrbLabel, splashProfile,
 } from '@/lib/water-slide/slide';
 
 const textureCache = new Map();
@@ -63,6 +67,7 @@ export default function WaterSlidePage() {
   const [sliding, setSliding] = useState(false);
   const [view, setView] = useState('chase');
   const [info, setInfo] = useState(false);
+  const [night, setNight] = useState(false);
   const [hud, setHud] = useState({ speedKmh: 0, leftM: 0, progress: 0, timeS: 0 });
   const [finished, setFinished] = useState(null);
   const rideRef = useRef({ t: 0, speed: 0, sliding: false, lean: 0, timeS: 0 });
@@ -85,10 +90,6 @@ export default function WaterSlidePage() {
   const stopSlide = () => {
     rideRef.current.sliding = false;
     setSliding(false);
-  };
-  const cycleTheme = () => {
-    const i = SLIDE_THEMES.findIndex((t) => t.id === themeId);
-    setThemeId(SLIDE_THEMES[(i + 1) % SLIDE_THEMES.length].id);
   };
 
   // Lean: drag sideways while sliding, or arrow keys. Leaning with the
@@ -135,18 +136,20 @@ export default function WaterSlidePage() {
     const worldR = d.radiusM * 3.4;
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.Fog('#0a2a44', worldR * 1.6, worldR * 4.2);
+    // Night mode (Merlin, Dec 24 2026): dark sky/fog, moonlight
+    // instead of sun — and every graphic glows (below).
+    scene.fog = new THREE.Fog(night ? '#050914' : '#0a2a44', worldR * 1.6, worldR * 4.2);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(container.clientWidth, container.clientHeight);
     container.appendChild(renderer.domElement);
     const camera = new THREE.PerspectiveCamera(70, container.clientWidth / container.clientHeight, 0.1, worldR * 8);
 
-    scene.add(new THREE.AmbientLight(0xffffff, 0.75));
-    const sun = new THREE.DirectionalLight(0xfff2cc, 1.15);
+    scene.add(new THREE.AmbientLight(night ? 0x8fb8ff : 0xffffff, night ? 0.32 : 0.75));
+    const sun = new THREE.DirectionalLight(night ? 0xbdd7ff : 0xfff2cc, night ? 0.4 : 1.15);
     sun.position.set(worldR * 0.5, d.towerM * 1.6, worldR * 0.3);
     scene.add(sun);
-    const fill = new THREE.HemisphereLight(0xbfe8ff, 0x2a4a3a, 0.5);
+    const fill = new THREE.HemisphereLight(0xbfe8ff, 0x2a4a3a, night ? 0.22 : 0.5);
     scene.add(fill);
 
     // Sky dome + ground wear the theme environment wrap.
@@ -192,7 +195,7 @@ export default function WaterSlidePage() {
 
     // Support pillars wear the tube wrap.
     const pillarMat = wrapMat(SLIDE_WRAPS.tube, 2, 6, { roughness: 0.6 });
-    const pillarCount = Math.max(10, Math.round(curveLen / 14));
+    const pillarCount = Math.min(110, Math.max(10, Math.round(curveLen / 14)));
     for (let i = 0; i <= pillarCount; i++) {
       const pos = curve.getPointAt(i / pillarCount);
       if (pos.y > 2.6) {
@@ -306,11 +309,16 @@ export default function WaterSlidePage() {
     rider.visible = false;
     scene.add(rider);
 
-    // Splash + spray particles wear the splash-spray wrap.
+    // Splash + spray water wears the SAME graphic as the flume
+    // water (Merlin, Dec 24 2026: "wrap the water that splashes in
+    // the same graphic as the water graphic") — slide-water-flow,
+    // mirrored, on every droplet layer.
     const makePoints = (count, size) => {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
-      const tex = loadWrap(SLIDE_WRAPS.splashSpray).clone();
+      const tex = loadWrap(SLIDE_WRAPS.waterFlow).clone();
+      tex.wrapS = THREE.MirroredRepeatWrapping;
+      tex.wrapT = THREE.MirroredRepeatWrapping;
       tex.needsUpdate = true;
       const material = new THREE.PointsMaterial({
         map: tex, size, transparent: true, opacity: 0.9, depthWrite: false,
@@ -321,10 +329,54 @@ export default function WaterSlidePage() {
       scene.add(points);
       return points;
     };
-    const splash = makePoints(140, 0.55);
-    const splashVel = [];
+    // Touchdown splash, three droplet layers: crown sheet (big
+    // drops thrown up in a ring), spray cone, fine mist. Counts
+    // sized for the hardest entry; splashProfile decides how many
+    // actually fly. Foam rings wear the water graphic too.
+    const splashCrown = makePoints(220, 0.62);
+    const splashSpray = makePoints(360, 0.4);
+    const splashMist = makePoints(150, 0.85);
+    const splashLayers = [
+      { points: splashCrown, vel: [], life: [] },
+      { points: splashSpray, vel: [], life: [] },
+      { points: splashMist, vel: [], life: [] },
+    ];
+    let splashAt = -1; // performance.now() of touchdown, -1 = none
+    let splashFoamR = 3;
+    const foamMat = wrapMat(SLIDE_WRAPS.waterFlow, 6, 1, {
+      transparent: true, opacity: 0, roughness: 0.15, depthWrite: false,
+    });
+    const foamRings = [0, 1].map(() => {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 48), foamMat.clone());
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(pool[0], 1.04, pool[2]);
+      ring.visible = false;
+      scene.add(ring);
+      return ring;
+    });
     const spray = makePoints(90, 0.34);
     const sprayVel = [];
+
+    // NIGHT GLOW: at night ALL graphics glow — every wrapped
+    // material in the scene wears its own wrap as emissiveMap, so
+    // sky, ground, flume, water, tower, pool, rider, sign and
+    // splash water all shine with their own art. Droplet points
+    // (no emissive channel) brighten and grow instead.
+    if (night) {
+      scene.traverse((obj) => {
+        const m = obj.material;
+        if (!m) return;
+        if (m.isMeshStandardMaterial && m.map) {
+          m.emissiveMap = m.map;
+          m.emissive = new THREE.Color('#ffffff');
+          m.emissiveIntensity = (obj === sky || obj === ground) ? 0.42 : 0.72;
+        } else if (m.isPointsMaterial) {
+          m.color = new THREE.Color('#dff4ff');
+          m.size *= 1.35;
+          m.opacity = 1;
+        }
+      });
+    }
 
     const onResize = () => {
       renderer.setSize(container.clientWidth, container.clientHeight);
@@ -363,8 +415,11 @@ export default function WaterSlidePage() {
         if (ride.t >= 1) {
           ride.sliding = false;
           setSliding(false);
-          rider.visible = false;
           spray.visible = false;
+          // Rider stays in the pool, bobbing in the splash.
+          rider.visible = true;
+          rider.position.set(pool[0], 0.95, pool[2]);
+          rider.rotation.set(0, Math.PI, 0);
           const timeS = ride.timeS;
           const key = `water-slide-best-${d.id}`;
           let best = null;
@@ -374,17 +429,60 @@ export default function WaterSlidePage() {
             localStorage.setItem(key, String(best));
           } catch { best = timeS; }
           setFinished({ timeS, bestS: best, lengthM: Math.round(curveLen) });
-          splash.visible = true;
-          splashVel.length = 0;
-          const arr = splash.geometry.attributes.position.array;
-          for (let i = 0; i < 140; i++) {
-            arr[i * 3] = pool[0] + (Math.random() - 0.5) * 3;
-            arr[i * 3 + 1] = 1.1;
-            arr[i * 3 + 2] = pool[2] + (Math.random() - 0.5) * 3;
-            splashVel.push([(Math.random() - 0.5) * 8, 5 + Math.random() * 7, (Math.random() - 0.5) * 8]);
-          }
-          splash.geometry.attributes.position.needsUpdate = true;
-          setTimeout(() => { splash.visible = false; }, 2200);
+          // TOUCHDOWN SPLASH (Merlin, Dec 24 2026): realistic —
+          // a crown sheet thrown up in a ring around the rider, a
+          // spray cone, fine mist hanging over it, foam rings
+          // spreading across the pool. All of it wears the water
+          // graphic. Harder entry = bigger splash (splashProfile).
+          const prof = splashProfile(ride.speed);
+          splashFoamR = prof.foamRadiusM;
+          splashAt = now;
+          const birth = (layer, count, place) => {
+            layer.vel.length = 0;
+            layer.life.length = 0;
+            const arr = layer.points.geometry.attributes.position.array;
+            const cap = arr.length / 3;
+            for (let i = 0; i < cap; i++) {
+              if (i < count) {
+                const [px, py, pz, vx, vy, vz] = place(i, count);
+                arr[i * 3] = px; arr[i * 3 + 1] = py; arr[i * 3 + 2] = pz;
+                layer.vel.push([vx, vy, vz]);
+                layer.life.push(0.7 + Math.random() * 0.9);
+              } else {
+                arr[i * 3 + 1] = -50; // parked under the pool
+                layer.vel.push([0, 0, 0]);
+                layer.life.push(0);
+              }
+            }
+            layer.points.geometry.attributes.position.needsUpdate = true;
+            layer.points.visible = true;
+            layer.points.material.opacity = 0.95;
+          };
+          // Crown: ring of big drops, up and slightly out, the
+          // classic crown-sheet shape, tallest at the back.
+          birth(splashLayers[0], prof.crownCount, (i, n) => {
+            const a = (i / n) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
+            const r = prof.crownRadiusM * (0.75 + Math.random() * 0.5);
+            const up = prof.crownHeightMps * (0.75 + Math.random() * 0.55);
+            const out = prof.spraySpeedMps * 0.42 * (0.7 + Math.random() * 0.6);
+            return [pool[0] + Math.cos(a) * r, 1.05, pool[2] + Math.sin(a) * r,
+              Math.cos(a) * out, up, Math.sin(a) * out];
+          });
+          // Spray cone: faster, finer, wider angles.
+          birth(splashLayers[1], prof.sprayCount, () => {
+            const a = Math.random() * Math.PI * 2;
+            const out = prof.spraySpeedMps * (0.35 + Math.random() * 1.05);
+            return [pool[0] + (Math.random() - 0.5) * 1.2, 1.1, pool[2] + (Math.random() - 0.5) * 1.2,
+              Math.cos(a) * out, prof.crownHeightMps * (0.45 + Math.random() * 0.8), Math.sin(a) * out];
+          });
+          // Mist: slow, hangs, drifts outward over the pool.
+          birth(splashLayers[2], prof.mistCount, () => {
+            const a = Math.random() * Math.PI * 2;
+            const r = Math.random() * prof.crownRadiusM * 1.6;
+            return [pool[0] + Math.cos(a) * r, 1.3 + Math.random() * 1.6, pool[2] + Math.sin(a) * r,
+              Math.cos(a) * 0.8, 0.7 + Math.random() * 1.1, Math.sin(a) * 0.8];
+          });
+          for (const ring of foamRings) ring.visible = true;
         } else {
           const p = curve.getPointAt(ride.t);
           const tangent = curve.getTangentAt(ride.t);
@@ -439,16 +537,52 @@ export default function WaterSlidePage() {
         }
       }
 
-      if (splash.visible) {
-        const arr = splash.geometry.attributes.position.array;
-        for (let i = 0; i < splashVel.length; i++) {
-          splashVel[i][1] -= 12 * dt;
-          arr[i * 3] += splashVel[i][0] * dt;
-          arr[i * 3 + 1] += splashVel[i][1] * dt;
-          arr[i * 3 + 2] += splashVel[i][2] * dt;
-          if (arr[i * 3 + 1] < 0.6) arr[i * 3 + 1] = 0.6;
+      if (splashAt > 0) {
+        // Real water: gravity, air drag, droplets die when they
+        // land back on the pool surface; mist settles slowly.
+        const age = (now - splashAt) / 1000;
+        let alive = 0;
+        splashLayers.forEach((layer, li) => {
+          const arr = layer.points.geometry.attributes.position.array;
+          const drag = li === 2 ? 1.6 : 0.55; // mist hangs in the air
+          const grav = li === 2 ? 2.6 : 9.81;
+          for (let i = 0; i < layer.vel.length; i++) {
+            if (layer.life[i] <= 0) continue;
+            layer.life[i] -= dt;
+            const v = layer.vel[i];
+            v[1] -= grav * dt;
+            const dk = Math.max(0, 1 - drag * dt);
+            v[0] *= dk; v[1] *= dk; v[2] *= dk;
+            arr[i * 3] += v[0] * dt;
+            arr[i * 3 + 1] += v[1] * dt;
+            arr[i * 3 + 2] += v[2] * dt;
+            if (arr[i * 3 + 1] <= 1.02 && v[1] < 0) layer.life[i] = 0; // landed
+            if (layer.life[i] <= 0) arr[i * 3 + 1] = -50;
+            else alive += 1;
+          }
+          layer.points.geometry.attributes.position.needsUpdate = true;
+          layer.points.material.opacity = Math.max(0, 0.95 - age * 0.28);
+          if (age > 3.8) layer.points.visible = false;
+        });
+        // Foam rings spread across the pool and fade; the second
+        // ring chases the first like a real ripple train.
+        foamRings.forEach((ring, ri) => {
+          const ra = age - ri * 0.45;
+          if (ra <= 0 || ra > 3.2) { ring.visible = ra > 0 && ra <= 3.2; return; }
+          ring.visible = true;
+          const rr = 0.8 + (splashFoamR - 0.8) * (1 - Math.pow(1 - ra / 3.2, 2));
+          ring.scale.set(rr, rr, 1);
+          ring.material.opacity = 0.75 * (1 - ra / 3.2);
+          if (ring.material.map) ring.material.map.offset.x -= dt * 0.6;
+        });
+        // Rider bobs in the pool while the splash settles.
+        rider.visible = true;
+        rider.position.y = 0.95 + Math.sin(age * 5.2) * 0.09 * Math.max(0, 1 - age / 3);
+        rider.rotation.z = Math.sin(age * 3.1) * 0.06 * Math.max(0, 1 - age / 3);
+        if (age > 3.8 && alive === 0) {
+          splashAt = -1;
+          for (const ring of foamRings) ring.visible = false;
         }
-        splash.geometry.attributes.position.needsUpdate = true;
       }
 
       if (!ride.sliding) {
@@ -457,7 +591,7 @@ export default function WaterSlidePage() {
         const orbitR = d.radiusM * 2.5;
         camera.position.set(Math.sin(t) * orbitR, d.towerM * 0.72 + 6, -d.radiusM * 0.5 + Math.cos(t) * orbitR);
         camera.lookAt(0, d.towerM * 0.34, -d.radiusM * 0.55);
-        rider.visible = false;
+        if (splashAt < 0) rider.visible = false;
         spray.visible = false;
       }
 
@@ -479,7 +613,7 @@ export default function WaterSlidePage() {
       renderer.dispose();
       if (renderer.domElement.parentNode === container) container.removeChild(renderer.domElement);
     };
-  }, [distanceId, themeId]);
+  }, [distanceId, themeId, night]);
 
   const orbRow = {
     display: 'flex', gap: 10, justifyContent: 'center', alignItems: 'center',
@@ -512,9 +646,10 @@ export default function WaterSlidePage() {
       {info && !sliding && (
         <div style={{ position: 'absolute', top: 76, left: '50%', transform: 'translateX(-50%)', zIndex: 6, width: 'min(92vw, 420px)', borderRadius: 20, overflow: 'hidden', backgroundImage: `url(${SLIDE_WRAPS.pickerPanel})`, backgroundSize: 'cover', backgroundPosition: 'center', boxShadow: '0 12px 40px rgba(0,0,0,0.55)' }}>
           <div style={{ background: 'rgba(4,24,42,0.82)', color: '#e0f2fe', padding: '14px 18px', fontSize: 14, lineHeight: 1.55 }}>
-            Pick a distance — 90 m Sprint up to the 1,200 m Olympus — then tap SLIDE.
+            Pick a distance — 90 m Sprint up to the 4,800 m Quadruple Olympus — then tap SLIDE.
             Drag sideways (or arrow keys) to lean into the turns and keep your speed.
-            THEME cycles six wrap looks: Olympus, Jungle, Neon, Ice, Volcano, Mars.
+            Every theme graphic is on the selector: tap Olympus, Jungle, Neon, Ice,
+            Volcano or Mars. NIGHT turns the lights down and every graphic glows.
             VIEW swaps chase camera and first-person. Your best time is kept per distance.
           </div>
         </div>
@@ -535,7 +670,7 @@ export default function WaterSlidePage() {
           {SLIDE_DISTANCES.map((d) => (
             <OrbButton
               key={d.id}
-              size={58}
+              size={50}
               accent={theme.accent}
               active={d.id === distanceId}
               disabled={sliding}
@@ -544,23 +679,48 @@ export default function WaterSlidePage() {
               onClick={() => setDistanceId(d.id)}
               style={{ pointerEvents: 'auto' }}
             >
-              <OrbLabel>{d.targetM >= 1000 ? '1.2k' : d.targetM}</OrbLabel>
+              <OrbLabel>{distanceOrbLabel(d.targetM)}</OrbLabel>
               <OrbLabel>m</OrbLabel>
+            </OrbButton>
+          ))}
+        </div>
+        {/* Theme selector wears ALL the graphics (Merlin, Dec 24
+            2026): every theme orb carries its own flume wrap, so
+            the whole set is on the selector — tap the look you
+            want, no cycling. At night the selector graphics glow
+            with the rest of the world. */}
+        <div style={orbRow} aria-label="Slide wrap themes">
+          {SLIDE_THEMES.map((t) => (
+            <OrbButton
+              key={t.id}
+              size={50}
+              accent={t.accent}
+              art={t.flume}
+              active={t.id === themeId}
+              disabled={sliding}
+              ariaLabel={`Wrap theme ${t.name}`}
+              title={`Theme: ${t.name}`}
+              onClick={() => setThemeId(t.id)}
+              style={{
+                pointerEvents: 'auto',
+                ...(night ? { filter: 'brightness(1.45)', boxShadow: `0 0 14px ${t.accent}, 0 0 30px ${t.accent}` } : null),
+              }}
+            >
+              <OrbLabel>{t.name === 'Olympus' ? 'OLYM' : t.name === 'Volcano' ? 'VOLC' : t.name.toUpperCase()}</OrbLabel>
             </OrbButton>
           ))}
         </div>
         <div style={orbRow}>
           <OrbButton
             size={58}
-            accent={theme.accent}
-            art={theme.flume}
-            disabled={sliding}
-            ariaLabel={`Wrap theme ${theme.name}. Tap for the next theme`}
-            title={`Theme: ${theme.name}`}
-            onClick={cycleTheme}
+            accent={night ? '#fde68a' : theme.accent}
+            active={night}
+            ariaLabel={night ? 'Night mode on. Tap for day' : 'Night mode off. Tap for night, all graphics glow'}
+            title={night ? 'Day' : 'Night — all graphics glow'}
+            onClick={() => setNight(!night)}
             style={{ pointerEvents: 'auto' }}
           >
-            <OrbLabel>THEME</OrbLabel>
+            <OrbLabel>{night ? 'DAY' : 'NIGHT'}</OrbLabel>
           </OrbButton>
           <OrbButton
             size={58}

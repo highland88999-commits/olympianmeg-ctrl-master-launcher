@@ -9,14 +9,22 @@ import {
   SLIDE_DISTANCES, SLIDE_THEMES, SLIDE_WRAPS,
   slidePoints, poolCentre, approxLengthM, slideStep, formatRideTime,
   WATER_FLOW_SPEED_MPS, waterFlowOffsetRate,
+  distanceOrbLabel, splashProfile,
 } from '../lib/water-slide/slide.js';
 
 const page = readFileSync(new URL('../app/water-slide/page.jsx', import.meta.url), 'utf8');
 const pub = (f) => new URL(`../public${f}`, import.meta.url);
 
-test('five distance options, 90 m to 1,200 m, generated length honest', () => {
-  assert.equal(SLIDE_DISTANCES.length, 5);
-  assert.deepEqual(SLIDE_DISTANCES.map((d) => d.targetM), [90, 180, 360, 720, 1200]);
+test('seven distance options, 90 m to 4,800 m, generated length honest', () => {
+  assert.equal(SLIDE_DISTANCES.length, 7);
+  assert.deepEqual(SLIDE_DISTANCES.map((d) => d.targetM), [90, 180, 360, 720, 1200, 3600, 4800]);
+  // Triple and quadruple are exactly 3x / 4x the Olympus (Merlin).
+  assert.equal(SLIDE_DISTANCES[5].targetM, 3 * SLIDE_DISTANCES[4].targetM);
+  assert.equal(SLIDE_DISTANCES[6].targetM, 4 * SLIDE_DISTANCES[4].targetM);
+  assert.equal(distanceOrbLabel(90), '90');
+  assert.equal(distanceOrbLabel(1200), '1.2k');
+  assert.equal(distanceOrbLabel(3600), '3.6k');
+  assert.equal(distanceOrbLabel(4800), '4.8k');
   for (const d of SLIDE_DISTANCES) {
     const len = approxLengthM(d);
     assert.ok(Math.abs(len - d.targetM) / d.targetM < 0.08, `${d.id} ${len} vs ${d.targetM}`);
@@ -71,7 +79,9 @@ test('page: every material is a mirrored wrap, no bare colours', () => {
   }
   assert.match(page, /SLIDE_WRAPS\.waterFlow/);
   assert.match(page, /SLIDE_WRAPS\.splashPool/);
-  assert.match(page, /SLIDE_WRAPS\.splashSpray/);
+  // Splash water wears the SAME graphic as the flume water.
+  assert.match(page, /loadWrap\(SLIDE_WRAPS\.waterFlow\)/);
+  assert.doesNotMatch(page, /loadWrap\(SLIDE_WRAPS\.splashSpray\)/);
   assert.match(page, /th\.flume/);
   assert.match(page, /th\.env/);
 });
@@ -79,7 +89,13 @@ test('page: every material is a mirrored wrap, no bare colours', () => {
 test('page: distance orbs, theme/view/slide orbs, no rectangle controls', () => {
   assert.match(page, /SLIDE_DISTANCES\.map/);
   assert.match(page, /ariaLabel=\{`\$\{d\.name\} slide, \$\{approxLengthM\(d\)\} metres`\}/);
-  assert.match(page, /<OrbLabel>THEME<\/OrbLabel>/);
+  // Theme selector carries ALL the graphics: one orb per theme,
+  // each wearing its own flume wrap, tapped directly (no cycling).
+  assert.match(page, /SLIDE_THEMES\.map/);
+  assert.match(page, /art=\{t\.flume\}/);
+  assert.match(page, /onClick=\{\(\) => setThemeId\(t\.id\)\}/);
+  assert.doesNotMatch(page, /cycleTheme/);
+  assert.match(page, /<OrbLabel>\{night \? 'DAY' : 'NIGHT'\}<\/OrbLabel>/);
   assert.match(page, /<OrbLabel>SLIDE<\/OrbLabel>/);
   assert.match(page, /<OrbLabel>STOP<\/OrbLabel>/);
   assert.match(page, /<OrbLabel>INFO<\/OrbLabel>/);
@@ -102,4 +118,39 @@ test('water flow runs downhill at a real, visible speed', () => {
   assert.match(page, /waterMat\.map\.offset\.x -= dt \* waterFlowOffsetRate\(curveLen, waterRepeatX\)/);
   assert.match(page, /poolMat\.map\.offset\.x -=/);
   assert.match(page, /waterMat\.emissiveMap = waterMat\.map/);
+});
+
+// Merlin, Dec 24 2026: splash on touchdown, realistic, splash water
+// wrapped in the same graphic as the water graphic.
+test('touchdown splash: profile scales with entry speed, crown+spray+mist+foam', () => {
+  const gentle = splashProfile(4);
+  const hard = splashProfile(30);
+  assert.ok(hard.crownCount > gentle.crownCount);
+  assert.ok(hard.sprayCount > gentle.sprayCount);
+  assert.ok(hard.crownHeightMps > gentle.crownHeightMps);
+  assert.ok(hard.foamRadiusM > gentle.foamRadiusM);
+  assert.ok(splashProfile(999).crownCount <= 220, 'clamped to layer size');
+  assert.ok(splashProfile(0).crownCount >= 90, 'even a gentle entry splashes');
+  // Page births all three layers + foam rings from the profile,
+  // droplets fall under real gravity and die on the pool surface.
+  assert.match(page, /splashProfile\(ride\.speed\)/);
+  assert.match(page, /prof\.crownCount/);
+  assert.match(page, /prof\.sprayCount/);
+  assert.match(page, /prof\.mistCount/);
+  assert.match(page, /foamRings/);
+  assert.match(page, /grav = li === 2 \? 2\.6 : 9\.81/);
+  assert.match(page, /wrapMat\(SLIDE_WRAPS\.waterFlow, 6, 1/);
+});
+
+// Merlin, Dec 24 2026: night mode, at night all graphics glow.
+test('night mode: every wrapped graphic glows, selector too', () => {
+  assert.match(page, /const \[night, setNight\] = useState\(false\)/);
+  assert.match(page, /\[distanceId, themeId, night\]/);
+  // Traverse gives EVERY standard material its wrap as emissiveMap.
+  assert.match(page, /m\.isMeshStandardMaterial && m\.map/);
+  assert.match(page, /m\.emissiveMap = m\.map/);
+  assert.match(page, /m\.emissiveIntensity = \(obj === sky \|\| obj === ground\) \? 0\.42 : 0\.72/);
+  assert.match(page, /night \? '#050914' : '#0a2a44'/);
+  // Selector graphics glow at night as well.
+  assert.match(page, /brightness\(1\.45\)/);
 });
