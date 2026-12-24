@@ -12,6 +12,7 @@ import { useGameStore } from '@/store/battleship/useGameStore';
 import { createLinkedLobby } from '@/lib/battleship/oasis-adapter';
 import ShareRoomCode from '@/components/oasis/ShareRoomCode';
 import { getGame } from '@/lib/oasis/games';
+import { BATTLESHIP_LOBBY_WRAPS as W, lobbyWrapBg, lobbyWrapText } from '@/lib/battleship/lobby-wraps';
 
 const game = getGame('battleship');
 const THEME = (game && game.theme) || {};
@@ -52,11 +53,12 @@ export default function OasisLinkedHost() {
         <button
           onClick={handleHost}
           disabled={loading}
-          className="w-full px-6 py-4 text-sm font-bold tracking-widest text-cyan-400 uppercase transition-all border border-cyan-500/50 bg-cyan-950/20 hover:bg-cyan-900/40 hover:shadow-[0_0_20px_rgba(0,242,255,0.3)] disabled:opacity-50"
+          className="w-full px-6 py-4 text-sm font-bold tracking-widest uppercase transition-all border border-cyan-200/60 rounded-lg shadow-[0_0_22px_rgba(34,211,238,0.25)] hover:brightness-125 hover:shadow-[0_0_28px_rgba(34,211,238,0.45)] active:scale-95 disabled:opacity-50"
+          style={lobbyWrapBg(W.ocean, 'rgba(3,60,90,0.45), rgba(2,30,55,0.6)')}
         >
-          {loading ? 'OPENING ROOM…' : 'Host with Share Code'}
+          <span style={lobbyWrapText(W.foam, 'rgba(236,254,255,0.62), rgba(207,250,254,0.62)')}>{loading ? 'OPENING ROOM…' : 'Host with Share Code'}</span>
         </button>
-        {errorMsg && <p className="text-xs text-center text-red-500 animate-pulse">{errorMsg}</p>}
+        {errorMsg && <p className="text-xs font-bold text-center animate-pulse" style={lobbyWrapText(W.spray, 'rgba(254,205,211,0.78), rgba(254,205,211,0.78)')}>{errorMsg}</p>}
       </div>
     );
   }
@@ -73,11 +75,12 @@ export default function OasisLinkedHost() {
       />
       <button
         onClick={enterBattle}
-        className="w-full px-6 py-4 text-sm font-black tracking-widest text-fuchsia-300 uppercase transition-all border border-fuchsia-500/60 bg-fuchsia-950/30 hover:bg-fuchsia-900/50 hover:shadow-[0_0_20px_rgba(255,0,255,0.35)]"
+        className="w-full px-6 py-4 text-sm font-black tracking-widest uppercase transition-all border border-cyan-200/70 rounded-lg shadow-[0_0_24px_rgba(34,211,238,0.35)] hover:brightness-125 hover:shadow-[0_0_30px_rgba(34,211,238,0.5)] active:scale-95"
+        style={lobbyWrapBg(W.rogueWave, 'rgba(4,70,100,0.42), rgba(2,34,58,0.58)')}
       >
-        Enter Fleet Setup →
+        <span style={lobbyWrapText(W.foam, 'rgba(236,254,255,0.66), rgba(207,250,254,0.66)')}>Enter Fleet Setup →</span>
       </button>
-      <p className="text-[10px] tracking-widest uppercase text-zinc-600 text-center">
+      <p className="text-[10px] font-bold tracking-widest uppercase text-center" style={lobbyWrapText(W.spray, 'rgba(207,250,254,0.6), rgba(207,250,254,0.6)')}>
         Share the code — your rival jumps straight into your battle from the link.
       </p>
     </div>
