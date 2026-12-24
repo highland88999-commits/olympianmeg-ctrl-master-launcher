@@ -203,9 +203,9 @@ const MUSIC_CSS = `
 .mu-qItemInfo{flex:1;min-width:0}
 .mu-qItemInfo strong{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mu-qItemInfo span{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mu-listHead{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:18px}
+.mu-listHead{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:18px;flex-wrap:wrap}
 .mu-listHead strong{font-size:15px}
-.mu-listHeadBtns{display:flex;gap:8px;align-items:center}
+.mu-listHeadBtns{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center}
 .mu-ytBox{margin-top:10px;border-radius:12px;overflow:hidden;display:none}
 .mu-ytBox.mu-open{display:block}
 .mu-ytBox iframe{width:100%;height:200px;border:0;display:block}
@@ -279,6 +279,14 @@ export default function MusicPage() {
   // Files currently uploading to the bucket or a drive (count shown in
   // the stats row).
   const [uploadingCount, setUploadingCount] = useState(0);
+  // Download controls (Merlin, Dec 23, 2026): every library row carries
+  // its own Download / Remove download orb, and the Library header
+  // carries Download all / Remove all. These guard double taps and
+  // show which song is downloading right now.
+  const [downloadingIds, setDownloadingIds] = useState(() => new Set());
+  const [bulkDownloadBusy, setBulkDownloadBusy] = useState(false);
+  const downloadingRef = useRef(new Set());
+  const bulkDownloadRef = useRef(false);
   // Onboarding: shown on first open, and whenever the user taps
   // "Connections" to manage services. Returning users go straight in.
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -469,6 +477,14 @@ export default function MusicPage() {
   const visibleSpotifyPlaylists = (servicePlaylists.spotify.items || []).filter((p) => !isServicePlaylistDismissed(dismissedPlaylists, 'spotify', p.id));
   const visibleYtmusicPlaylists = (servicePlaylists.ytmusic.items || []).filter((p) => !isServicePlaylistDismissed(dismissedPlaylists, 'ytmusic', p.id));
   const offlineCount = useMemo(() => tracks.filter(isOfflineReady).length, [tracks]);
+  const downloadableCount = useMemo(
+    () => tracks.filter((t) => isCloudTrack(t) && !t.localUrl).length,
+    [tracks],
+  );
+  const downloadedCloudCount = useMemo(
+    () => tracks.filter((t) => isCloudTrack(t) && t.localUrl).length,
+    [tracks],
+  );
 
   // Discovery search: debounced on the query (the same query that
   // filters the library). Two letters minimum; a new keystroke cancels
@@ -1626,14 +1642,13 @@ export default function MusicPage() {
   // toast at the end speaks once instead of once per track.
   async function handleDownload(track, { quiet = false } = {}) {
     if (!track || !isCloudTrack(track) || track.localUrl) return false;
+    if (downloadingRef.current.has(track.id)) return false;
+    downloadingRef.current.add(track.id);
+    setDownloadingIds(new Set(downloadingRef.current));
     setUploadingCount((n) => n + 1);
-    const src = await resolveCloudSrc(track);
-    setUploadingCount((n) => Math.max(0, n - 1));
-    if (!src) {
-      if (!quiet) toast('Couldn\u2019t download that track — check your connection and try again');
-      return false;
-    }
     try {
+      const src = await resolveCloudSrc(track);
+      if (!src) throw new Error('download failed');
       const res = await fetch(src);
       if (!res.ok) throw new Error('download failed');
       const blob = await res.blob();
@@ -1642,24 +1657,76 @@ export default function MusicPage() {
       const next = tracksRef.current.map((x) => (x.id === track.id ? { ...x, localUrl } : x));
       tracksRef.current = next;
       setTracks(next);
-      if (!quiet) toast('Downloaded — now plays offline');
+      if (!quiet) toast('Downloaded \u2014 now plays offline');
       return true;
     } catch {
-      if (!quiet) toast('Couldn\u2019t download that track — check your connection and try again');
+      if (!quiet) toast('Couldn\u2019t download that track \u2014 check your connection and try again');
       return false;
+    } finally {
+      downloadingRef.current.delete(track.id);
+      setDownloadingIds(new Set(downloadingRef.current));
+      setUploadingCount((n) => Math.max(0, n - 1));
     }
   }
 
-  // Remove the on-device copy. The cloud copy stays — the track still
-  // streams, it just stops playing offline.
-  function handleRemoveDownload(track) {
-    if (!track || !track.localUrl) return;
+  // Remove the on-device copy. The cloud copy stays \u2014 the track still
+  // streams, it just stops playing offline. Local-only files are never
+  // removed here: that copy may be the only one.
+  function handleRemoveDownload(track, { quiet = false } = {}) {
+    if (!track || !isCloudTrack(track) || !track.localUrl) return false;
     try { URL.revokeObjectURL(track.localUrl); } catch (e) { /* ignore */ }
     deleteFileBlob(track.id).catch(() => { /* best-effort */ });
     const next = tracksRef.current.map((x) => (x.id === track.id ? { ...x, localUrl: undefined } : x));
     tracksRef.current = next;
     setTracks(next);
-    toast('Removed from this device — still streams from your library');
+    if (!quiet) toast('Removed from this device \u2014 still streams from your library');
+    return true;
+  }
+
+  // Download every cloud song that is not already on this device, one
+  // at a time so a big library does not stampede the connection.
+  async function handleDownloadAll() {
+    if (bulkDownloadRef.current) return;
+    const todo = tracksRef.current.filter((t) => isCloudTrack(t) && !t.localUrl);
+    if (!todo.length) {
+      toast('Nothing to download \u2014 every cloud song is already on this device');
+      return;
+    }
+    bulkDownloadRef.current = true;
+    setBulkDownloadBusy(true);
+    let done = 0;
+    let failed = 0;
+    try {
+      for (const track of todo) {
+        // Re-read the live row: an earlier download may have changed it.
+        const live = tracksRef.current.find((t) => t.id === track.id);
+        if (!live || live.localUrl) continue;
+        if (await handleDownload(live, { quiet: true })) done++;
+        else failed++;
+      }
+    } finally {
+      bulkDownloadRef.current = false;
+      setBulkDownloadBusy(false);
+    }
+    if (done > 0) toast(`Downloaded ${done} song${done === 1 ? '' : 's'} \u2014 now play${done === 1 ? 's' : ''} offline${failed ? ` \u00b7 ${failed} couldn\u2019t download` : ''}`);
+    else toast('Couldn\u2019t download those songs \u2014 check your connection and try again');
+  }
+
+  // Remove every downloaded cloud copy from this device. The songs stay
+  // in the library and keep streaming; local-only files stay untouched.
+  function handleRemoveAllDownloads() {
+    if (bulkDownloadRef.current) return;
+    const todo = tracksRef.current.filter((t) => isCloudTrack(t) && t.localUrl);
+    if (!todo.length) {
+      toast('No downloads to remove \u2014 nothing cloud-saved is on this device');
+      return;
+    }
+    let removed = 0;
+    for (const track of todo) {
+      const live = tracksRef.current.find((t) => t.id === track.id);
+      if (live && handleRemoveDownload(live, { quiet: true })) removed++;
+    }
+    toast(`Removed ${removed} download${removed === 1 ? '' : 's'} from this device \u2014 songs still stream from your library`);
   }
 
   // Play a 30-second preview for a track with no audio yet (Spotify
@@ -2373,6 +2440,8 @@ export default function MusicPage() {
   // Downloads never mix — each track lives in exactly one).
   function trackRow(t) {
     const inQueue = upNext.includes(t.id);
+    const cloud = isCloudTrack(t);
+    const downloading = downloadingIds.has(t.id);
     return (
       <div key={t.id} className={`mu-track${t.id === currentId ? ' mu-playing' : ''}`}>
         <div className="mu-art" style={{ background: colorFor(`${t.title}${t.artist}`), overflow: 'hidden', padding: 0 }} onClick={() => playTrackById(t.id)}><img src={trackArtwork(t)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} onError={(e) => { const img = e.currentTarget; if (!img.dataset.fb) { img.dataset.fb = '1'; img.src = AUDIO_PLACEHOLDER; } }} /></div>
@@ -2380,13 +2449,21 @@ export default function MusicPage() {
           <strong>{t.title}</strong>
           <span>{t.artist} • {sourceName(t)}{t.id === currentId ? ' • Now playing' : ''}</span>
         </div>
-        {inQueue
-          ? <span className="mu-badge" style={{ background: 'var(--accent)', color: '#fff', borderColor: 'var(--accent)' }}>Queued</span>
-          : isOfflineReady(t)
-            ? <span className="mu-badge">Offline</span>
-            : null}
-        <OrbButton size={40} accent="#e94e1b" bg="transparent" ariaLabel="Play" onClick={() => playTrackById(t.id)}><span style={{ fontSize: 14 }}>▶</span></OrbButton>
-        <OrbButton size={40} accent="#e94e1b" bg="transparent" ariaLabel="More" onClick={() => setMenuTrack(t)}><span style={{ fontSize: 14 }}>⋯</span></OrbButton>
+        {inQueue && <span className="mu-badge" style={{ background: 'var(--accent)', color: '#fff', borderColor: 'var(--accent)' }}>Queued</span>}
+        {cloud && !t.localUrl && (
+          <OrbButton size={48} accent="#e94e1b" bg="transparent" disabled={downloading || bulkDownloadBusy} ariaLabel={downloading ? `Downloading ${t.title}` : `Download ${t.title} to this device`} onClick={() => handleDownload(t)}><span style={{ fontSize: 14 }}>{downloading ? '…' : '⬇'}</span><OrbLabel>{downloading ? 'WAIT' : 'SAVE'}</OrbLabel></OrbButton>
+        )}
+        {cloud && t.localUrl && (
+          <OrbButton size={48} accent="#e94e1b" bg="transparent" disabled={bulkDownloadBusy} ariaLabel={`Remove download of ${t.title} from this device`} onClick={() => handleRemoveDownload(t)}><span style={{ fontSize: 14 }}>✕</span><OrbLabel>REMOVE</OrbLabel></OrbButton>
+        )}
+        {!cloud && t.localUrl && (
+          <OrbButton size={48} accent="#e94e1b" bg="transparent" disabled ariaLabel={`${t.title} is already on this device and has no cloud copy to remove`}><span style={{ fontSize: 14 }}>✓</span><OrbLabel>DEVICE</OrbLabel></OrbButton>
+        )}
+        {!cloud && !t.localUrl && (
+          <OrbButton size={48} accent="#e94e1b" bg="transparent" disabled ariaLabel={`${t.title} has no downloadable audio file yet`}><span style={{ fontSize: 14 }}>⬇</span><OrbLabel>SAVE</OrbLabel></OrbButton>
+        )}
+        <OrbButton size={40} accent="#e94e1b" bg="transparent" ariaLabel={`Play ${t.title}`} onClick={() => playTrackById(t.id)}><span style={{ fontSize: 14 }}>▶</span></OrbButton>
+        <OrbButton size={40} accent="#e94e1b" bg="transparent" ariaLabel={`More options for ${t.title}`} onClick={() => setMenuTrack(t)}><span style={{ fontSize: 14 }}>⋯</span></OrbButton>
       </div>
     );
   }
@@ -2530,6 +2607,8 @@ export default function MusicPage() {
           <div className="mu-listHeadBtns">
             <OrbButton size={56} accent="#e94e1b" bg="transparent" ariaLabel="Play all" onClick={playAll}><span style={{ fontSize: 16 }}>▶</span><OrbLabel>PLAY</OrbLabel></OrbButton>
             <OrbButton size={56} accent="#e94e1b" bg="transparent" ariaLabel="Shuffle play" onClick={shufflePlay}><span style={{ fontSize: 16 }}>🔀</span><OrbLabel>MIX</OrbLabel></OrbButton>
+            <OrbButton size={56} accent="#e94e1b" bg="transparent" disabled={bulkDownloadBusy || downloadableCount === 0} ariaLabel={`Download all ${downloadableCount} songs not on this device`} onClick={handleDownloadAll}><span style={{ fontSize: 16 }}>{bulkDownloadBusy ? '…' : '⬇'}</span><OrbLabel>DL ALL</OrbLabel></OrbButton>
+            <OrbButton size={56} accent="#e94e1b" bg="transparent" disabled={bulkDownloadBusy || downloadedCloudCount === 0} ariaLabel={`Remove all ${downloadedCloudCount} downloads from this device`} onClick={handleRemoveAllDownloads}><span style={{ fontSize: 16 }}>✕</span><OrbLabel>RM ALL</OrbLabel></OrbButton>
           </div>
         </div>
         {!loaded ? (
@@ -2566,7 +2645,7 @@ export default function MusicPage() {
                 {filtered.filter((t) => isDownloaded(t)).map(trackRow)}
               </div>
               {filtered.filter((t) => isDownloaded(t)).length === 0 && filtered.length > 0 && (
-                <div className="mu-empty"><strong>Nothing downloaded yet</strong>Tap ⋯ on any streaming track → Download to device.</div>
+                <div className="mu-empty"><strong>Nothing downloaded yet</strong>Tap SAVE next to any streaming song, or DL ALL above.</div>
               )}
             </section>
           </>
@@ -2977,7 +3056,7 @@ export default function MusicPage() {
             <li><b>Go offline:</b> Tracks marked “Ready offline” (your added files) play with Airplane Mode on. YouTube-linked tracks need internet and the app open until you attach the saved audio file.</li>
             <li><b>Attach audio to a synced track:</b> Tap ⋯ on any track → Attach audio file, pick the file you saved for that song. It streams from your library (or the drive you chose) instead of living on this device.</li>
             <li><b>Keep your list:</b> Your library is saved to your account — it follows you, and it survives reloads. Signed out, it lives on this device. Use Export to save a copy of your list as a file you can re-import later.</li>
-            <li><b>Download is your choice:</b> A track streams by default. Tap ⋯ → Download to device to keep it on this device; Remove download takes it off again (it keeps streaming).</li>
+            <li><b>Download is your choice:</b> A track streams by default. Tap SAVE next to a song to keep it on this device; REMOVE takes it off again (it keeps streaming). DL ALL / RM ALL do the whole library.</li>
             <li><b>The player picks the best source:</b> Paid services first, then free ones — no choosing, no prompts. If the best source fails, it falls back to the next one automatically. The small label on each track says where it plays from.</li>
           </ol>
           <div className="mu-field" style={{ marginTop: 12 }}>
