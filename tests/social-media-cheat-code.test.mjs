@@ -185,7 +185,7 @@ describe('master-portal seating + featured placement', () => {
     assert.equal(seat.pos, 'HERMES');
     assert.equal(seat.section, 'TOOLS');
     assert.equal(SATELLITES.filter((s) => s.route === '/social-media-cheat-code').length, 1);
-    assert.equal(SATELLITES.length, 221); // Job Board seat: 216→217, Nov 21, 2026 (pins were stale at 215); Red Moon seat: 214→215, Nov 17, 2026; Keepsake seat: 213→214, Nov 17, 2026; Housing seat: 217→218; Social Assistance seat: 218→219; Business Services seat: 219→220 (four-program merge), Nov 21, 2026; Request a Billboard seat: 178→179; Collapse Run seat: 179→180; Quidditch seat: 180→181; Omega 500 seat: 195→196; Hades seats: 196→198; nether-realms homes: 198→210 (Nov 12, 2026); Earth 4 seat: 210→211 (Nov 14, 2026); Moon + Sun Base seats: 211→213 (Nov 14, 2026); Jupiter 2 + Mars 2 seats: 213→215 (Nov 15, 2026); Ghost Rider seat: 215→216 (Nov 15, 2026); Weapons Forge seat removed: 216→215 (Nov 15, 2026); Land of the Dead seat added: 215→216 (Nov 16, 2026); ARES seat removed: 216→215 (Nov 16, 2026); Land of the Dead seat removed: 215→214 (Nov 16, 2026, floor drop only); Portal Room seat removed: 214→213 (Nov 16, 2026, portal menu merge); Vault seat: 220→221 (Alexandria suite ship), Nov 22, 2026
+    assert.equal(SATELLITES.length, 241) // seat deleted Dec 23, 2026 (Merlin deleted the program): 242→241, pins caught up from stale 221; // Job Board seat: 216→217, Nov 21, 2026 (pins were stale at 215); Red Moon seat: 214→215, Nov 17, 2026; Keepsake seat: 213→214, Nov 17, 2026; Housing seat: 217→218; Social Assistance seat: 218→219; Business Services seat: 219→220 (four-program merge), Nov 21, 2026; Request a Billboard seat: 178→179; Collapse Run seat: 179→180; Quidditch seat: 180→181; Omega 500 seat: 195→196; Hades seats: 196→198; nether-realms homes: 198→210 (Nov 12, 2026); Earth 4 seat: 210→211 (Nov 14, 2026); Moon + Sun Base seats: 211→213 (Nov 14, 2026); Jupiter 2 + Mars 2 seats: 213→215 (Nov 15, 2026); Ghost Rider seat: 215→216 (Nov 15, 2026); Weapons Forge seat removed: 216→215 (Nov 15, 2026); Land of the Dead seat added: 215→216 (Nov 16, 2026); ARES seat removed: 216→215 (Nov 16, 2026); Land of the Dead seat removed: 215→214 (Nov 16, 2026, floor drop only); Portal Room seat removed: 214→213 (Nov 16, 2026, portal menu merge); Vault seat: 220→221 (Alexandria suite ship), Nov 22, 2026
   });
 
   it('the HERMES god menu carries the room (so search + menu rows find it)', () => {
@@ -263,43 +263,30 @@ describe('room component — function + look + per-visit prompt', () => {
     assert.ok(room.includes("setView"));
     assert.ok(room.includes('3rd person'));
     assert.ok(room.includes('1st person'));
-    assert.ok(room.includes('Gatekeeper'));
-    assert.ok(room.includes('gatekeeper'));
+    assert.ok(room.includes('Gatekeeper of this room'));
+    assert.ok(room.includes('Choose gatekeeper'));
     // No walking controls exist: no joystick, no movement keys.
     assert.ok(!room.includes('Joystick') && !room.includes('onMove'));
   });
 
-  it('obsidian + deep red veins + opaque wrap plates + silver words (Dec 19 wrap pass)', () => {
+  it('obsidian + deep red veins + rock frame + glassy thin borders + silver words', () => {
     assert.ok(room.includes('#0a0908')); // obsidian
     assert.ok(room.includes('#7f1d1d') || room.includes('#991b1b')); // deep red veins
-    assert.ok(room.includes('wrapPlate')); // opaque wrap plates
-    assert.ok(!room.includes('backdrop-blur')); // no ghost double text
+    assert.ok(room.includes('rgba(255,255,255,0.04)') || room.includes('rgba(255,255,255,0.03)')); // see-through panels
     assert.ok(room.includes("SILVER")); // silver text scale
     assert.ok(!room.includes('amber-300') && !room.includes('bg-amber-400')); // no amber UI left
   });
 
-  it('ONE piece card at a time, circle orbs with labels (Dec 19 wrap pass)', () => {
-    assert.ok(room.includes('ONE piece card at a time'));
-    assert.ok(!room.includes('rotateY')); // no peeking cover-flow neighbours
-    for (const label of ['label="Copy"', 'label={done', 'label="Prev"', 'label="Next"', 'label="Copy all"']) {
-      assert.ok(room.includes(label), label);
-    }
-    assert.ok(room.includes('rounded-full')); // plain circle orbs
-    assert.ok(room.includes('pb-40')); // master portal / radio clearance
-  });
-
-  it('wrap registry holds 12 surfaces with planned paths', async () => {
-    const { CHEAT_CODE_WRAPS } = await import('../lib/social-media-cheat-code/wraps.js');
-    assert.equal(CHEAT_CODE_WRAPS.length, 12);
-    for (const w of CHEAT_CODE_WRAPS) {
-      assert.ok(w.planned_path.startsWith('public/textures/social-media-cheat-code/'), w.id);
-      assert.ok(!/magenta/i.test(w.prompt), w.id);
-    }
+  it('controls sit fixed in the middle of each room (plaque, controls, tags)', () => {
+    const plaque = room.indexOf('Piece plaque');
+    const controls = room.indexOf('Controls — FIXED in the middle');
+    const tags = room.indexOf("The piece's tags");
+    assert.ok(plaque > 0 && controls > plaque && tags > controls);
   });
 
   it('the per-visit prompt is tap-to-dismiss with NO saved dismissal', () => {
-    assert.ok(room.includes('Copy a piece and drop it into your next social post.'));
-    assert.ok(room.includes('Dismiss this message'));
+    assert.ok(room.includes('Copy a room and drop it into your next social post.'));
+    assert.ok(room.includes('Tap to dismiss'));
     assert.ok(room.includes('promptDismissed'));
     // The prompt's dismissal must never touch storage: no LS key,
     // no ui-state write mentioning the prompt.

@@ -145,7 +145,6 @@ export const WORLDS = [
   { key: "mega-city", title: "Cyber Metropolis", route: "/mega-city", god: "APHRODITE" },
   { key: "omega-hub", title: "Gateway", route: "/omega-hub", god: "APHRODITE" },
   { key: "omega-mansion", title: "Mansion", route: "/omega-mansion", god: "APHRODITE" },
-  { key: "omegalodon", title: "Omegalodon", route: "/omegalodon", god: "APHRODITE" },
   { key: "babel", title: "Pocket Universes", route: "/babel", god: "APHRODITE" },
   { key: "profile", title: "Profile", route: "/profile", god: "APHRODITE" },
   { key: "user-profile", title: "Reader Profile", route: "/user-profile", god: "APHRODITE" },

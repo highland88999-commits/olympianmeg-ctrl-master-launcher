@@ -78,7 +78,7 @@ describe('the Concourse action items (lib/concourse-actions.js)', () => {
       assert.ok(onDiskVideos.includes(item.key), `${item.key}.mp4 is placed`);
       assert.ok(portalHasVideo(item.key), `${item.key} is wired in PORTAL_VIDEO_KEYS`);
     }
-    assert.equal(onDiskVideos.length, 261, '246 through the Krampus/Alien batch + the missing 15, Dec 12, 2026');
+    assert.equal(onDiskVideos.length, 260, 'one portal video deleted with its program Dec 23, 2026; 246 through the Krampus/Alien batch + the missing 15, Dec 12, 2026');
     assert.deepEqual([...PORTAL_VIDEO_KEYS].sort(), onDiskVideos, 'keys match the directory exactly');
   });
 

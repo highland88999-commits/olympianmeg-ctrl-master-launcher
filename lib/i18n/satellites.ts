@@ -102,7 +102,6 @@ export const SATELLITES: SatelliteEntry[] = [
   { key: "omega-hub", route: "/omega-hub", pos: "APHRODITE", section: "AI PROGRAMS", constellation: "THOTH" },
   { key: "omega-mansion", route: "/omega-mansion", pos: "APHRODITE", section: "AI PROGRAMS", constellation: "THOTH" },
   { key: "omega-mind", route: "/omega-mind", pos: "ATHENA", section: "AI PROGRAMS", constellation: "THOTH" },
-  { key: "omegalodon", route: "/omegalodon", pos: "APHRODITE", section: "AI PROGRAMS", constellation: "THOTH" },
   { key: "truman", route: "/truman", pos: "APHRODITE", section: "AI PROGRAMS", constellation: "THOTH" },
   { key: "flying-dutchman", route: "/flying-dutchman", pos: "HERMES", section: "AI PROGRAMS", constellation: "THOTH" },
   { key: "aquarium", route: "/aquarium", pos: "ARTEMIS", section: "OBSERVATORY", constellation: "ARGUS" },

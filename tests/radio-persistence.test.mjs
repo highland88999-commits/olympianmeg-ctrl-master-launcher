@@ -111,7 +111,6 @@ const CONVERTED_PAGES = [
   'app/artemis-hub/page.jsx',
   'app/hephaestus/page.jsx',
   'app/museum/page.jsx',
-  'app/omegalodon/page.jsx',
 ];
 
 test('pocket-universe pages use next/link for internal navigation', () => {
