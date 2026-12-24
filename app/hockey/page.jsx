@@ -33,7 +33,13 @@ import {
   serializeSnapshot, applySnapshot, mergeInputs, isValidRoomCode, isStale,
   takeover, promoteGuestToHost, GUEST_SILENCE_MS, HOST_SILENCE_MS,
 } from './pvp-sync.js';
-import { cachedMaps, iceMaps, crowdMaps, netTexture, jerseyMaps, mulberry32, hashString, breathScale, breathTilt, phaseFor } from '@/lib/sports/cgi.js';
+import { cachedMaps, iceMaps, netTexture, jerseyMaps, hashString, breathScale, breathTilt, phaseFor, crowdWaveLift } from '@/lib/sports/cgi.js';
+import { listEmbodiments } from '@/lib/characters/embodiment.js';
+import { createEmbodimentScene } from '@/lib/characters/character-glb.js';
+import {
+  HOCKEY_ARENA_WRAPS, HOCKEY_CROWD_LIVE_GLB_CAP,
+  hockeyCrowdSpots, hockeyCrowdAssignments, hockeyArenaWrapMaterial,
+} from '@/lib/sports/hockey-arena.js';
 import { bodyYaw, headSwivel, hockeyCameraAnchor, offFrameIndicator } from '@/lib/sports/hockey-round7.js';
 
 // Jerseys read at phone distance: the fabric weave + this much self-glow.
@@ -511,65 +517,182 @@ export default function HockeyPage() {
       }
     }
 
-    // Environment — crowd stands around the rink (seeded crowd speckle)
-    // and a hanging scoreboard at the far end. Emissive only, no lights.
-    const hockeyCrowd = cachedMaps('crowd', 0xc0d, crowdMaps);
-    hockeyCrowd.map.repeat.set(6, 1);
-    const hockeyStandMat = new THREE.MeshStandardMaterial({ map: hockeyCrowd.map, bumpMap: hockeyCrowd.bumpMap, bumpScale: 0.4, roughness: 0.95 });
-    const hockeyStand = (w, d, x, z) => {
-      const s = new THREE.Mesh(new THREE.BoxGeometry(w, 4.5, d), hockeyStandMat);
-      s.position.set(x, 2.25, z);
-      scene.add(s);
-    };
-    hockeyStand(7, RINK_L + 10, -(RINK_W / 2 + 5), 0);
-    hockeyStand(7, RINK_L + 10, RINK_W / 2 + 5, 0);
-    hockeyStand(RINK_W + 10, 7, 0, -(RINK_L / 2 + 5));
-    hockeyStand(RINK_W + 10, 7, 0, RINK_L / 2 + 5);
-    // The crowd (order 10): real 3D figures on the stand tops, so the
-    // wave after a goal reads. The stands keep their speckle texture as
-    // a backdrop; the figures jump in sequence around the arena.
-    // Round 5 (order 5, corrected): the "coloured tile patchwork" is the
-    // 3D crowd FIGURES, not the stands texture (the stand texels are ~9 cm
-    // — far too small to make those big blocks; the figures are 0.44 m
-    // capsules in solid vivid colours, spaced 2.4 m apart, so up close
-    // each one reads as a flat bright tile). The figures are denser now
-    // (1.2 m spacing, ~274 figures) and wear a muted palette, so they
-    // merge into a crowd mass instead of a tile grid. The wave is
-    // per-figure, so it still travels.
-    const crowdSpots = [];
-    for (const sx of [-1, 1]) {
-      for (const rx of [18.6, 21.4]) {
-        for (let z = -32; z <= 32; z += 1.2) crowdSpots.push([sx * rx, 4.5, z]);
+    // Environment — tiered wrapped stands around the rink, filled with
+    // OUR characters (Merlin, Dec 23 2026). The generic seated figures
+    // and the crowd-speckle stand texture are gone: every seat belongs
+    // to a roster character (listEmbodiments). A phone-safe set of
+    // live seated GLBs is spread around the arena; the remaining seats
+    // wear the same roster characters' preview cards. Stands, tiers,
+    // fascia, aisles, rails and seat shells all wear mirrored wraps.
+    const standBaseMat = hockeyArenaWrapMaterial(HOCKEY_ARENA_WRAPS.standBase, { roughness: 0.92 }, 10, 1);
+    const standSeatMat = hockeyArenaWrapMaterial(HOCKEY_ARENA_WRAPS.standSeats, { roughness: 0.88 }, 14, 1);
+    const standFasciaMat = hockeyArenaWrapMaterial(HOCKEY_ARENA_WRAPS.standFascia, { roughness: 0.8 }, 8, 1);
+    const standRailMat = hockeyArenaWrapMaterial(HOCKEY_ARENA_WRAPS.standRail, { roughness: 0.45, metalness: 0.55 }, 10, 1);
+    const standAisleMat = hockeyArenaWrapMaterial(HOCKEY_ARENA_WRAPS.standAisle, { roughness: 0.7, metalness: 0.3 }, 1, 5);
+    const hockeyStand = (length, x, z, rotY) => {
+      const stand = new THREE.Group();
+      stand.position.set(x, 0, z);
+      stand.rotation.y = rotY;
+      const addBox = (w, h, d, mat, px, py, pz) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        mesh.position.set(px, py, pz);
+        stand.add(mesh);
+        return mesh;
+      };
+      // Base + front fascia + back wall: the stand's wrapped body.
+      addBox(length, 3.2, 7, standBaseMat, 0, 1.6, 0);
+      addBox(length, 0.85, 0.18, standFasciaMat, 0, 3.0, -3.58);
+      addBox(length, 1.6, 0.35, standBaseMat, 0, 5.25, 3.38);
+      addBox(length, 0.22, 0.5, standFasciaMat, 0, 6.12, 3.38);
+      // Three stepped seating tiers, each a wrapped bench + riser.
+      for (let row = 0; row < 3; row++) {
+        const top = 3.55 + row * 0.6;
+        const cz = -2.2 + row * 2;
+        addBox(length, 0.55, 2.05, standSeatMat, 0, top - 0.28, cz);
+        addBox(length, 0.62, 0.16, standFasciaMat, 0, top - 0.31, cz - 1.05);
       }
-    }
-    for (const sz of [-1, 1]) {
-      for (let x = -17; x <= 17; x += 1.2) crowdSpots.push([x, 4.5, sz * 35]);
-    }
-    // Seated crowd figures (torso/head/thighs/arms), not capsules.
-    const crowdParts = [];
-    {
-      const rng = mulberry32(0xc0d);
-      const palette = ['#832525', '#204887', '#875706', '#136c34', '#5c2f88', '#888a8b'];
-      const skins = ['#d9a066','#b07a4a','#e8b98a','#8a5a33'];
-      const crowdGroup = new THREE.Group(); scene.add(crowdGroup);
-      for (const [x, y, z] of crowdSpots) {
-        const fan = new THREE.Group();
-        const shirt = new THREE.MeshStandardMaterial({ color: palette[Math.floor(rng()*palette.length)], roughness: .9 });
-        const torso = new THREE.Mesh(new THREE.BoxGeometry(.44,.58,.28), shirt); torso.position.y=.48; fan.add(torso);
-        const headM = new THREE.Mesh(new THREE.SphereGeometry(.17,10,8), new THREE.MeshStandardMaterial({color:skins[Math.floor(rng()*skins.length)],roughness:.7}));
-        headM.position.y=.98; fan.add(headM);
-        for (const sx of [-1,1]) {
-          const thigh = new THREE.Mesh(new THREE.BoxGeometry(.16,.16,.48), new THREE.MeshStandardMaterial({color:'#1f2937',roughness:.9}));
-          thigh.position.set(sx*.13,.14,.3); fan.add(thigh);
-          const arm = new THREE.Mesh(new THREE.CylinderGeometry(.05,.045,.45,6), shirt);
-          arm.position.set(sx*.3,.5,.05); arm.rotation.z=sx*.3; fan.add(arm);
+      // Aisle strips climbing the tiers.
+      for (const ax of [-length / 3, 0, length / 3]) {
+        for (let row = 0; row < 3; row++) {
+          addBox(0.62, 0.09, 1.95, standAisleMat, ax, 3.6 + row * 0.6, -2.2 + row * 2);
         }
-        fan.position.set(x,y,z);
-        fan.rotation.y = Math.atan2(-x,-z);
-        crowdGroup.add(fan); crowdParts.push({fan,phase:rng()*6.28,baseY:y});
       }
+      // Front rail: wrapped top bar + posts, clear of the glass.
+      const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, length, 8), standRailMat);
+      rail.rotation.z = Math.PI / 2;
+      rail.position.set(0, 4.08, -3.45);
+      stand.add(rail);
+      for (let px = -length / 2 + 2; px < length / 2; px += 6) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.72, 6), standRailMat);
+        post.position.set(px, 3.72, -3.45);
+        stand.add(post);
+      }
+      scene.add(stand);
+    };
+    hockeyStand(RINK_L + 10, -(RINK_W / 2 + 5), 0, -Math.PI / 2);
+    hockeyStand(RINK_L + 10, RINK_W / 2 + 5, 0, Math.PI / 2);
+    hockeyStand(RINK_W + 10, 0, -(RINK_L / 2 + 5), Math.PI);
+    hockeyStand(RINK_W + 10, 0, RINK_L / 2 + 5, 0);
+
+    // The crowd itself: roster characters in every seat. Live seated
+    // GLBs attach first so they claim the embodiment scene's slots;
+    // preview cards stand in for the rest (and cover each live seat
+    // until its GLB lands, so no seat is ever empty or generic).
+    const crowdSpots = hockeyCrowdSpots();
+    const crowdRoster = listEmbodiments().filter((e) => e.available && e.glbUrl && e.preview);
+    const crowdAssignments = hockeyCrowdAssignments(crowdSpots.length, crowdRoster);
+    const crowdScene = createEmbodimentScene({ maxLiveGlb: HOCKEY_CROWD_LIVE_GLB_CAP });
+    crowdScene.prefetch(crowdAssignments.filter((a) => a.liveGlb).map((a) => a.character.id));
+    const crowdGroup = new THREE.Group();
+    crowdGroup.name = 'hockey-roster-crowd';
+    scene.add(crowdGroup);
+    // Wrapped seat shells behind every character (one instanced draw
+    // for cushions, one for backs).
+    {
+      const cushion = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(0.66, 0.13, 0.52),
+        hockeyArenaWrapMaterial(HOCKEY_ARENA_WRAPS.standSeats, { roughness: 0.88 }),
+        crowdSpots.length,
+      );
+      const back = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(0.66, 0.62, 0.13),
+        hockeyArenaWrapMaterial(HOCKEY_ARENA_WRAPS.standSeats, { roughness: 0.88 }),
+        crowdSpots.length,
+      );
+      const m4 = new THREE.Matrix4();
+      const q = new THREE.Quaternion();
+      const eul = new THREE.Euler();
+      const one = new THREE.Vector3(1, 1, 1);
+      crowdSpots.forEach((spot, i) => {
+        const yaw = Math.atan2(-spot.x, -spot.z);
+        const outX = Math.sin(yaw + Math.PI);
+        const outZ = Math.cos(yaw + Math.PI);
+        eul.set(0, yaw, 0);
+        q.setFromEuler(eul);
+        m4.compose(new THREE.Vector3(spot.x + outX * 0.08, spot.y - 0.04, spot.z + outZ * 0.08), q, one);
+        cushion.setMatrixAt(i, m4);
+        m4.compose(new THREE.Vector3(spot.x + outX * 0.34, spot.y + 0.3, spot.z + outZ * 0.34), q, one);
+        back.setMatrixAt(i, m4);
+      });
+      cushion.instanceMatrix.needsUpdate = true;
+      back.instanceMatrix.needsUpdate = true;
+      crowdGroup.add(cushion, back);
     }
-    const crowd = { update(t){ for(const c of crowdParts) c.fan.position.y=c.baseY+Math.abs(Math.sin(t*2+c.phase))*.06; }, startWave(){} };
+    const crowdCardMats = new Map();
+    const crowdCard = (character, height) => {
+      if (!crowdCardMats.has(character.id)) {
+        const tex = new THREE.TextureLoader().load(character.preview);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = 4;
+        crowdCardMats.set(character.id, new THREE.SpriteMaterial({
+          map: tex, transparent: true, alphaTest: 0.08,
+        }));
+      }
+      const sprite = new THREE.Sprite(crowdCardMats.get(character.id));
+      sprite.center.set(0.5, 0);
+      sprite.scale.set(height * 0.82, height, 1);
+      sprite.name = `crowd-character-${character.id}`;
+      return sprite;
+    };
+    const crowdParts = [];
+    const seatCrowdCharacter = (assignment) => {
+      const spot = crowdSpots[assignment.index];
+      const character = assignment.character;
+      const fan = new THREE.Group();
+      fan.name = `crowd-seat-${assignment.index}-${character.id}`;
+      fan.position.set(spot.x, spot.y, spot.z);
+      fan.rotation.y = Math.atan2(-spot.x, -spot.z); // face the ice
+      const cardHeight = character.statureM ? 0.78 : character.lengthM ? 1.05 : 1.3;
+      const card = crowdCard(character, cardHeight);
+      fan.add(card);
+      let handle = null;
+      if (assignment.liveGlb) {
+        // Seated stature in the stands; length-class creatures are
+        // fitted to a seat-sized length, never their full wild size.
+        const procY = character.lengthM
+          ? (1.7 * 2) / character.lengthM
+          : character.statureM ? 2 : 1.55;
+        handle = crowdScene.attach({
+          characterId: character.id,
+          procSize: { x: 1.1, y: procY, z: 1.1 },
+          slotKey: `hockey-crowd-${assignment.index}`,
+        });
+        if (handle && handle.kind === 'glb') fan.add(handle.group);
+        else handle = null;
+      }
+      crowdGroup.add(fan);
+      crowdParts.push({
+        fan, handle, card,
+        phase: (assignment.index % 59) * 0.37,
+        baseY: spot.y,
+        angle: Math.atan2(spot.z, spot.x),
+      });
+    };
+    for (const assignment of crowdAssignments) if (assignment.liveGlb) seatCrowdCharacter(assignment);
+    for (const assignment of crowdAssignments) if (!assignment.liveGlb) seatCrowdCharacter(assignment);
+    let crowdWaveStart = null;
+    const crowd = {
+      update(t, dt = 1 / 60) {
+        for (const c of crowdParts) {
+          c.fan.position.y = c.baseY
+            + Math.abs(Math.sin(t * 2 + c.phase)) * 0.035
+            + crowdWaveLift(c.angle, t, crowdWaveStart);
+          if (c.handle) {
+            c.handle.update('seated', dt, t);
+            c.card.visible = !c.handle.isReady();
+          }
+        }
+      },
+      startWave(t) { crowdWaveStart = t; },
+      dispose() {
+        for (const c of crowdParts) if (c.handle) c.handle.dispose();
+        for (const mat of crowdCardMats.values()) {
+          if (mat.map) mat.map.dispose();
+          mat.dispose();
+        }
+        crowdCardMats.clear();
+      },
+    };
     // Hanging scoreboard at the FAR end (order 1 — NO OVERLAP): the old
     // board hung over centre ice and swung across the screen, covering
     // the upper play area. At the far end (z = -33) it is always in the
@@ -587,23 +710,81 @@ export default function HockeyPage() {
     const sbFaceMat = new THREE.MeshStandardMaterial({
       map: sbTex, emissive: '#ffffff', emissiveMap: sbTex, emissiveIntensity: 0.55, roughness: 0.6,
     });
-    const sbSideMat = new THREE.MeshStandardMaterial({ color: '#0a1020', roughness: 0.6 });
+    // Every scoreboard component wears a mirrored catalog wrap: side
+    // panels, housing, bezels, trim, corner caps, speaker grilles,
+    // mount arms, cables and anchors. The canvas face is the only
+    // emissive screen; nothing on the board is bare flat colour.
+    const sbSideMat = hockeyArenaWrapMaterial(
+      HOCKEY_ARENA_WRAPS.scoreboardPanel, { roughness: 0.55, metalness: 0.45 }, 2, 1,
+    );
+    const sbHousingMat = hockeyArenaWrapMaterial(
+      HOCKEY_ARENA_WRAPS.scoreboardHousing, { roughness: 0.5, metalness: 0.5 }, 4, 1,
+    );
+    const sbTrimMat = hockeyArenaWrapMaterial(
+      HOCKEY_ARENA_WRAPS.scoreboardTrim,
+      { roughness: 0.35, metalness: 0.65, emissive: '#fbbf24', emissiveIntensity: 0.45 },
+      6, 1,
+    );
+    if (sbTrimMat.map) sbTrimMat.emissiveMap = sbTrimMat.map;
+    const sbSpeakerMat = hockeyArenaWrapMaterial(
+      HOCKEY_ARENA_WRAPS.scoreboardSpeaker, { roughness: 0.65, metalness: 0.35 }, 1, 2,
+    );
+    const sbMountMat = hockeyArenaWrapMaterial(
+      HOCKEY_ARENA_WRAPS.scoreboardMount, { roughness: 0.5, metalness: 0.55 }, 2, 1,
+    );
+    const cableMat = hockeyArenaWrapMaterial(
+      HOCKEY_ARENA_WRAPS.scoreboardCable, { roughness: 0.45, metalness: 0.6 }, 1, 6,
+    );
+    const boardZ = -(RINK_L / 2 + 3);
     const boardBox = new THREE.Mesh(
       new THREE.BoxGeometry(7, 3.2, 1.2),
-      [sbSideMat, sbSideMat, sbSideMat, sbSideMat, sbFaceMat, sbFaceMat]
+      [sbSideMat, sbSideMat, sbHousingMat, sbHousingMat, sbFaceMat, sbFaceMat]
     );
-    boardBox.position.set(0, 4.1, -(RINK_L / 2 + 3));
+    boardBox.position.set(0, 4.1, boardZ);
     scene.add(boardBox);
+    // Wrapped bezels framing both faces + gold corner caps.
+    for (const faceSide of [-1, 1]) {
+      const bezelZ = boardZ + faceSide * 0.64;
+      for (const railY of [2.42, 5.78]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(7.24, 0.2, 0.12), sbTrimMat);
+        rail.position.set(0, railY, bezelZ);
+        scene.add(rail);
+      }
+      for (const railX of [-3.58, 3.58]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3.44, 0.12), sbTrimMat);
+        rail.position.set(railX, 4.1, bezelZ);
+        scene.add(rail);
+      }
+      for (const capX of [-3.58, 3.58]) {
+        for (const capY of [2.42, 5.78]) {
+          const cap = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.34, 0.18), sbTrimMat);
+          cap.position.set(capX, capY, bezelZ);
+          scene.add(cap);
+        }
+      }
+    }
     const boardTrim = new THREE.Mesh(
       new THREE.BoxGeometry(7.1, 0.14, 1.3),
-      new THREE.MeshStandardMaterial({ color: '#fbbf24', emissive: '#fbbf24', emissiveIntensity: 1.2 })
+      sbTrimMat
     );
-    boardTrim.position.set(0, 5.75, -(RINK_L / 2 + 3));
+    boardTrim.position.set(0, 5.75, boardZ);
     scene.add(boardTrim);
-    const cableMat = new THREE.MeshBasicMaterial({ color: '#334155' });
+    // Speaker grilles on both wrapped side panels.
+    for (const sx of [-1, 1]) {
+      const speaker = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.2, 0.9), sbSpeakerMat);
+      speaker.position.set(sx * 3.57, 4.1, boardZ);
+      scene.add(speaker);
+    }
+    // Mount arms, wrapped cables and gold anchors up out of frame.
     for (const cx of [-2.5, 2.5]) {
-      const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 5, 6), cableMat);
-      cable.position.set(cx, 9.5, -(RINK_L / 2 + 3));
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 1.5), sbMountMat);
+      arm.position.set(cx, 5.95, boardZ);
+      scene.add(arm);
+      const anchor = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.24, 10), sbTrimMat);
+      anchor.position.set(cx, 6.12, boardZ);
+      scene.add(anchor);
+      const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 5, 8), cableMat);
+      cable.position.set(cx, 9.5, boardZ);
       scene.add(cable);
     }
     // Redraw the jumbotron face. While a goal cinematic is running the
@@ -1403,7 +1584,7 @@ export default function HockeyPage() {
       }
 
       // The crowd idles every frame (bob + lean, and the wave when it runs).
-      crowd.update(now / 1000);
+      crowd.update(now / 1000, dt);
 
       const mins = Math.floor(Math.max(0, state.clock) / 60);
       const secs = Math.floor(Math.max(0, state.clock) % 60).toString().padStart(2, '0');
@@ -1637,6 +1818,7 @@ export default function HockeyPage() {
       cancelled = true;
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', onResize);
+      crowd.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) container.removeChild(renderer.domElement);
       delete window.__hockeyAudio;
