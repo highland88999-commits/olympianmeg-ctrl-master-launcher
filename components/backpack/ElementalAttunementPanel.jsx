@@ -14,7 +14,8 @@ import {
   ATTUNEMENT_MULTIPLIERS, attunementSummary,
 } from '@/lib/combat/elemental-attunement';
 import {
-  equipPrimaryElement, equipSecondaryElement, useElementalAttunement,
+  currentWizardElemental, equipPrimaryElement, equipSecondaryElement,
+  useElementalAttunement,
 } from '@/lib/combat/elemental-attunement-store';
 
 const REASON_TEXT = {
@@ -31,6 +32,7 @@ export default function ElementalAttunementPanel() {
   const [message, setMessage] = useState(null);
   const progress = summary.secondaryProgress;
   const aura = summary.aura;
+  const wizard = currentWizardElemental();
 
   const tapElement = (row) => {
     if (!row.unlocked) {
@@ -87,6 +89,16 @@ export default function ElementalAttunementPanel() {
             ? 'Elements unlocked — tap one to equip it as your primary.'
             : 'No attunement yet — earn an elemental orb in Hollow Earth and that element is yours forever.'}
       </div>
+      {wizard && (
+        <div style={{ fontSize: 12, marginTop: 4, lineHeight: 1.45 }}>
+          <span aria-hidden="true">🧙 </span>
+          <span style={{ color: wizard.color, fontWeight: 800 }}>
+            {wizard.name}: {wizard.label} innate
+          </span>
+          {' '}· {wizard.power} — your wizard element leads the aura and
+          your hits; earned orbs below still equip underneath it.
+        </div>
+      )}
       <div style={{ fontSize: 11, opacity: 0.75, marginTop: 2 }}>
         {summary.totalEarned} orb{summary.totalEarned === 1 ? '' : 's'} earned lifetime
         {' · '}

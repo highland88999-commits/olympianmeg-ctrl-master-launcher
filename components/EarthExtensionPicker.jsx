@@ -120,7 +120,7 @@ export default function EarthExtensionPicker({ onPick, accent = '#00f2ff' }) {
                       <span aria-hidden="true" style={{ fontSize: 26, flexShrink: 0 }}>{c.emoji}</span>
                       <span style={{ minWidth: 0, flex: '1 1 auto' }}>
                         <span style={{ display: 'block', fontSize: 13, fontWeight: 700 }}>{c.name}</span>
-                        <span style={{ display: 'block', fontSize: 11, color: 'rgba(255,255,255,0.6)' }}>{c.blurb}</span>
+                        <span style={{ display: 'block', fontSize: 11, color: 'rgba(255,255,255,0.6)' }}>{c.blurb}{c.elemental ? ` · 🧙 ${c.elemental.label} · ${c.elemental.power}` : ''}</span>
                       </span>
                     </button>
                   );
