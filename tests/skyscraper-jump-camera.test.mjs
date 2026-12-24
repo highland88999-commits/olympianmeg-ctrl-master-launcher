@@ -11,6 +11,7 @@ import {
   stepJumpCameraFollow, chaseCameraOffset, cameraGroundFloorY,
   CAMERA_JUMP_MAX_LAG_M, CAMERA_JUMP_MAX_LEAD_M, CAMERA_BACKPACK_LOOK_M,
 } from '../lib/skyscraper/movement.js';
+import { cameraPose, createCameraState } from '../lib/world/camera-law.js';
 
 const DT = 1 / 60;
 function simulateArc(streak) {
@@ -84,4 +85,19 @@ test('engine wiring: follow law drives free-roam camera, floor applied last', ()
   assert.ok(src.includes('playerPos.current.y + hopRef.current.y + 2.2'));
   // Look target comes from the stable camera pose (hop-aware).
   assert.ok(src.includes('lookTarget.set(pose.look.x, pose.look.y, pose.look.z)'));
+});
+
+test('cameraPose counts the hop once: camera rises WITH the character, not 1.85x', () => {
+  // Merlin Dec 23 2026 footage: "The camera is jumping, but not
+  // the character?" eyeY already carries hopY; the pose must not
+  // add it again or the body sinks out of frame mid-arc.
+  const player = { x: 0, y: 1.6, z: 0 };
+  for (const viewMode of ['third', 'first']) {
+    const ground = cameraPose(player, createCameraState({ viewMode }), { hopY: 0 });
+    const apex = cameraPose(player, createCameraState({ viewMode }), { hopY: 15 });
+    assert.ok(Math.abs((apex.position.y - ground.position.y) - 15) < 1e-9,
+      `${viewMode} camera rise ${apex.position.y - ground.position.y}`);
+    assert.ok(Math.abs((apex.look.y - ground.look.y) - 15) < 1e-9,
+      `${viewMode} look rise ${apex.look.y - ground.look.y}`);
+  }
 });
