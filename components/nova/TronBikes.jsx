@@ -10,6 +10,8 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import * as THREE from 'three';
+import { NOVA_WRAPS } from '@/lib/nova-wraps';
+import { useNovaWrap } from './useNovaWrap';
 
 // Brand livery wraps — Merlin's Nexus Vortex graphics, generated per the
 // BABEL texture convention into public/textures/nova/TronBikes/.
@@ -29,6 +31,8 @@ function useWrapTexture(path) {
       path,
       (t) => {
         t.colorSpace = THREE.SRGBColorSpace;
+        t.wrapS = THREE.MirroredRepeatWrapping;
+        t.wrapT = THREE.MirroredRepeatWrapping;
         t.anisotropy = 4;
         if (alive) setTex(t);
       },
@@ -56,9 +60,11 @@ function Paint({ wrap = null }) {
 }
 
 function Glass() {
+  const wrap = useNovaWrap(NOVA_WRAPS.bikeGlass, 2, 1);
   return (
     <meshPhysicalMaterial
-      color="#0a1420"
+      map={wrap || undefined}
+      color="#5a7a9a"
       metalness={0.9}
       roughness={0.08}
       clearcoat={1.0}
@@ -67,7 +73,23 @@ function Glass() {
 }
 
 function PodShell() {
-  return <meshStandardMaterial color="#05070c" roughness={0.85} />;
+  const wrap = useNovaWrap(NOVA_WRAPS.bikePodShell, 2, 1);
+  return <meshStandardMaterial map={wrap || undefined} color="#3a4658" roughness={0.85} />;
+}
+
+// Glow trim wears the digital-rain wrap tinted to the bike's colour —
+// no bare flat glow anywhere on the bike (Merlin, Dec 23 2026).
+function GlowMaterial({ color, opacity = 0.9, doubleSide = false }) {
+  const wrap = useNovaWrap(NOVA_WRAPS.bikeGlow, 3, 1);
+  return (
+    <meshBasicMaterial
+      map={wrap || undefined}
+      color={color}
+      transparent
+      opacity={opacity}
+      side={doubleSide ? THREE.DoubleSide : THREE.FrontSide}
+    />
+  );
 }
 
 // Side trim-thruster pods: horizontal cylinders, glow disc on each end.
@@ -84,12 +106,12 @@ function TrimThrusterPods({ color = '#00ffcc', xOffset = 0.85, scale = 1 }) {
           {/* front glow disc */}
           <mesh position={[0, 0, 0.58]} rotation={[Math.PI / 2, 0, 0]}>
             <circleGeometry args={[0.16, 20]} />
-            <meshBasicMaterial color={color} transparent opacity={0.9} side={THREE.DoubleSide} />
+            <GlowMaterial color={color} opacity={0.9} doubleSide />
           </mesh>
           {/* rear glow disc */}
           <mesh position={[0, 0, -0.58]} rotation={[Math.PI / 2, 0, 0]}>
             <circleGeometry args={[0.16, 20]} />
-            <meshBasicMaterial color={color} transparent opacity={0.9} side={THREE.DoubleSide} />
+            <GlowMaterial color={color} opacity={0.9} doubleSide />
           </mesh>
         </group>
       ))}
@@ -102,7 +124,7 @@ function AccentStripe({ color = '#00ffcc', y = 0.62, length = 2.62, width = 0.46
   return (
     <mesh position={[0, y, 0.1]}>
       <boxGeometry args={[width, 0.05, length]} />
-      <meshBasicMaterial color={color} transparent opacity={0.55} />
+      <GlowMaterial color={color} opacity={0.55} />
     </mesh>
   );
 }
@@ -112,7 +134,7 @@ function EngineGlow({ color = '#00ffcc', y = 0.5, r = 0.14, z = -1.35 }) {
   return (
     <mesh position={[0, y, z]}>
       <circleGeometry args={[r, 20]} />
-      <meshBasicMaterial color={color} transparent opacity={0.9} side={THREE.DoubleSide} />
+      <GlowMaterial color={color} opacity={0.9} doubleSide />
     </mesh>
   );
 }
@@ -250,7 +272,7 @@ export function AtlasBike({ color = '#f59e0b' }) {
       {[-0.22, 0.22].map((x, i) => (
         <mesh key={i} position={[x, 0.6, -1.58]}>
           <circleGeometry args={[0.16, 20]} />
-          <meshBasicMaterial color={color} transparent opacity={0.9} side={THREE.DoubleSide} />
+          <GlowMaterial color={color} opacity={0.9} doubleSide />
         </mesh>
       ))}
       <TrimThrusterPods color={color} xOffset={1.15} scale={1.25} />

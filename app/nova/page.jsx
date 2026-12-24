@@ -5,6 +5,12 @@
 // dock), The Gift Drift (THE GIFT — boardable), Spiral Reach (three named
 // galaxies + two nebulae).
 //
+// Dec 23 2026 (Merlin): every part wrapped; FIRE orb shoots lasers —
+// one hit blows a planet up and leaves a pile of Mars-2 materials
+// (iron ore / silicon / titanium ore / water-ice, volume-scaled) to
+// fly through and collect into the backpack. Planets reform after
+// 90 seconds so no sector is ever emptied for good.
+//
 // Honesty rules:
 // - No telemetry, no phone-home, zero network calls. Everything procedural.
 // - Labels say what things are ("The Gift — fly close to board").
@@ -22,7 +28,22 @@ import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { TRON_BIKES, bikeByKey } from '@/components/nova/TronBikes';
 import TronRider from '@/components/nova/TronRider';
-import { Starfield, SpiralReachField, Wormhole, TheGift, GiftInterior } from '@/components/nova/DeepSpace';
+import {
+  Starfield,
+  SpiralReachField,
+  Wormhole,
+  TheGift,
+  GiftInterior,
+  Planet,
+  LaserBeam,
+  PlanetExplosion,
+  SalvagePile,
+} from '@/components/nova/DeepSpace';
+import { NOVA_WRAPS } from '@/lib/nova-wraps';
+import { useNovaWrap } from '@/components/nova/useNovaWrap';
+import { updateBackpack } from '@/lib/backpack/store';
+import { addItem } from '@/lib/backpack/backpack';
+import { materialItemFor } from '@/lib/economy/materials';
 import {
   SECTORS,
   sectorByKey,
@@ -42,6 +63,14 @@ import {
   speedWord,
   stepFlight,
   steerToward,
+  planetsIn,
+  laserTarget,
+  laserEndPoint,
+  salvageForPlanet,
+  salvageTotal,
+  LASER_COOLDOWN_MS,
+  PLANET_RESPAWN_MS,
+  SALVAGE_COLLECT_RADIUS,
 } from '@/lib/nova-flight';
 import { fx, unlockFx } from '@/lib/fx';
 import { HermesPanelTexture } from '@/components/hermes-ui/HermesUi';
@@ -88,7 +117,7 @@ function tourWaypoint(sectorKey, index) {
 // 3D: bike rig (flight physics + chase cam)
 // ---------------------------------------------------------------------------
 
-function BikeRig({ flightRef, inputRef, bikeKey, autopilotRef, reduced, onWormhole, paused }) {
+function BikeRig({ flightRef, inputRef, bikeKey, autopilotRef, reduced, onWormhole, paused, snapCamRef, pilesRef, onCollectPile }) {
   const group = useRef(null);
   const { camera } = useThree();
   const scratch = useMemo(
@@ -153,6 +182,16 @@ function BikeRig({ flightRef, inputRef, bikeKey, autopilotRef, reduced, onWormho
     if (f.boosting && !wasBoosting.current) fx.boost();
     wasBoosting.current = f.boosting;
 
+    // Salvage pile contact? Fly through the pile to gather it.
+    if (pilesRef && onCollectPile) {
+      for (const pile of pilesRef.current) {
+        if (pile.sector === f.sector && dist3(f.pos, pile.pos) < SALVAGE_COLLECT_RADIUS) {
+          onCollectPile(pile.id);
+          break;
+        }
+      }
+    }
+
     // Wormhole contact?
     for (const w of wormholesIn(f.sector)) {
       if (dist3(f.pos, w.pos) < w.radius) {
@@ -202,6 +241,8 @@ function BikeRig({ flightRef, inputRef, bikeKey, autopilotRef, reduced, onWormho
 // Click/tap the bike itself to mount — same action as the LAUNCH button.
 function GaragePreview({ bikeKey, reduced, onMount }) {
   const group = useRef(null);
+  const padWrap = useNovaWrap(NOVA_WRAPS.dockPad, 3, 1);
+  const ringWrap = useNovaWrap(NOVA_WRAPS.dockRing, 8, 1);
   useFrame((state, dt) => {
     if (!reduced && group.current) group.current.rotation.y += dt * 0.35;
   });
@@ -222,11 +263,11 @@ function GaragePreview({ bikeKey, reduced, onMount }) {
       {/* dock pad */}
       <mesh position={[0, -0.65, 0]}>
         <cylinderGeometry args={[3.4, 4.0, 0.5, 32]} />
-        <meshStandardMaterial color="#111827" roughness={0.6} metalness={0.4} />
+        <meshStandardMaterial map={padWrap || undefined} color="#5a6a82" roughness={0.6} metalness={0.4} />
       </mesh>
       <mesh position={[0, -0.38, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[3.0, 3.4, 48]} />
-        <meshBasicMaterial color={bikeByKey(bikeKey).color} transparent opacity={0.7} side={THREE.DoubleSide} />
+        <meshBasicMaterial map={ringWrap || undefined} color={bikeByKey(bikeKey).color} transparent opacity={0.7} side={THREE.DoubleSide} />
       </mesh>
       <group
         ref={group}
@@ -238,7 +279,7 @@ function GaragePreview({ bikeKey, reduced, onMount }) {
         {/* generous invisible touch target around the bike */}
         <mesh>
           <sphereGeometry args={[2.4, 12, 12]} />
-          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+          <meshBasicMaterial map={ringWrap || undefined} transparent opacity={0} depthWrite={false} />
         </mesh>
         <Bike color={bikeByKey(bikeKey).color} />
         {/* the rider sits the docked bike on the turntable too */}
@@ -258,6 +299,13 @@ function NovaScene({
   reduced,
   onWormhole,
   onMount,
+  snapCamRef,
+  alivePlanets,
+  beams,
+  explosions,
+  piles,
+  pilesRef,
+  onCollectPile,
 }) {
   return (
     <>
@@ -273,6 +321,24 @@ function NovaScene({
           {sectorKey === 'spiral-reach' && <SpiralReachField reduced={reduced} />}
           {wormholesIn(sectorKey).map((w, i) => (
             <Wormhole key={w.id} wormhole={w} index={i} reduced={reduced} />
+          ))}
+          {planetsIn(sectorKey)
+            .filter((pl) => alivePlanets.has(pl.key))
+            .map((pl) => (
+              <Planet key={pl.key} planet={pl} reduced={reduced} />
+            ))}
+          {piles
+            .filter((pile) => pile.sector === sectorKey)
+            .map((pile) => (
+              <SalvagePile key={pile.id} pile={pile} reduced={reduced} />
+            ))}
+          {explosions
+            .filter((ex) => ex.sector === sectorKey)
+            .map((ex) => (
+              <PlanetExplosion key={ex.id} pos={ex.pos} radius={ex.radius} bornAt={ex.bornAt} reduced={reduced} />
+            ))}
+          {beams.map((beam) => (
+            <LaserBeam key={beam.id} from={beam.from} to={beam.to} />
           ))}
         </>
       )}
@@ -291,6 +357,9 @@ function NovaScene({
           reduced={reduced}
           onWormhole={onWormhole}
           paused={false}
+          snapCamRef={snapCamRef}
+          pilesRef={pilesRef}
+          onCollectPile={onCollectPile}
         />
       )}
       {phase === 'interior' && (
@@ -463,6 +532,28 @@ export default function NovaPage() {
   const [sectorKey, setSectorKey] = useState('shallows');
   const [flash, setFlash] = useState(false);
   const [hudTick, setHudTick] = useState(0);
+  // Laser law state: which planets still stand, live beams/explosions,
+  // salvage piles waiting to be gathered, and the session tally.
+  const [alivePlanets, setAlivePlanets] = useState(
+    () => new Set(['shallows', 'gift-drift', 'spiral-reach'].flatMap((k) => planetsIn(k).map((pl) => pl.key)))
+  );
+  const [beams, setBeams] = useState([]);
+  const [explosions, setExplosions] = useState([]);
+  const [piles, setPiles] = useState([]);
+  const [salvageTally, setSalvageTally] = useState(0);
+  const [planetsDown, setPlanetsDown] = useState(0);
+  const [novaMessage, setNovaMessage] = useState('');
+  const pilesRef = useRef([]);
+  const aliveRef = useRef(null);
+  if (aliveRef.current === null) {
+    aliveRef.current = new Set(
+      ['shallows', 'gift-drift', 'spiral-reach'].flatMap((k) => planetsIn(k).map((pl) => pl.key))
+    );
+  }
+  const boostThrustRef = useRef(false);
+  const lastShotRef = useRef(0);
+  const fireHoldRef = useRef(null);
+  const messageTimerRef = useRef(null);
 
   const flightRef = useRef({
     sector: 'shallows',
@@ -504,6 +595,108 @@ export default function NovaPage() {
     const id = setInterval(() => setHudTick((n) => n + 1), 300);
     return () => clearInterval(id);
   }, [phase]);
+
+  const showMessage = useCallback((text) => {
+    setNovaMessage(text);
+    if (messageTimerRef.current) clearTimeout(messageTimerRef.current);
+    messageTimerRef.current = setTimeout(() => setNovaMessage(''), 4200);
+  }, []);
+
+  // --- laser fire ----------------------------------------------------------
+  // Clicking FIRE shoots a laser along the nose. One hit blows a planet
+  // up and leaves its Mars-2 salvage pile floating where it was.
+  const fireLaser = useCallback(() => {
+    const now = Date.now();
+    if (now - lastShotRef.current < LASER_COOLDOWN_MS) return;
+    lastShotRef.current = now;
+    const f = flightRef.current;
+    const heading = headingOf(f.yaw, f.pitch);
+    const origin = {
+      x: f.pos.x + heading.x * 3,
+      y: f.pos.y + heading.y * 3,
+      z: f.pos.z + heading.z * 3,
+    };
+    const hit = laserTarget(origin, heading, f.sector, aliveRef.current);
+    const end = laserEndPoint(origin, heading, hit ? hit.dist : null);
+    const beamId = `beam-${now}-${Math.random()}`;
+    setBeams((prev) => [...prev.slice(-5), { id: beamId, from: origin, to: end }]);
+    setTimeout(() => setBeams((prev) => prev.filter((b) => b.id !== beamId)), 200);
+    fx.shoot('laser');
+    if (!hit) return;
+    const planet = hit.planet;
+    fx.hit();
+    fx.victory();
+    const yields = salvageForPlanet(planet);
+    const total = salvageTotal(yields);
+    aliveRef.current.delete(planet.key);
+    setAlivePlanets(new Set(aliveRef.current));
+    const explosionId = `boom-${planet.key}-${now}`;
+    setExplosions((prev) => [
+      ...prev,
+      { id: explosionId, sector: planet.sector, pos: planet.pos, radius: planet.radius, bornAt: now },
+    ]);
+    setTimeout(
+      () => setExplosions((prev) => prev.filter((ex) => ex.id !== explosionId)),
+      1500
+    );
+    const pile = {
+      id: `pile-${planet.key}-${now}`,
+      sector: planet.sector,
+      name: planet.name,
+      pos: planet.pos,
+      radius: planet.radius,
+      yields,
+    };
+    pilesRef.current = [...pilesRef.current, pile];
+    setPiles(pilesRef.current);
+    setPlanetsDown((n) => n + 1);
+    showMessage(
+      `${planet.name} blown up — ${total} Mars-2 materials floating there. Fly through the pile to gather them.`
+    );
+    // The planet reforms so the sector is never emptied for good.
+    setTimeout(() => {
+      aliveRef.current.add(planet.key);
+      setAlivePlanets(new Set(aliveRef.current));
+    }, PLANET_RESPAWN_MS);
+  }, [showMessage]);
+
+  const startFireHold = useCallback(() => {
+    fireLaser();
+    if (fireHoldRef.current) clearInterval(fireHoldRef.current);
+    fireHoldRef.current = setInterval(fireLaser, LASER_COOLDOWN_MS + 20);
+  }, [fireLaser]);
+  const stopFireHold = useCallback(() => {
+    if (fireHoldRef.current) clearInterval(fireHoldRef.current);
+    fireHoldRef.current = null;
+  }, []);
+  useEffect(() => stopFireHold, [stopFireHold]);
+
+  // --- salvage collection --------------------------------------------------
+  const collectPile = useCallback(
+    (pileId) => {
+      const pile = pilesRef.current.find((pl) => pl.id === pileId);
+      if (!pile) return;
+      pilesRef.current = pilesRef.current.filter((pl) => pl.id !== pileId);
+      setPiles(pilesRef.current);
+      // Real Mars-2 materials into the real backpack.
+      updateBackpack((rec) => {
+        let next = rec;
+        for (const y of pile.yields) {
+          const item = materialItemFor(y.id, y.qty, 'nova-planet-salvage');
+          if (item) next = addItem(next, item);
+        }
+        return next;
+      });
+      const total = salvageTotal(pile.yields);
+      setSalvageTally((n) => n + total);
+      fx.coin();
+      const parts = pile.yields
+        .map((y) => `${y.qty} ${y.id.replace('-ore', ' ore').replace('water-ice', 'water-ice')}`)
+        .join(' · ');
+      showMessage(`Gathered ${pile.name} salvage: ${parts} — in your backpack.`);
+    },
+    [showMessage]
+  );
 
   const stopAutopilot = useCallback(() => {
     autopilotRef.current.active = false;
@@ -552,12 +745,21 @@ export default function NovaPage() {
       const k = e.key.toLowerCase();
       // Game keys must not scroll the page.
       if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
+      if (k === 'x' || k === 'j') {
+        if (!e.repeat) startFireHold();
+        return;
+      }
       stopAutopilot();
       keysRef.current.add(k);
       syncKeys();
     };
     const up = (e) => {
-      keysRef.current.delete(e.key.toLowerCase());
+      const k = e.key.toLowerCase();
+      if (k === 'x' || k === 'j') {
+        stopFireHold();
+        return;
+      }
+      keysRef.current.delete(k);
       syncKeys();
     };
     const syncKeys = () => {
@@ -582,11 +784,20 @@ export default function NovaPage() {
       keysRef.current.clear();
       inputRef.current = { thrust: 0, turn: 0, pitch: 0, boost: false, brake: false };
     };
-  }, [phase, stopAutopilot]);
+  }, [phase, stopAutopilot, startFireHold, stopFireHold]);
 
   // --- launch / board / disembark ------------------------------------------
   const launch = useCallback(() => {
     fx.bikeMount(); // mounting the bike: engine-up sweep + haptics
+    try {
+      const el = document.documentElement;
+      if (el && el.requestFullscreen && !document.fullscreenElement) {
+        const p = el.requestFullscreen();
+        if (p && p.catch) p.catch(() => {});
+      }
+    } catch {
+      /* fullscreen is a bonus, never a blocker */
+    }
     flightRef.current = {
       sector: 'shallows',
       pos: { ...SECTOR_SPAWN.shallows },
@@ -668,6 +879,13 @@ export default function NovaPage() {
           reduced={reduced}
           onWormhole={doJump}
           onMount={launch}
+          snapCamRef={snapCamRef}
+          alivePlanets={alivePlanets}
+          beams={beams}
+          explosions={explosions}
+          piles={piles}
+          pilesRef={pilesRef}
+          onCollectPile={collectPile}
         />
       </Canvas>
 
@@ -691,6 +909,11 @@ export default function NovaPage() {
               {sector ? sector.name : ''} · {bike.name} ·{' '}
               <span className="text-cyan-300 font-bold">{speedLabel}</span>
               {autopilot && <span className="text-amber-300"> · autopilot</span>}
+              {planetsDown > 0 && (
+                <span className="text-red-300">
+                  {' '}· {planetsDown} planet{planetsDown === 1 ? '' : 's'} down · {salvageTally} salvage gathered
+                </span>
+              )}
             </div>
           )}
         </div>
@@ -736,6 +959,10 @@ export default function NovaPage() {
             </div>
             <p className="text-[11px] text-zinc-400 mb-3 tracking-wide">
               Three sectors, three wormholes, one very large gift. Pick your ride.
+              Your bike carries a laser: one hit blows a planet up and leaves a pile
+              of Mars-2 materials — iron ore, silicon, titanium ore and water-ice,
+              more from bigger worlds. Fly through the pile to gather it into your
+              backpack. Blown planets reform after 90 seconds.
             </p>
             <div className="grid grid-cols-1 gap-1.5 mb-4" role="radiogroup" aria-label="Choose tron bike">
               {TRON_BIKES.map((b) => (
@@ -766,8 +993,8 @@ export default function NovaPage() {
             </button>
             <p className="text-[10px] text-zinc-500 mt-2 tracking-wider">
               {touchUI
-                ? 'Left thumb steers, right thumb pushes thrust.'
-                : 'WASD / arrows fly · R/F pitch · Shift boost · Space brake.'}
+                ? 'Left thumb steers, right thumb pushes thrust, FIRE orb shoots.'
+                : 'WASD / arrows fly · R/F pitch · Shift boost · Space brake · X fires the laser.'}
             </p>
           </div>
         </div>
@@ -778,9 +1005,66 @@ export default function NovaPage() {
         <TouchControls inputRef={inputRef} autopilotRef={autopilotRef} visible={touchUI} />
       )}
 
+      {/* laser crosshair — where the nose (and the beam) points */}
+      {phase === 'flying' && (
+        <div aria-hidden="true" className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none z-20">
+          <div className="w-10 h-10 rounded-full border-2 border-red-400/70" />
+          <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-red-300" />
+        </div>
+      )}
+
+      {/* plain-English event message */}
+      {novaMessage && (
+        <div className="absolute left-0 right-0 flex justify-center pointer-events-none px-4 z-40" style={{ top: 'max(9rem, calc(env(safe-area-inset-top) + 8.5rem))' }}>
+          <div className="bg-black/80 border border-amber-300/50 text-amber-100 text-xs sm:text-sm font-bold tracking-wide px-4 py-2 rounded-full text-center max-w-[92vw]">
+            {novaMessage}
+          </div>
+        </div>
+      )}
+
+      {/* FIRE orb (+ BOOST / BRAKE on touch) — plain circles, bottom centre */}
+      {phase === 'flying' && (
+        <div className="absolute bottom-0 left-0 right-0 flex items-end justify-center gap-4 pointer-events-none z-40 pb-[calc(5.5rem+env(safe-area-inset-bottom))]">
+          {touchUI && (
+            <button
+              aria-label="Boost"
+              className="pointer-events-auto w-14 h-14 rounded-full border-2 border-amber-300/70 bg-amber-400/15 text-amber-200 text-[10px] font-black tracking-widest uppercase active:bg-amber-400/40 touch-none"
+              onPointerDown={(e) => { e.preventDefault(); stopAutopilot(); inputRef.current.boost = true; if (!(inputRef.current.thrust > 0.1)) { inputRef.current.thrust = 1; boostThrustRef.current = true; } }}
+              onPointerUp={() => { inputRef.current.boost = false; if (boostThrustRef.current) { inputRef.current.thrust = 0; boostThrustRef.current = false; } }}
+              onPointerCancel={() => { inputRef.current.boost = false; if (boostThrustRef.current) { inputRef.current.thrust = 0; boostThrustRef.current = false; } }}
+              onPointerLeave={() => { inputRef.current.boost = false; if (boostThrustRef.current) { inputRef.current.thrust = 0; boostThrustRef.current = false; } }}
+            >
+              Boost
+            </button>
+          )}
+          <button
+            aria-label="Fire laser"
+            className="pointer-events-auto w-[4.5rem] h-[4.5rem] rounded-full border-2 border-red-300/80 bg-red-500/25 text-red-100 text-xs font-black tracking-[0.2em] uppercase shadow-[0_0_24px_rgba(255,59,48,0.45)] active:bg-red-500/50 touch-none"
+            onPointerDown={(e) => { e.preventDefault(); startFireHold(); }}
+            onPointerUp={stopFireHold}
+            onPointerCancel={stopFireHold}
+            onPointerLeave={stopFireHold}
+          >
+            Fire
+          </button>
+          {touchUI && (
+            <button
+              aria-label="Brake"
+              className="pointer-events-auto w-14 h-14 rounded-full border-2 border-sky-300/70 bg-sky-400/15 text-sky-200 text-[10px] font-black tracking-widest uppercase active:bg-sky-400/40 touch-none"
+              onPointerDown={(e) => { e.preventDefault(); stopAutopilot(); inputRef.current.brake = true; }}
+              onPointerUp={() => { inputRef.current.brake = false; }}
+              onPointerCancel={() => { inputRef.current.brake = false; }}
+              onPointerLeave={() => { inputRef.current.brake = false; }}
+            >
+              Brake
+            </button>
+          )}
+        </div>
+      )}
+
       {/* board-the-gift button */}
       {nearGift && (
-        <div className="absolute bottom-0 left-0 right-0 flex justify-center pointer-events-none px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] z-40">
+        <div className="absolute bottom-0 left-0 right-0 flex justify-center pointer-events-none px-4 pb-[calc(11rem+env(safe-area-inset-bottom))] z-40">
           <button
             onClick={boardGift}
             className="pointer-events-auto min-h-[56px] px-8 rounded-2xl bg-amber-300 text-black text-base font-black tracking-[0.15em] uppercase shadow-[0_0_30px_rgba(252,211,77,0.45)] hover:bg-amber-200 transition-colors inline-flex items-center gap-2"
@@ -819,7 +1103,7 @@ export default function NovaPage() {
       {phase === 'flying' && !touchUI && (
         <div className="absolute bottom-0 left-0 right-0 hidden md:flex justify-center pointer-events-none pb-[calc(4.5rem+env(safe-area-inset-bottom))]">
           <div className="text-[10px] tracking-[0.25em] uppercase text-white/40">
-            WASD / arrows · R/F pitch · Shift boost · Space brake · fly into a ring to jump
+            WASD / arrows · R/F pitch · Shift boost · Space brake · X fire laser · fly into a ring to jump
           </div>
         </div>
       )}

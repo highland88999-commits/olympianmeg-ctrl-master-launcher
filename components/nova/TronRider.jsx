@@ -22,6 +22,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { loadProfile, riderTheme } from '@/lib/profile';
+import { NOVA_WRAPS } from '@/lib/nova-wraps';
+import { useNovaWrap } from './useNovaWrap';
 import { riderFitFor, riderTagText, DEFAULT_RIDER_THEME } from '@/lib/tron-rider';
 
 // Canvas name tag: dark pill with the rider's name, plain white text.
@@ -48,7 +50,29 @@ function makeTagTexture(text) {
   ctx.fillText(text, 256, 66, w - 48);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.MirroredRepeatWrapping;
+  tex.wrapT = THREE.MirroredRepeatWrapping;
   return tex;
+}
+
+// Wrapped rider materials — suit, helmet, visor and glow trim all wear
+// catalog wraps mirrored in every edge, tinted by the profile theme
+// (Merlin, Dec 23 2026: wrap every part of it).
+function SuitMaterial({ color }) {
+  const wrap = useNovaWrap(NOVA_WRAPS.riderSuit, 2, 2);
+  return <meshStandardMaterial map={wrap || undefined} color={color} roughness={0.65} metalness={0.15} />;
+}
+function HelmetMaterial({ color }) {
+  const wrap = useNovaWrap(NOVA_WRAPS.riderHelmet, 2, 1);
+  return <meshStandardMaterial map={wrap || undefined} color={color} roughness={0.4} metalness={0.55} />;
+}
+function VisorMaterial() {
+  const wrap = useNovaWrap(NOVA_WRAPS.riderVisor, 2, 1);
+  return <meshPhysicalMaterial map={wrap || undefined} color="#5a7a9a" metalness={0.9} roughness={0.08} />;
+}
+function RiderGlowMaterial({ color, opacity = 0.85 }) {
+  const wrap = useNovaWrap(NOVA_WRAPS.riderGlow, 3, 1);
+  return <meshBasicMaterial map={wrap || undefined} color={color} transparent opacity={opacity} />;
 }
 
 // Bone: a low-poly limb segment from `from` to `to` (bike-local coords).
@@ -68,7 +92,7 @@ function Bone({ from, to, r, suitColor }) {
   return (
     <mesh position={mid} quaternion={quat}>
       <cylinderGeometry args={[r, r * 0.85, len, 8]} />
-      <meshStandardMaterial color={suitColor} roughness={0.65} metalness={0.15} />
+      <SuitMaterial color={suitColor} />
     </mesh>
   );
 }
@@ -79,17 +103,17 @@ function Torso({ suitColor, glowColor }) {
     <group position={[0, 1.62, -0.18]} rotation={[0.38, 0, 0]}>
       <mesh>
         <boxGeometry args={[0.4, 0.62, 0.32]} />
-        <meshStandardMaterial color={suitColor} roughness={0.6} metalness={0.2} />
+        <SuitMaterial color={suitColor} />
       </mesh>
       {/* neon spine stripe — local glow, no lights, no bloom */}
       <mesh position={[0, 0.02, 0.165]}>
         <boxGeometry args={[0.08, 0.5, 0.02]} />
-        <meshBasicMaterial color={glowColor} transparent opacity={0.85} />
+        <RiderGlowMaterial color={glowColor} opacity={0.85} />
       </mesh>
       {/* chest light bar */}
       <mesh position={[0, 0.22, 0.14]} rotation={[-0.25, 0, 0]}>
         <boxGeometry args={[0.26, 0.05, 0.02]} />
-        <meshBasicMaterial color={glowColor} transparent opacity={0.85} />
+        <RiderGlowMaterial color={glowColor} opacity={0.85} />
       </mesh>
     </group>
   );
@@ -101,17 +125,17 @@ function Helmet({ helmetColor, glowColor }) {
     <group position={[0, 2.02, 0.02]}>
       <mesh>
         <sphereGeometry args={[0.22, 18, 14]} />
-        <meshStandardMaterial color={helmetColor} roughness={0.35} metalness={0.6} />
+        <HelmetMaterial color={helmetColor} />
       </mesh>
       {/* visor */}
       <mesh position={[0, 0.01, 0.17]}>
         <boxGeometry args={[0.28, 0.11, 0.05]} />
-        <meshPhysicalMaterial color="#0a1420" metalness={0.9} roughness={0.08} />
+        <VisorMaterial />
       </mesh>
       {/* glow rim around the visor edge */}
       <mesh position={[0, 0.01, 0.185]}>
         <boxGeometry args={[0.32, 0.025, 0.012]} />
-        <meshBasicMaterial color={glowColor} transparent opacity={0.9} />
+        <RiderGlowMaterial color={glowColor} opacity={0.9} />
       </mesh>
     </group>
   );
@@ -162,7 +186,7 @@ export default function TronRider({ bikeKey = 'wisp', reduced = false }) {
         {/* hips on the seat, just behind the canopy */}
         <mesh position={[0, 1.22, -0.42]}>
           <boxGeometry args={[0.34, 0.28, 0.32]} />
-          <meshStandardMaterial color={suit} roughness={0.65} metalness={0.15} />
+          <SuitMaterial color={suit} />
         </mesh>
         <Torso suitColor={suit} glowColor={glow} />
         <Helmet helmetColor={helmet} glowColor={glow} />
@@ -174,7 +198,7 @@ export default function TronRider({ bikeKey = 'wisp', reduced = false }) {
         {[-1, 1].map((s) => (
           <mesh key={`glove-${s}`} position={[s * 0.17, 1.26, 0.54]}>
             <sphereGeometry args={[0.09, 10, 8]} />
-            <meshStandardMaterial color={helmet} roughness={0.5} metalness={0.3} />
+            <HelmetMaterial color={helmet} />
           </mesh>
         ))}
         {/* thighs: hips forward to the knees tucked by the frame */}
@@ -189,7 +213,7 @@ export default function TronRider({ bikeKey = 'wisp', reduced = false }) {
         {[-1, 1].map((s) => (
           <mesh key={`boot-${s}`} position={[s * 0.25, 0.64, -0.06]}>
             <boxGeometry args={[0.12, 0.1, 0.3]} />
-            <meshStandardMaterial color={helmet} roughness={0.5} metalness={0.3} />
+            <HelmetMaterial color={helmet} />
           </mesh>
         ))}
         {/* name tag above the helmet — profile name/callsign only */}
