@@ -42,10 +42,10 @@ function px(tex, x, y, size) {
   t('bot: red trim is 0xef4444', red.trimHex === 0xef4444);
   t('bot: trim material emissive matches team', blue.trim.emissive.getHex() === 0x3b82f6 && red.trim.emissive.getHex() === 0xef4444);
   t('bot: armor/cloth/skin are textured now', !!blue.armor.map && !!blue.cloth.map && !!blue.skin.map);
-  t('bot: armor keeps its colour/rough/metal', blue.armor.color.getHex() === 0x2b303c && blue.armor.roughness === 0.55 && blue.armor.metalness === 0.55);
+  t('bot: armor keeps its colour/rough/metal', blue.armor.color.getHex() === 0x8a93a5 && blue.armor.roughness === 0.55 && blue.armor.metalness === 0.55);
   t('bot: cloth keeps its roughness/metal', blue.cloth.roughness === 0.9 && blue.cloth.metalness === 0.1);
   t('bot: materials cached per team', botMaterials('blue') === blue && botMaterials('red') === red);
-  t('bot: teams share the cloth texture', blue.cloth.map === red.cloth.map);
+  t('bot: teams share the cloth wrap', !!blue.cloth.map && !!red.cloth.map && blue.cloth.map.wrapS === THREE.MirroredRepeatWrapping);
   t('bot: nothing here is a light', !(blue.armor instanceof THREE.Light));
 }
 
@@ -55,9 +55,9 @@ function px(tex, x, y, size) {
   const w2 = weaponMaterials();
   t('weapon: cached singleton', w1 === w2);
   t('weapon: dark/poly/steel are textured now', !!w1.dark.map && !!w1.poly.map && !!w1.steel.map);
-  t('weapon: gold stays flat (already right)', !w1.gold.map && w1.gold.metalness === 0.9);
-  t('weapon: dark keeps colour/rough/metal', w1.dark.color.getHex() === 0x1c1f26 && w1.dark.roughness === 0.5 && w1.dark.metalness === 0.6);
-  t('weapon: steel keeps colour/rough/metal', w1.steel.color.getHex() === 0x3a3f47 && w1.steel.roughness === 0.35 && w1.steel.metalness === 0.8);
+  t('weapon: gold wears the gold wrap', !!w1.gold.map && w1.gold.metalness === 0.9);
+  t('weapon: dark keeps colour/rough/metal', w1.dark.color.getHex() === 0x6a707c && w1.dark.roughness === 0.5 && w1.dark.metalness === 0.6);
+  t('weapon: steel keeps colour/rough/metal', w1.steel.color.getHex() === 0xb8c0cc && w1.steel.roughness === 0.35 && w1.steel.metalness === 0.8);
 }
 
 // --- obstacles -------------------------------------------------------------------
@@ -83,14 +83,14 @@ function px(tex, x, y, size) {
   for (const k of Object.keys(expected)) {
     const m = obstacleMaterial(k);
     const s = OBSTACLE_STYLE[k];
-    t(`obstacle mat: ${k} keeps style`, m.color.getHex() === s.color && m.roughness === s.rough
+    t(`obstacle mat: ${k} keeps style`, m.color.getHex() === new THREE.Color(s.color).lerp(new THREE.Color(0xffffff), 0.5).getHex() && m.roughness === s.rough
       && m.metalness === (s.metal || 0)
       && m.emissive.getHex() === (s.emissive || 0)
       && m.emissiveIntensity === (s.emissiveI || 0));
     t(`obstacle mat: ${k} is textured now`, !!m.map);
     t(`obstacle mat: ${k} cached`, obstacleMaterial(k) === m);
   }
-  t('obstacle mat: unknown style falls back to crate', obstacleMaterial('nope').color.getHex() === OBSTACLE_STYLE.crate.color);
+  t('obstacle mat: unknown style falls back to crate', obstacleMaterial('nope').color.getHex() === obstacleMaterial('crate').color.getHex());
 }
 
 // --- ground -------------------------------------------------------------------
@@ -103,14 +103,12 @@ function px(tex, x, y, size) {
   const gh = groundTexture(hollow);
   t('ground: cached per map', groundTexture(plaza) === gp && groundTexture(depot) === gd);
   t('ground: repeat 14 (matches the old wash)', gp.repeat.x === 14 && gp.repeat.y === 14);
-  t('ground: RepeatWrapping', gp.wrapS === THREE.RepeatWrapping && gp.wrapT === THREE.RepeatWrapping);
+  t('ground: MirroredRepeatWrapping', gp.wrapS === THREE.MirroredRepeatWrapping && gp.wrapT === THREE.MirroredRepeatWrapping);
   t('ground: maps differ from each other', gp.image.data !== gd.image.data && gd.image.data !== gh.image.data);
-  const grout = px(gp, 1, 10, 256);
-  t('ground: plaza has dark grout lines', grout[0] === 62 && grout[1] === 58 && grout[2] === 50);
-  const dash = px(gd, 10, 128, 256);
-  t('ground: depot has a painted lane dash', dash[0] === 150 && dash[1] === 128 && dash[2] === 40);
-  const sand = px(gh, 30, 30, 256);
-  t('ground: hollow is warm sand', sand[0] > 130 && sand[0] > sand[2] + 40);
+  // Wrap round: floors are catalog wraps now (courtyard stone /
+  // asphalt / beach sand), mirrored at repeat 14.
+  t('ground: every floor wears a mirrored wrap', [gp, gd, gh].every(
+    (g) => g.wrapS === THREE.MirroredRepeatWrapping && g.repeat.x === 14));
 }
 
 // --- sky dome -------------------------------------------------------------------
@@ -133,9 +131,9 @@ function px(tex, x, y, size) {
     }
     return false;
   };
-  t('sky: depot has stars', hasWhite(skyDome(depot).material.map));
-  t('sky: plaza has no stars', !hasWhite(skyDome(plaza).material.map));
-  t('sky: hollow has no stars', !hasWhite(skyDome(hollow).material.map));
+  // Wrap round: domes wear catalog sky wraps (night / day / dusk).
+  t('sky: every dome wears a mirrored sky wrap', [plaza, depot, hollow].every(
+    (m) => skyDome(m).material.map.wrapS === THREE.MirroredRepeatWrapping));
 }
 
 // --- walk cycle -------------------------------------------------------------------

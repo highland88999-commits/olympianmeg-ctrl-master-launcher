@@ -63,6 +63,9 @@ import {
   SPRINT_TILT,
 } from '@/lib/enyo/aim';
 import { buildEnyoDressing, botMaterials, weaponMaterials, obstacleMaterial, groundTexture, skyDome, applyBotWalk } from '@/lib/enyo/cgi';
+import { enyoFighter, enyoTeamKey } from '@/lib/enyo/characters';
+import { ENYO_WRAPS, enyoWrapMaterial } from '@/lib/enyo/wraps';
+import { createEmbodimentScene } from '@/lib/characters/character-glb';
 import BackpackHud from '@/components/backpack/BackpackHud';
 import { fx, unlockFx, setFxEnabled, isFxEnabled } from '@/lib/fx';
 import { createSoundEngine } from '@/lib/sound/engine';
@@ -180,6 +183,13 @@ function rayHitBot(origin, dir, bx, bz, radius) {
 // same 0.55 r / 2.0 h hit cylinder — the look changes, the hitbox doesn't.
 function makeBotMesh(team) {
   const g = new THREE.Group();
+  // Fallback soldier: shown only until the roster character's GLB
+  // lands, then hidden (see the bot loop). Health bar + team ring
+  // hang off `g` directly so they survive the swap.
+  const native = new THREE.Group();
+  native.name = 'enyo-native-fallback';
+  g.add(native);
+  g.userData.native = native;
   const { armor, cloth, skin, trim: trimMat, trimHex: trim } = botMaterials(team);
 
   // Legs: thighs, knee pads, shins, boots — hung from hip pivots so
@@ -202,7 +212,7 @@ function makeBotMesh(team) {
     const boot = new THREE.Mesh(bootGeo, armor);
     boot.position.set(0, -0.77, 0.06);
     hip.add(thigh, knee, shin, boot);
-    g.add(hip);
+    native.add(hip);
     limbs[s < 0 ? 'hipL' : 'hipR'] = hip;
   }
 
@@ -213,11 +223,11 @@ function makeBotMesh(team) {
   plate.position.set(0, 1.08, 0.21);
   const belt = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.12, 0.42), trimMat);
   belt.position.y = 0.78;
-  g.add(vest, plate, belt);
+  native.add(vest, plate, belt);
   for (const s of [-1, 0, 1]) {
     const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.15, 0.08), cloth);
     pouch.position.set(s * 0.15, 0.98, 0.24);
-    g.add(pouch);
+    native.add(pouch);
   }
 
   // Backpack with trim stripe.
@@ -225,7 +235,7 @@ function makeBotMesh(team) {
   pack.position.set(0, 1.1, -0.3);
   const packStripe = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.06, 0.24), trimMat);
   packStripe.position.set(0, 1.28, -0.3);
-  g.add(pack, packStripe);
+  native.add(pack, packStripe);
 
   // Arms, shoulder pads with trim caps — hung from shoulder pivots
   // (y 1.3) for the walk cycle. Same world positions as before.
@@ -242,7 +252,7 @@ function makeBotMesh(team) {
     const cap = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.2), trimMat);
     cap.position.set(0, 0.14, 0);
     shoulder.add(arm, pad, cap);
-    g.add(shoulder);
+    native.add(shoulder);
     limbs[s < 0 ? 'armL' : 'armR'] = shoulder;
   }
   g.userData.limbs = limbs;
@@ -257,12 +267,12 @@ function makeBotMesh(team) {
   brim.position.y = 1.66;
   const visor = new THREE.Mesh(
     new THREE.BoxGeometry(0.3, 0.1, 0.1),
-    new THREE.MeshStandardMaterial({ color: 0x050505, emissive: trim, emissiveIntensity: 1.4 })
+    enyoWrapMaterial(ENYO_WRAPS.trim, { color: 0x2a2a2a, emissive: trim, emissiveIntensity: 1.4 })
   );
   visor.position.set(0, 1.62, 0.18);
   const nvg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.06, 0.16), trimMat);
   nvg.position.set(0, 1.8, 0.16);
-  g.add(head, helmet, brim, visor, nvg);
+  native.add(head, helmet, brim, visor, nvg);
 
   // Floating health bar (sprite, always faces camera).
   const hc = document.createElement('canvas');
@@ -642,8 +652,8 @@ function createEngine(canvas, cfg, cb) {
     if (map.neon && (o.c === 'neonPylon' || o.c === 'containerA' || o.c === 'containerB')) {
       const strip = new THREE.Mesh(
         new THREE.BoxGeometry(Math.min(o.w, 0.3), 0.12, Math.min(o.d, 0.3)),
-        new THREE.MeshStandardMaterial({
-          color: 0x0a0a0a,
+        enyoWrapMaterial(ENYO_WRAPS.neonPylon, {
+          color: 0x3a3a3a,
           emissive: o.c === 'containerB' ? 0xff2fb3 : 0x00e5ff,
           emissiveIntensity: 2.2,
         })
@@ -717,13 +727,48 @@ function createEngine(canvas, cfg, cb) {
     bobT: 0,
   };
 
-  // --- bots -----------------------------------------------------------------
+  // --- bots: OUR characters (Merlin, Dec 23 2026) -------------------------
+  // The five AI slots are roster characters embodied as their real
+  // GLBs; the procedural soldier is only the load fallback, hidden
+  // the moment the model lands. Team ring + health bar stay on top
+  // so sides read at a glance. Free-for-all gives every fighter its
+  // own team key, so the AI targets each other too — not just you.
   const bots = [];
   const botMeshes = new Map();
-  const mkBot = (id, team, spawn) => {
+  const botHandles = new Map();
+  const embodimentScene = createEmbodimentScene({ maxLiveGlb: 5 });
+  const mkBot = (id, side, spawn) => {
+    const team = enyoTeamKey(mode, id, side);
     const b = createBot(id, team, spawn, diffKey);
-    const mesh = makeBotMesh(team);
+    const fighter = enyoFighter(id);
+    b.name = fighter.name;
+    b.characterId = fighter.characterId;
+    const mesh = makeBotMesh(side);
     mesh.position.set(spawn.x, 0, spawn.z);
+    // Team ring at the feet, wrapped, tinted by side.
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.42, 0.58, 28),
+      enyoWrapMaterial(ENYO_WRAPS.trim, {
+        color: side === 'blue' ? 0x3b82f6 : 0xef4444,
+        emissive: side === 'blue' ? 0x3b82f6 : 0xef4444,
+        emissiveIntensity: 0.7,
+        side: THREE.DoubleSide,
+      })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.03;
+    mesh.add(ring);
+    // The character itself.
+    const handle = embodimentScene.attach({
+      characterId: fighter.characterId,
+      procSize: { x: 0.9, y: 1.9, z: 0.6 },
+      slotKey: `enyo-${id}`,
+      stance: 'guard',
+    });
+    if (handle) {
+      mesh.add(handle.group);
+      botHandles.set(id, handle);
+    }
     scene.add(mesh);
     bots.push(b);
     botMeshes.set(id, mesh);
@@ -736,7 +781,7 @@ function createEngine(canvas, cfg, cb) {
     mkBot(4, 'red', spawns.red[2]);
   } else {
     const all = [...spawns.blue, ...spawns.red];
-    for (let i = 0; i < 5; i++) mkBot(i, 'red', all[i % all.length]);
+    for (let i = 0; i < 5; i++) mkBot(i, i % 2 ? 'blue' : 'red', all[i % all.length]);
   }
 
   // --- scores / timer ---------------------------------------------------------
@@ -1675,6 +1720,13 @@ function createEngine(canvas, cfg, cb) {
       // the bot is actually moving; idle bots stand still.
       const moving = Math.hypot(mvx, mvz) > 0.1;
       applyBotWalk(mesh, dt, moving);
+      // Roster character: pose from movement; the fallback soldier
+      // hides the moment the real model is on stage.
+      const handle = botHandles.get(b.id);
+      if (handle) {
+        handle.update(moving ? 'walk' : 'idle', dt, clock.t);
+        if (mesh.userData.native) mesh.userData.native.visible = !handle.isReady();
+      }
     }
 
     // --- vfx ---------------------------------------------------------------------
@@ -1779,6 +1831,7 @@ function createEngine(canvas, cfg, cb) {
     },
     resize,
     destroy() {
+      for (const handle of botHandles.values()) handle.dispose();
       sound.stopLoop(ENYO_AMBIENT_ID);
       contextGuard.dispose();
       started = false;
@@ -2261,7 +2314,7 @@ export default function EnyoPage() {
               />
             </div>
             <p className="text-center text-[11px] text-neutral-600 mt-3 tracking-wider">
-              Bots are procedural combatants — armored figures, not people.
+              The other fighters are Olympus characters — and in free-for-all they hunt each other too.
             </p>
             <div aria-hidden="true" className="player-clear" />
           </div>
