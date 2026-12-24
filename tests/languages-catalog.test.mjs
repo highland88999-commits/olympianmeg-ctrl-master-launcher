@@ -25,7 +25,7 @@ describe('languages catalog', () => {
     const sup=new Set(['fr']); const mach=new Set(['fr']);
     assert.equal(translationPath({code:'fr'},sup,mach).kind,'app-ai');
     const rest=translationPath({code:'aa',greeting:null},sup,mach);
-    assert.equal(rest.kind,'not-in-app'); assert.equal(rest.href,'/human-ai');
+    assert.equal(rest.kind,'not-in-app'); assert.equal(rest.href,null); // human-ai deleted Dec 24 2026
     assert.ok(rest.label.includes('no greeting'));
   });
   it('21 wrap rows: 18 collages + 3 surfaces, honest', () => {

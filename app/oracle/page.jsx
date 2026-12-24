@@ -16,7 +16,6 @@ import {
   ORACLE_PRICING_ADVICE,
   ORACLE_BOUNTY_NOTE,
   oracleStatusLabel,
-  oracleMuseHref,
 } from '@/lib/oracle/constants';
 import { oracleWrapStyle } from '@/lib/oracle/wraps';
 import OracleOrb from '@/components/oracle/OracleOrb';
@@ -92,16 +91,11 @@ export default function OraclePage() {
           universe running.
         </p>
         <div style={styles.orbRow}>
-          <OracleOrb label="Talk to Muse" glyph="🦉" wrap="muse-orb" href={oracleMuseHref(form)} />
           <OracleOrb label="My requests" glyph="📜" wrap="mine-orb" href="/oracle/mine" />
           {signedIn === false && <OracleOrb label="Sign in" glyph="Ω" wrap="built-orb" href="/?concourse=1" />}
         </div>
-        <p style={styles.ctaSub}>
-          Talk it through with Muse first if you like — she helps you shape the idea and hands you
-          a clean title and description to paste into the form below. Filing happens here, same queue.
-        </p>
         <div style={styles.steps}>
-          <div style={styles.step}><b>1</b> Shape it with Muse, or type it below</div>
+          <div style={styles.step}><b>1</b> Type it below</div>
           <div style={styles.step}><b>2</b> Merlin reviews the queue</div>
           <div style={styles.step}><b>3</b> Approved programs get built</div>
         </div>

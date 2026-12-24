@@ -6,27 +6,11 @@
  */
 
 export const HUB_TITLE = 'Artemis Hub';
-export const HUB_TAGLINE = 'The front door to the Artemis pocket universes.';
+export const HUB_TAGLINE = 'The front door to the pocket universes.';
 export const SIMULATED_NOTE = 'Simulated — shown locally, nothing is measured or sent anywhere.';
 
 /* In-launcher routes only. Keep in sync with modules actually staged. */
 export const MODULE_CARDS = [
-  {
-    id: 'artemis',
-    route: '/artemis',
-    name: 'Artemis',
-    kind: 'Environment',
-    blurb: 'The Artemis desktop environment: windows, apps, and a terminal in one screen.',
-    status: 'live',
-  },
-  {
-    id: 'architect-artemis',
-    route: '/architect-artemis',
-    name: 'Architect Artemis',
-    kind: 'Console',
-    blurb: 'A voice-assistant console. Type or speak commands; everything runs on your device.',
-    status: 'live',
-  },
   {
     id: 'babel',
     route: '/babel',

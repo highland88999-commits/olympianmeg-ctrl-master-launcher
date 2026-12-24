@@ -29,11 +29,10 @@ test('cards link only in-launcher routes, no remote URLs', () => {
   }
 });
 
-test('hub links the sibling architect-artemis module', () => {
-  const card = cardById('architect-artemis');
-  assert.ok(card);
-  assert.equal(card.route, '/architect-artemis');
-  assert.equal(cardByRoute('/artemis').id, 'artemis');
+test('hub cards carry no deleted programs', () => {
+  assert.equal(cardById('artemis'), null);
+  assert.equal(cardById('architect-artemis'), null);
+  assert.equal(cardByRoute('/babel').id, 'babel');
 });
 
 test('cardById returns null for unknown ids', () => {

@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import {
   ORACLE_FEE_CENTS, oracleFeeCents, validateOracleRequest,
-  oracleTransition, oracleMuseHref, oracleMusePrompt, ORACLE_BOUNTY_NOTE,
+  oracleTransition, ORACLE_BOUNTY_NOTE,
 } from '../lib/oracle/constants.js';
 import { ORACLE_WRAPS, oracleWrapStyle, oracleWrapAccent } from '../lib/oracle/wraps.js';
 
@@ -27,9 +27,6 @@ t('build pending refused', !oracleTransition('build', 'pending').ok);
 t('approve built refused', !oracleTransition('approve', 'built').ok);
 t('unknown action refused', !oracleTransition('explode', 'pending').ok);
 
-const href = oracleMuseHref({ title: 'Taco world', description: 'A world of tacos to explore.', god_category: 'HERMES' });
-t('muse href carries draft', href.startsWith('/human-ai?ask=') && decodeURIComponent(href).includes('Taco world'));
-t('muse prompt honest paste-back', /paste into the form/.test(oracleMusePrompt({})));
 
 t('12 wraps', ORACLE_WRAPS.length === 12);
 t('wrap paths planned', ORACLE_WRAPS.every((w) => w.planned_path.startsWith('public/textures/oracle/') && w.prompt && !/magenta/i.test(w.prompt)));
@@ -42,13 +39,12 @@ const review = read('app/oracle/review/page.jsx');
 const api = read('app/api/oracle/requests/route.js');
 const patch = read('app/api/oracle/requests/[id]/route.js');
 const server = read('lib/oracle/server.js');
-const humanAi = read('app/human-ai/page.tsx');
 
 t('no backdrop blur ghost', ![page, mine, review].some((s) => /backdropFilter|backdrop-blur/.test(s)));
 t('no translucent card plates', ![page, mine, review].some((s) => /rgba\(16,22,48,0/.test(s)));
 t('circle orbs everywhere', [page, mine, review].every((s) => s.includes('OracleOrb')));
 t('no rectangle CTA', !page.includes('Talk to Muse to request a program →'));
-t('muse honest copy', /Filing happens here/.test(page) && !/she files it/.test(page));
+t('no deleted muse orb', !page.includes('Talk to Muse') && !page.includes('/human-ai'));
 t('catalog error distinct from empty', /not the same as empty/.test(page) && /Nothing approved yet/.test(page));
 t('signed out truth main', /You are signed out/.test(page));
 t('mine signed out truth', /You are signed out, so your requests cannot be shown/.test(mine));
@@ -66,7 +62,6 @@ t('costs stored honest warning', /costsStored/.test(api) && /could not be stored
 t('setup pending honest 503', /oracle_setup_pending/.test(api));
 t('decline note server required', /requester sees your note/.test(patch));
 t('transition guard in update', patch.includes(".eq('status', current.status)"));
-t('human-ai ask prefill', humanAi.includes("get('ask')") && humanAi.includes('setInput(ask.slice(0, 2000))'));
 
 console.log(`oracle-round: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

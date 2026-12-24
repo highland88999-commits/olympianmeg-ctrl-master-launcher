@@ -46,7 +46,7 @@ export default function FloorMenu({ animState, setAnimState, currentFloor, setCu
         <div style={{ position: 'fixed', top: `calc(env(safe-area-inset-top, 0px) + ${SEARCH_PANEL_TOP_PX}px)`, left: '50%', transform: 'translateX(-50%)', width: 'min(360px, 92vw)', height: 'min(560px, calc(100dvh - 140px))', border: '2px solid #00ffff', boxShadow: '0 0 25px rgba(0,255,255,0.6)', borderRadius: 12, display: 'flex', flexDirection: 'column', background: 'rgba(0,15,30,0.94)', zIndex: 9000, pointerEvents: 'auto', overflow: 'hidden', padding: 14 }}>
             <h2 style={{ textAlign: 'center', color: '#00ffff', margin: '4px 0', fontSize: 20, letterSpacing: 3 }}>SELECT DESTINATION</h2>
             <div style={{ textAlign: 'center', color: '#88a0b5', fontSize: 12, letterSpacing: 2 }}>
-                {currentFloor === 0 ? 'YOU ARE ON THE GROUND' : '296 REALM FLOORS · GROUPED BY GOD SECTION'}
+                {currentFloor === 0 ? 'YOU ARE ON THE GROUND' : '293 REALM FLOORS · GROUPED BY GOD SECTION'}
             </div>
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search realms, god sections, worlds…" aria-label="Search destinations"
                 style={{ width: '100%', padding: 11, marginTop: 10, borderRadius: 999, border: '1px solid #00ffff', background: '#000', color: '#fff', fontSize: 16 }} />

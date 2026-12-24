@@ -153,21 +153,6 @@ function LanguageRow({ lang, supported, machine, active, onPick, note }) {
           </div>
           <div>{translationPath(lang, SUPPORTED, MACHINE).label}</div>
           <div style={{ marginTop: 8, display: 'flex', gap: 14, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-            <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 4, width: 76 }}>
-              <a
-                href="/human-ai"
-                aria-label={`Translate with Human-AI in ${lang.name}`}
-                style={{
-                  width: 56, height: 56, borderRadius: '50%', display: 'flex',
-                  alignItems: 'center', justifyContent: 'center', textDecoration: 'none',
-                  background: 'radial-gradient(circle at 35% 30%, #134e3a, #0d1f1a 72%)',
-                  color: '#34d399', border: '2px solid rgba(52,211,153,0.6)', fontSize: 22, fontWeight: 800,
-                }}
-              >
-                ⇄
-              </a>
-              <span style={{ fontSize: 12, color: '#94a3b8', textAlign: 'center' }}>Translate</span>
-            </span>
             <span style={{ fontSize: 12, color: '#94a3b8' }}>
               Flag collage: {collageWrap(lang.collage).surface} (art packaged, procedural until it returns)
             </span>

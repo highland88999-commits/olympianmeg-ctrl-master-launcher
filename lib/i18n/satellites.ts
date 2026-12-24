@@ -51,7 +51,6 @@ export const SATELLITES: SatelliteEntry[] = [
   { key: "t-1000", route: "/t-1000", pos: "APOLLO", section: "GAMES", constellation: "ZEUS" },
   { key: "hive", route: "/hive", pos: "DIONYSUS", section: "GAMES", constellation: "ZEUS" },
   { key: "zeus-v-hades", route: "/zeus-v-hades", pos: "ARES", section: "GAMES", constellation: "ZEUS" },
-  { key: "artemis", route: "/artemis", pos: "ARTEMIS", section: "SANCTUM", constellation: "ARTEMIS" },
   { key: "keepsake", route: "/keepsake", pos: "ARTEMIS", section: "SANCTUM", constellation: "ARTEMIS" },
   { key: "greeting-globes", route: "/greeting-globes", pos: "ARTEMIS", section: "SANCTUM", constellation: "ARTEMIS" },
   { key: "krampus", route: "/krampus", pos: "ARTEMIS", section: "SANCTUM", constellation: "ARTEMIS" },
@@ -81,13 +80,11 @@ export const SATELLITES: SatelliteEntry[] = [
   { key: "user-profile", route: "/user-profile", pos: "APHRODITE", section: "UTILITIES", constellation: "ARES" },
   { key: "profile", route: "/profile", pos: "APHRODITE", section: "UTILITIES", constellation: "ARES" },
   { key: "venus-wifi", route: "/venus-wifi", pos: "HERMES", section: "UTILITIES", constellation: "ARES" },
-  { key: "human-ai", route: "/human-ai", pos: "ATHENA", section: "AI PROGRAMS", constellation: "THOTH" },
   { key: "alexandria", route: "/alexandria", pos: "ATHENA", section: "AI PROGRAMS", constellation: "THOTH" },
   { key: "vault", route: "/vault", pos: "ATHENA", section: "AI PROGRAMS", constellation: "THOTH" },
   { key: "trifold", route: "/trifold", pos: "ATHENA", section: "WISDOM", constellation: "THOTH" },
   { key: "oracle", route: "/oracle", pos: "ATHENA", section: "WISDOM", constellation: "THOTH" },
   { key: "world-engine", route: "/world-engine", pos: "HEPHAESTUS", section: "AI PROGRAMS", constellation: "THOTH" },
-  { key: "architect-artemis", route: "/architect-artemis", pos: "ARTEMIS", section: "AI PROGRAMS", constellation: "THOTH" },
   { key: "artemis-hub", route: "/artemis-hub", pos: "ARTEMIS", section: "AI PROGRAMS", constellation: "THOTH" },
   { key: "hitchhikers-guide", route: "/hitchhikers-guide", pos: "ATHENA", section: "AI PROGRAMS", constellation: "THOTH" },
   { key: "maestro", route: "/maestro", pos: "APOLLO", section: "AI PROGRAMS", constellation: "THOTH" },
@@ -312,7 +309,7 @@ export const SATELLITES: SatelliteEntry[] = [
   { key: "sun-base", route: "/sun-base", pos: "ARTEMIS", section: "OBSERVATORY", constellation: "ARGUS" },
   // EARTH-BOLT (Bolt, the living Earth-bolt — the CGI Earth-bolt who
   // answers any question through Gemini) sits with the ATHENA wisdom
-  // row beside human-ai and omega-mind: THOTH/AI PROGRAMS.
+  // row beside omega-mind: THOTH/AI PROGRAMS.
   { key: "earth-bolt", route: "/earth-bolt", pos: "ATHENA", section: "AI PROGRAMS", constellation: "THOTH" },
   { key: "alien", route: "/alien", pos: "DIONYSUS", section: "GAMES", constellation: "ZEUS" },
   { key: "predator", route: "/predator", pos: "DIONYSUS", section: "GAMES", constellation: "ZEUS" },
