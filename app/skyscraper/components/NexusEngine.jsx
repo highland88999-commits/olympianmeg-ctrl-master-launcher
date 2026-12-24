@@ -33,6 +33,10 @@ import { demogorgonStep, DEMOGORGON_HEIGHT_M, DEMOGORGON_STRIKE_DAMAGE } from '@
 import { elevatorScenePhase, ELEVATOR_STAND_POS, ELEVATOR_INSIDE_POS, ELEVATOR_SCENE_TIMEOUT_MS } from '@/lib/skyscraper/elevator';
 import { stowPoseFor } from '@/lib/combat/martial-arts';
 import { applyProjectileWrap } from '@/lib/combat/projectile-wraps';
+// Target lock (Merlin Dec 23 2026): while locked, the camera
+// leans to the target at a capped rate and the character
+// faces it — explicit user opt-in, never a recenter.
+import { getCurrentLock, targetFrameFor, lockLook, dampLockLook, lockAimPoint } from '@/lib/combat/target-lock';
 import { dualWieldPose, yodaStaffPose, isYoda } from '@/lib/combat/dual-wield';
 import { hallPortals } from '@/lib/skyscraper/tower-halls';
 import { companionFormationTarget, companionRenderLengthM, companionKeepOutM, babyModelPath, canonicalCompanionSpecies } from '@/lib/earth2/breeding';
@@ -1146,6 +1150,25 @@ export default function NexusEngine({
             // Stable camera: ease toward the user's persistent
             // look target, shortest arc. Heading never feeds
             // the camera; the camera never swings behind it.
+            // Target lock soft ease: pull the look target
+            // toward the locked aim point at the capped rate
+            // (fresh candidate position each frame). Dragging
+            // still looks freely; the lean only applies while
+            // the user holds the lock.
+            const lock = getCurrentLock('skyscraper');
+            if (lock) {
+                const frame = targetFrameFor('skyscraper');
+                const cand = frame
+                    ? frame.candidates.find((c) => String(c.id) === String(lock.id))
+                    : null;
+                const aim = cand ? lockAimPoint(cand) : lock.aimPoint;
+                const desired = aim && lockLook(
+                    { x: playerPos.current.x, y: playerPos.current.y + 1.6, z: playerPos.current.z },
+                    aim);
+                if (desired) {
+                    camTargetRef.current = dampLockLook(camTargetRef.current, desired, dt);
+                }
+            }
             camCurrentRef.current = dampCamera(camCurrentRef.current, camTargetRef.current, dt);
             const adsTarget = aiming ? 1 : 0;
             adsBlendRef.current += (adsTarget - adsBlendRef.current)
@@ -1658,13 +1681,25 @@ export default function NexusEngine({
             // Backpedal setting: stick down retreats facing
             // camera forward. Turn & run stays the default.
             const camYaw = camCurrentRef.current.yaw;
+            // Locked: the character faces the target (strafe
+            // law) — movement stays camera-relative, heading
+            // holds the lock instead of the stick direction.
+            const lockNow = getCurrentLock('skyscraper');
+            const lockYaw = lockNow && lockNow.aimPoint
+                ? Math.atan2(-(lockNow.aimPoint.x - playerPos.current.x),
+                    -(lockNow.aimPoint.z - playerPos.current.z))
+                : null;
             const grappleOwns = !!(grappleRef.current && grappleRef.current.ownsWalker());
             const move = (flameCutscene || grappleOwns) ? null : cameraRelativeMove(camYaw, joy, {
                 speed: WALK_SPEED * speedMult, ads: !!aiming,
             });
             let targetVx = 0, targetVz = 0;
             if (move) {
-                if (aiming) {
+                if (lockYaw !== null) {
+                    headingRef.current = turnHeadingToward(headingRef.current, lockYaw, dt, 14);
+                    targetVx = move.vx; targetVz = move.vz;
+                    walkModeRef.current = 'locked';
+                } else if (aiming) {
                     headingRef.current = turnHeadingToward(headingRef.current, camYaw, dt, 14);
                     targetVx = move.vx; targetVz = move.vz;
                     walkModeRef.current = 'ads';
@@ -1679,6 +1714,9 @@ export default function NexusEngine({
                     walkModeRef.current = Math.abs(move.rel) > 0.9 ? 'strafe-turn' : 'walk';
                 }
             } else {
+                if (lockYaw !== null) {
+                    headingRef.current = turnHeadingToward(headingRef.current, lockYaw, dt, 14);
+                }
                 walkModeRef.current = 'idle';
             }
             if (onSprint && Math.hypot(joy.x || 0, joy.y || 0) > 0.85 && speedMult <= 2 && !aiming) {

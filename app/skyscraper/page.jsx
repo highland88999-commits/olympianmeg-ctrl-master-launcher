@@ -21,6 +21,7 @@ import { normalizeBackMode, BACK_MODE_STORAGE_KEY } from '@/lib/skyscraper/movem
 import { BACKPACK_AD_OPT_IN_KEY, backpackAdsOptedIn } from '@/lib/billboards/ad-surfaces';
 import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
 import { useCombatMode, combatHudProps } from '@/components/combat/useCombatMode';
+import { registerTargetProvider } from '@/lib/combat/target-lock';
 import { nextCombo, builtinWeaponFor, isBuiltinStrike, builtinStrikeDamage, handlingProfile } from '@/lib/combat/martial-arts';
 import { freeHandFor, staffCombatFormFor } from '@/lib/combat/dual-wield';
 import { useThanosSnap, ThanosSnapOrb } from '@/components/combat/ThanosSnap';
@@ -372,9 +373,39 @@ export default function OmegaTower() {
         setStrikeEffects((prev) => [...prev.slice(-5), { ...fx, id }]);
         setTimeout(() => setStrikeEffects((prev) => prev.filter((f) => f.id !== id)), 420);
     };
+    // Target lock frame (Merlin Dec 23 2026): live
+    // Demogorgon positions + camera yaw from the engine;
+    // sentinel dragons lockable but invulnerable, named.
+    // Registered as the realm provider so NexusEngine reads
+    // fresh candidate positions per frame for the camera lean.
+    const lockFrameFn = () => {
+            const es = engineStateRef.current || {};
+            const candidates = dummiesRef.current.map((d) => {
+                const live = (es.demogorgons || []).find((g) => g.id === d.id);
+                return {
+                    id: d.id, name: 'Demogorgon',
+                    pos: live ? live.pos : d.pos,
+                    hp: d.hp, maxHp: d.maxHp, heightM: 2.4,
+                };
+            });
+            for (const dr of es.dragons || []) {
+                candidates.push({
+                    id: dr.id, name: `${dr.name || 'Sentinel dragon'} (invulnerable)`,
+                    pos: dr.pos, heightM: 6, lockable: true, invulnerable: true,
+                });
+            }
+            return {
+                player: { x: es.x || 0, y: es.y || 0, z: es.z || 0 },
+                eye: { x: es.x || 0, y: (es.y || 0) + 1.6, z: es.z || 0 },
+                cameraYaw: es.cameraYaw ?? es.heading ?? 0,
+                candidates,
+            };
+    };
+    useEffect(() => registerTargetProvider('skyscraper', lockFrameFn), []);
     const combat = useCombatMode({
         realm: 'skyscraper',
         canFire: () => animState === 'FREE_ROAM',
+        getLockFrame: lockFrameFn,
         onJump: () => { jumpRef.current = true; },
         onFire: (profile, aiming, entry) => {
             const es = engineStateRef.current;
@@ -386,7 +417,22 @@ export default function OmegaTower() {
                 : (profile.range || 3.2);
             const fwd = { x: -Math.sin(es.heading), z: -Math.cos(es.heading) };
             let best = null;
+            // Target lock wins the pick: the locked Demogorgon
+            // is struck inside weapon range even outside the
+            // facing cone — the character turns to it (the
+            // engine eases heading/camera to the lock).
+            const lockedId = profile.targetLock && profile.targetLock.id;
+            if (lockedId) {
+                const d = dummiesRef.current.find((x) => x.id === lockedId && x.hp > 0);
+                if (d) {
+                    const live = (es.demogorgons || []).find((g) => g.id === d.id);
+                    const px = live ? live.pos[0] : d.pos[0], pz = live ? live.pos[2] : d.pos[2];
+                    const dist = Math.hypot(px - es.x, pz - es.z);
+                    if (dist <= rangeM) best = { d, dist, locked: true };
+                }
+            }
             for (const d of dummiesRef.current) {
+                if (best) break;
                 if (d.hp <= 0) continue;
                 // Live engine position (engaged one moves), home post fallback.
                 const live = (es.demogorgons || []).find((g) => g.id === d.id);

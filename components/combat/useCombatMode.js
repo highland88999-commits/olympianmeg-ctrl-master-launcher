@@ -47,6 +47,10 @@ import { reportContactHole } from '@/lib/combat/contact-holes';
 import { forceProfileStamp } from '@/lib/combat/force-abilities';
 import { attunementSummary } from '@/lib/combat/elemental-attunement';
 import {
+  LOCK_EVENTS, lockOrbTap, validateLock, targetLockStamp,
+  projectLockMarker, targetFrameFor, setCurrentLock,
+} from '@/lib/combat/target-lock';
+import {
   currentAttunementMultiplier, getElementalAttunement, useElementalAttunement,
 } from '@/lib/combat/elemental-attunement-store';
 
@@ -73,7 +77,7 @@ function stampAttunement(fireProfile, targetElementRaw) {
   return stamped;
 }
 
-export function useCombatMode({ realm = 'combat', onFire, onJump, canFire, targetElement = null } = {}) {
+export function useCombatMode({ realm = 'combat', onFire, onJump, canFire, targetElement = null, getLockFrame = null } = {}) {
   const backpackRecord = useBackpack();
   useVitals(); // re-render when permanent ATTACK upgrades land
   const attunementState = useElementalAttunement(); // aura/attunement on the profile
@@ -104,6 +108,10 @@ export function useCombatMode({ realm = 'combat', onFire, onJump, canFire, targe
   onJumpRef.current = onJump;
   const targetElementRef = useRef(targetElement);
   targetElementRef.current = targetElement;
+  const getLockFrameRef = useRef(getLockFrame);
+  getLockFrameRef.current = getLockFrame;
+  const realmRef = useRef(realm);
+  realmRef.current = realm;
 
   const combatRef = useRef({
     on: false,
@@ -124,13 +132,72 @@ export function useCombatMode({ realm = 'combat', onFire, onJump, canFire, targe
     ramCheckedAt: 0,
     onVehicleRam: null,
     saber: createSaberState(),
+    // Target lock (Merlin Dec 23 2026): state machine in
+    // lib/combat/target-lock.js; lockInfo is the HUD/registry
+    // snapshot refreshed on the heartbeat.
+    lockState: { targetId: null, seenIds: [] },
+    lockInfo: null,
+    lockMissAt: 0,
     fireDownAt: 0,
     airborne: false,
   });
 
+  // Target-lock frame: host option wins, else the realm's
+  // registered provider (lib/combat/target-lock.js bridge).
+  const lockFrame = useCallback(() => {
+    try {
+      const frame = getLockFrameRef.current
+        ? getLockFrameRef.current() : targetFrameFor(realmRef.current);
+      return frame && Array.isArray(frame.candidates) ? frame : null;
+    } catch { return null; }
+  }, []);
+
+  const emitLock = useCallback((action, info) => {
+    setCurrentLock(realmRef.current, info);
+    try {
+      window.dispatchEvent(new CustomEvent(LOCK_EVENTS.change, {
+        detail: { realm: realmRef.current, action, lock: info },
+      }));
+    } catch { /* bus is a courtesy */ }
+  }, []);
+
+  // Validate/refresh the held lock against a fresh host frame.
+  // Death / break-range / vanished drops it honestly — never
+  // a silent jump to a stranger.
+  const refreshLock = useCallback(() => {
+    const c = combatRef.current;
+    if (!c.lockState.targetId) { c.lockInfo = null; return null; }
+    const frame = lockFrame();
+    if (!frame) {
+      c.lockState = { targetId: null, seenIds: [] };
+      c.lockInfo = null;
+      emitLock('release', null);
+      return null;
+    }
+    const verdict = validateLock(c.lockState.targetId, frame, frame.candidates);
+    if (!verdict.held) {
+      c.lockState = { targetId: null, seenIds: [] };
+      c.lockInfo = null;
+      emitLock('release', null);
+      return null;
+    }
+    const stamp = targetLockStamp(frame, verdict.scored);
+    const aspect = typeof window !== 'undefined' && window.innerHeight
+      ? window.innerWidth / window.innerHeight : 0.5;
+    c.lockInfo = {
+      ...stamp,
+      screen: projectLockMarker(frame, verdict.scored.candidate, {
+        fovDeg: frame.fovDeg || 62, aspect: frame.aspect || aspect,
+      }),
+    };
+    setCurrentLock(realmRef.current, c.lockInfo);
+    return c.lockInfo;
+  }, [lockFrame, emitLock]);
+
   const syncHud = useCallback(() => {
     const c = combatRef.current;
     const now = Date.now();
+    if (c.on) refreshLock();
     c.magazine = settleReload(c.magazine, now);
     const liveEntry = equippedWeaponEntry(getBackpackRecord());
     // ALL swords same (Merlin Dec 21): blade + lightsaber share
@@ -163,13 +230,71 @@ export function useCombatMode({ realm = 'combat', onFire, onJump, canFire, targe
       hitFlash: Math.round(hitFlash(c) * 20) / 20,
     damagePop: c.damagePop && Date.now() - c.damagePop.atMs < 900 ? c.damagePop : null,
       saber: saberSnap,
+      lock: c.lockInfo ? {
+        id: c.lockInfo.id,
+        name: c.lockInfo.name,
+        distanceM: Math.round(c.lockInfo.distanceM * 10) / 10,
+        screen: c.lockInfo.screen ? {
+          x: Math.round(c.lockInfo.screen.x * 200) / 200,
+          y: Math.round(c.lockInfo.screen.y * 200) / 200,
+          visible: c.lockInfo.screen.visible,
+        } : null,
+      } : (now - c.lockMissAt < 1400 ? { miss: true } : null),
     };
     const json = JSON.stringify(snap);
     if (json !== hudJsonRef.current) {
       hudJsonRef.current = json;
       setHud(snap);
     }
-  }, []);
+  }, [refreshLock]);
+
+  // LOCK orb tap: acquire the looked-at target, cycle on the
+  // next taps, release past the last (target-lock law).
+  const tapLock = useCallback(() => {
+    const c = combatRef.current;
+    if (!c.on) return;
+    const frame = lockFrame();
+    if (!frame || !frame.candidates.length) {
+      c.lockMissAt = Date.now();
+      syncHud();
+      return;
+    }
+    const result = lockOrbTap(c.lockState, frame, frame.candidates);
+    if (result.action === 'none') {
+      c.lockMissAt = Date.now();
+      syncHud();
+      return;
+    }
+    c.lockState = { targetId: result.targetId, seenIds: result.seenIds };
+    const info = refreshLock();
+    emitLock(result.action, info);
+    syncHud();
+  }, [lockFrame, refreshLock, emitLock, syncHud]);
+
+  const releaseLock = useCallback(() => {
+    const c = combatRef.current;
+    if (!c.lockState.targetId) return;
+    c.lockState = { targetId: null, seenIds: [] };
+    c.lockInfo = null;
+    emitLock('release', null);
+    syncHud();
+  }, [emitLock, syncHud]);
+
+  // Desktop parity: T taps LOCK, Shift+T releases. Only while
+  // combat is on, never while typing in a field.
+  useEffect(() => {
+    const onKey = (e) => {
+      if (!combatRef.current.on || e.repeat) return;
+      const t = e.target;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      if (e.code === 'KeyT') {
+        e.preventDefault();
+        if (e.shiftKey) releaseLock(); else tapLock();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [tapLock, releaseLock]);
 
   // One shot: interval gate + ammo spend here, targeting in the
   // host. A landed hit stamps the reticle marker.
@@ -220,6 +345,20 @@ export function useCombatMode({ realm = 'combat', onFire, onJump, canFire, targe
       const totalMult = puMult * permMult;
       if (totalMult !== 1 && fireProfile.damage) fireProfile = { ...fireProfile, damage: fireProfile.damage * totalMult };
       fireProfile = stampAttunement(fireProfile, targetElementRef.current);
+      // Target lock: the strike resolves against the locked
+      // target (host reads profile.targetLock; cone waived
+      // inside weapon range, character turns to it).
+      const lockInfo = refreshLock();
+      if (lockInfo) {
+        const frame = lockFrame();
+        const verdict = frame
+          ? validateLock(lockInfo.id, frame, frame.candidates) : null;
+        fireProfile.targetLock = verdict && verdict.held
+          ? targetLockStamp(frame, verdict.scored, {
+              projectileSpeedMps: fireProfile.projectileSpeedMps || null,
+            })
+          : lockInfo;
+      }
 c.swingAtMs = now;
       c.player.weaponSwingAt = c.time;
       c.player.weaponClass = weaponClassFor(liveEntry);
@@ -259,7 +398,7 @@ let result = null;
     }
     syncHud();
     return true;
-  }, [syncHud]);
+  }, [syncHud, refreshLock, lockFrame]);
 
   const stopFire = useCallback((e) => {
     const c = combatRef.current;
@@ -307,10 +446,13 @@ let result = null;
       if (c.fireTimer) { clearInterval(c.fireTimer); c.fireTimer = null; }
       c.fireHeld = false;
       c.firePointers.clear();
+      c.lockState = { targetId: null, seenIds: [] };
+      c.lockInfo = null;
+      emitLock('release', null);
       setCombatOn(false);
     }
     syncHud();
-  }, [syncHud]);
+  }, [syncHud, emitLock]);
 
   const toggle = useCallback(() => {
     setMode(!combatRef.current.on);
@@ -382,6 +524,8 @@ let result = null;
       const totalMult = puMult * permMult;
       if (totalMult !== 1 && fireProfile.damage) fireProfile = { ...fireProfile, damage: fireProfile.damage * totalMult };
       fireProfile = stampAttunement(fireProfile, targetElementRef.current);
+      const abilityLock = refreshLock();
+      if (abilityLock) fireProfile.targetLock = abilityLock;
       let result = null;
       try { result = onFireRef.current(fireProfile, c.aim.aiming, liveEntry); } catch { result = null; }
       if (result === true || (result && result.hit)) {
@@ -404,7 +548,7 @@ let result = null;
     }
     syncHud();
     return true;
-  }, [syncHud]);
+  }, [syncHud, refreshLock]);
 
   const reload = useCallback(() => {
     const c = combatRef.current;
@@ -470,6 +614,8 @@ let result = null;
     fireOnce,
     jump,
     saberAbilityFire,
+    tapLock,
+    releaseLock,
     reload,
     swap,
     syncHud,
@@ -498,6 +644,8 @@ export function combatHudProps(combat, anchor = {}) {
     onJump: combat.jump,
     saber: combat.hud.saber,
     onSaberAbility: combat.saberAbilityFire,
+    lock: combat.hud.lock,
+    onLockTap: combat.tapLock,
     onReload: combat.reload,
     onSwap: combat.swap,
     ...anchor,

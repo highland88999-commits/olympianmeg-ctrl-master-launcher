@@ -58,6 +58,10 @@ export default function AttackOrbCombat({
   onSwap,
   saber = null,
   onSaberAbility,
+  // Target lock (Merlin Dec 23 2026): lock snapshot from
+  // useCombatMode ({id,name,distanceM,screen,miss}) + tap.
+  lock = null,
+  onLockTap,
   showPill = true,
   // Realms whose ControlsCore already owns the JUMP orb pass
   // showJump={false} — one JUMP orb, never two (Merlin Dec 21).
@@ -111,7 +115,7 @@ export default function AttackOrbCombat({
         style={{
           left: '50%', top: '50%',
           transform: `translate(-50%, -50%) scale(${1 + flash * 0.55})`,
-          color: flash > 0.05 ? '#ff6a3c' : CYAN,
+          color: flash > 0.05 ? '#ff6a3c' : (lock && lock.id ? GOLD : CYAN),
           fontSize: 20 + flash * 12,
           fontWeight: 800,
           lineHeight: 1,
@@ -122,6 +126,39 @@ export default function AttackOrbCombat({
       >
         {flash > 0.05 ? '✕' : reticle}
       </div>
+
+      {/* Target-lock bracket — corner frame on the locked
+          target's chest + name/distance, from the host frame
+          projection. Hides when the target is behind camera;
+          the LOCK orb still names it. */}
+      {lock && lock.id && lock.screen && lock.screen.visible && (
+        <div
+          aria-hidden="true"
+          data-testid="target-lock-bracket"
+          className="pointer-events-none absolute z-20"
+          style={{
+            left: `${lock.screen.x * 100}%`, top: `${lock.screen.y * 100}%`,
+            transform: 'translate(-50%, -50%)',
+            width: 54, height: 54,
+          }}
+        >
+          {[
+            { left: 0, top: 0, borderLeft: `3px solid ${GOLD}`, borderTop: `3px solid ${GOLD}` },
+            { right: 0, top: 0, borderRight: `3px solid ${GOLD}`, borderTop: `3px solid ${GOLD}` },
+            { left: 0, bottom: 0, borderLeft: `3px solid ${GOLD}`, borderBottom: `3px solid ${GOLD}` },
+            { right: 0, bottom: 0, borderRight: `3px solid ${GOLD}`, borderBottom: `3px solid ${GOLD}` },
+          ].map((s, i) => (
+            <span key={i} style={{ position: 'absolute', width: 16, height: 16, ...s }} />
+          ))}
+          <span style={{
+            position: 'absolute', left: '50%', top: '100%', transform: 'translateX(-50%)',
+            marginTop: 4, whiteSpace: 'nowrap', color: GOLD, fontSize: 11,
+            fontWeight: 800, letterSpacing: 0.5, textShadow: '0 1px 4px rgba(0,0,0,0.95)',
+          }}>
+            {lock.name} · {Math.round(lock.distanceM)}m
+          </span>
+        </div>
+      )}
 
       {/* Damage number — pops above the reticle on a landed hit,
           gold + bigger on a kill. Pointer-transparent, clear of
@@ -242,6 +279,29 @@ export default function AttackOrbCombat({
           <span style={{ fontSize: 9 }}>SWAP</span>
         </OrbButton>
       )}
+
+      {/* LOCK — target lock (Merlin Dec 23 2026): tap acquires
+          the target you are looking at, tap again cycles, tap
+          past the last releases. Plain circle orb, inner
+          column above GRAPPLE. Shows the locked name/distance
+          or NO TARGET briefly when nothing is lockable. */}
+      <OrbButton
+        ariaLabel={lock && lock.id
+          ? `Locked on ${lock.name}, ${Math.round(lock.distanceM)} metres. Tap to cycle target, tap past the last to release`
+          : 'Target lock — lock onto the target you are looking at'}
+        aria-pressed={!!(lock && lock.id)}
+        accent={lock && lock.id ? GOLD : CYAN}
+        active={!!(lock && lock.id)}
+        size={HUD_RIGHT.lock.size}
+        onPointerDown={() => onLockTap && onLockTap()}
+        onClick={(e) => e.preventDefault()}
+        style={{ position: 'absolute', right: HUD_RIGHT.lock.right, bottom: HUD_RIGHT.lock.bottom, zIndex: 30 }}
+      >
+        <span aria-hidden="true" style={{ fontSize: 15, lineHeight: 1 }}>◎</span>
+        <span style={{ fontSize: 8, letterSpacing: 0.4, whiteSpace: 'nowrap' }}>
+          {lock && lock.id ? `${Math.round(lock.distanceM)}m` : (lock && lock.miss ? 'NO TARGET' : 'LOCK')}
+        </span>
+      </OrbButton>
 
       {/* ATTACK toggle-out — clicking again leaves combat mode and
           clears every aim/fire latch (the page owns the clearing). */}
