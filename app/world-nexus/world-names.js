@@ -117,7 +117,6 @@ export const WORLDS = [
   { key: "rogers-arena", title: "Concert Arena", route: "/rogers-arena", god: "DIONYSUS" },
   { key: "persephone", title: "Concert Hall", route: "/persephone", god: "DIONYSUS" },
   { key: "hive", title: "Cyber Hive", route: "/hive", god: "DIONYSUS" },
-  { key: "gym-equipment", title: "Gym Equipment", route: "/gym-equipment", god: "DIONYSUS" },
   { key: "hawkins", title: "Hawkins: Hunt For Vecna", route: "/hawkins", god: "DIONYSUS" },
   { key: "beehive", title: "Honeycomb World", route: "/beehive", god: "DIONYSUS" },
   { key: "ice-dragon", title: "Ice Dragon", route: "/ice-dragon", god: "DIONYSUS" },

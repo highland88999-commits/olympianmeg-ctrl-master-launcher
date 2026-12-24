@@ -21,7 +21,7 @@ export default function TowerDirectory({ currentFloor, setCurrentFloor, setAnimS
     window.location.assign(e.route);
   };
   const ride = (floor) => { setOpen(false); if (floor !== currentFloor) { setCurrentFloor(floor); setAnimState('ELEVATOR_MOVING'); } };
-  // 297 realm floors grouped under god planet sections.
+  // 296 realm floors grouped under god planet sections.
   const realmGroups = [{ group: 'Ground', floors: [{ floor: 0, name: 'Arrival Plaza & Lobby', title: 'Arrival Plaza and Lobby', description: 'Welcome in. Start here and choose any floor, realm, or adventure.' }] },
     ...groupedRealmFloors().map((g) => ({ group: `${g.god} section · ${g.floors.length} realm floors`, floors: g.floors })),
     { group: 'Crown', floors: [{ floor: 99, name: 'Eternal Flame', title: 'The Eternal Flame', description: 'Step through the flame and return to the Olympus hub.' }, { floor: 100, name: "Miles' Planet", title: 'Miles Planet', description: 'A special top floor made with love for Miles.' }] }];
@@ -47,7 +47,7 @@ export default function TowerDirectory({ currentFloor, setCurrentFloor, setAnimS
           <h2 style={{ margin: 0, color: '#ffaa00', letterSpacing: 3, fontSize: 18 }}>TOWER DIRECTORY</h2>
           <OrbButton fn="close" accent="#ff00ff" size={56} ariaLabel="Close directory" onClick={() => setOpen(false)}><OrbLabel>CLOSE</OrbLabel></OrbButton>
         </div>
-        <p style={{ color: '#c9b48a', fontSize: 12, margin: '6px 0' }}>297 realm floors, one per realm, grouped by god section. {DIRECTORY.length} programs addressed. GO fast-travels. RIDE takes the elevator to its realm floor. Hub portal lives inside the Eternal Flame.</p>
+        <p style={{ color: '#c9b48a', fontSize: 12, margin: '6px 0' }}>296 realm floors, one per realm, grouped by god section. {DIRECTORY.length} programs addressed. GO fast-travels. RIDE takes the elevator to its realm floor. Hub portal lives inside the Eternal Flame.</p>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search any program…" aria-label="Search programs"
           style={{ width: '100%', padding: 12, borderRadius: 999, border: '1px solid #ffaa00', background: '#000', color: '#fff', fontSize: 16 }} />
         {!q && recent.length > 0 && <div style={{ fontSize: 12, color: '#88a0b5', marginTop: 8 }}>Recent: {recent.join(' · ')}</div>}

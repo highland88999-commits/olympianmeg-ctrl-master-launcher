@@ -55,11 +55,6 @@ const iq = src('app/iq-test/page.jsx');
 t('iq-test retitled Axiom Scramble', /Axiom Scramble/.test(iq) && !/IQ Test/.test(iq));
 t('iq-test discloses puzzle score', /not an IQ measure/.test(iq));
 
-// --- gym-equipment: concept showcase banner, honest tap copy ---
-const gym = src('app/gym-equipment/page.jsx');
-t('gym has concept showcase banner', /CONCEPT SHOWCASE — not a real product/.test(gym));
-t('gym tap copy is honest', /TAP ANYWHERE FOR A BURST/.test(gym) && !/TAP ANYWHERE TO SYNC/.test(gym));
-
 // --- geometry-engine: honest export label, working shape buttons ---
 const geo = src('app/geometry-engine/page.tsx');
 t('geometry export labeled Download PNG', /Download PNG/.test(geo) && !/PUSH TO PUBLISHER/.test(geo));

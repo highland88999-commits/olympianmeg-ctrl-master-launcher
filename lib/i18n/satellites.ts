@@ -115,7 +115,6 @@ export const SATELLITES: SatelliteEntry[] = [
   { key: "olympus-b2b", route: "/olympus-b2b", pos: "PLUTUS", section: "OBSERVATORY", constellation: "ARGUS" },
   { key: "blueprint-protocol", route: "/blueprint-protocol", pos: "HEPHAESTUS", section: "OBSERVATORY", constellation: "ARGUS" },
   { key: "data-management", route: "/data-management", pos: "ATHENA", section: "OBSERVATORY", constellation: "ARGUS" },
-  { key: "gym-equipment", route: "/gym-equipment", pos: "DIONYSUS", section: "OBSERVATORY", constellation: "ARGUS" },
   { key: "omega-postal", route: "/omega-postal", pos: "HERMES", section: "OBSERVATORY", constellation: "ARGUS" },
   { key: "abyssal-voyage", route: "/abyssal-voyage", pos: "ARTEMIS", section: "GAMES", constellation: "ZEUS" },
   { key: "perfect-storm", route: "/perfect-storm", pos: "ARTEMIS", section: "GAMES", constellation: "ZEUS" },
