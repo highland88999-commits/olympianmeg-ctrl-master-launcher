@@ -13,6 +13,12 @@ import {
   pointColor,
   analyserEnergy,
   mulberry32,
+  GRADIENTS,
+  gradientById,
+  gradientColor,
+  MAX_RECORD_SECONDS,
+  pickRecordingMime,
+  recordingFilename,
 } from "./hyper";
 
 /**
@@ -27,6 +33,7 @@ const SHAPES = [
   { id: "shell", label: "Star shell" },
 ];
 const MODES = [
+  { id: "gradient", label: "Gradient" },
   { id: "tint", label: "Core tint" },
   { id: "rainbow", label: "Spectrum" },
   { id: "pulse", label: "Pulse" },
@@ -48,6 +55,8 @@ const IconPlay = () => (<Ic><path d="M8 5v14l11-7z" fill="currentColor" stroke="
 const IconFolder = () => (<Ic><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><path d="M12 11v5M9.5 13.5 12 11l2.5 2.5" /></Ic>);
 const IconMic = () => (<Ic><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></Ic>);
 const IconStop = () => (<Ic><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor" stroke="none" /></Ic>);
+const IconRec = () => (<Ic><circle cx="12" cy="12" r="6" fill="currentColor" stroke="none" /></Ic>);
+const IconDownload = () => (<Ic><path d="M12 4v11M7 11l5 5 5-5M5 20h14" /></Ic>);
 const IconSpin = () => (
   <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#e8b93c" strokeWidth="3"
     strokeLinecap="round" aria-hidden="true" style={{ animation: "hypspin 0.9s linear infinite", flex: "none" }}>
@@ -65,12 +74,16 @@ export default function HyperionPage() {
     count: 1200,
     speed: 0.5,
     squash: 0.8,
-    mode: "tint",
+    mode: "gradient",
+    gradient: "aurora",
     tint: "#00f2ff",
     playing: true,
     sonic: "off", // off | file | mic
   });
   const [sonicBusy, setSonicBusy] = useState(false); // styled loading state while the sonic core wakes
+  const [rec, setRec] = useState({ on: false, secs: 0, note: "" });
+  const [clips, setClips] = useState([]); // finished recordings: {id,url,name,secs,size}
+  const recRef = useRef(null);
   const uiRef = useRef(ui);
   uiRef.current = ui;
 
@@ -100,7 +113,7 @@ export default function HyperionPage() {
       pitch: 0.45,
       energy: 0,
     };
-    const sonic = { ctx: null, analyser: null, freq: null, stream: null, source: null };
+    const sonic = { ctx: null, analyser: null, freq: null, stream: null, source: null, dest: null };
 
     function rebuild() {
       const U = uiRef.current;
@@ -133,18 +146,34 @@ export default function HyperionPage() {
       const w = canvas.clientWidth;
       const h = canvas.clientHeight;
       const U = uiRef.current;
-      ctx.fillStyle = "#030309";
-      ctx.fillRect(0, 0, w, h);
-
       const cx = w / 2;
       const cy = h / 2;
+      // Gradient bed: deep preset colour at the rim rising to a lit core,
+      // breathing with the sonic energy. This is what recordings capture.
+      const grad = gradientById(U.gradient);
+      const bed = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(w, h) * 0.72);
+      for (const [pos, hex] of grad.stops) {
+        const [r, g, b] = hexToRgb(hex);
+        const dim = pos < 0.4 ? 0.55 : 0.16 + st.energy * 0.12;
+        bed.addColorStop(pos, `rgba(${Math.round(r * dim)},${Math.round(g * dim)},${Math.round(b * dim)},1)`);
+      }
+      ctx.fillStyle = bed;
+      ctx.fillRect(0, 0, w, h);
+
       const scale = Math.min(w, h) * 0.32;
       const tintRgb = hexToRgb(U.tint);
       const total = st.cloud.points.length;
 
-      // edges first (under the points)
+      // edges first (under the points), stroked with a screen-wide
+      // gradient in the chosen preset so the wireframe itself shades
+      // dark-to-bright across the frame.
       if (st.cloud.edges.length > 0) {
-        ctx.strokeStyle = "rgba(140,180,255,0.16)";
+        const wire = ctx.createLinearGradient(0, h, w, 0);
+        for (const [pos, hex] of grad.stops) {
+          const [r, g, b] = hexToRgb(hex);
+          wire.addColorStop(pos, `rgba(${r},${g},${b},0.28)`);
+        }
+        ctx.strokeStyle = wire;
         ctx.lineWidth = 1;
         ctx.beginPath();
         const cache = new Array(total);
@@ -161,7 +190,9 @@ export default function HyperionPage() {
         // points
         for (let i = 0; i < total; i++) {
           const r = Math.sqrt(norm2(st.cloud.points[i])) / 2;
-          ctx.fillStyle = pointColor(U.mode, tintRgb, i, total, r, st.energy);
+          ctx.fillStyle = U.mode === "gradient"
+            ? gradientColor(grad.stops, 0.25 + r * 0.75, st.energy)
+            : pointColor(U.mode, tintRgb, i, total, r, st.energy);
           ctx.fillRect(cache[i][0] - 1.25, cache[i][1] - 1.25, 2.5, 2.5);
         }
       } else {
@@ -169,7 +200,9 @@ export default function HyperionPage() {
           const p3 = projectNDto3D(st.cloud.points[i], U.squash);
           const q = project3Dto2D(p3, st.yaw, st.pitch);
           const r = Math.sqrt(norm2(st.cloud.points[i])) / 2;
-          ctx.fillStyle = pointColor(U.mode, tintRgb, i, total, r, st.energy);
+          ctx.fillStyle = U.mode === "gradient"
+            ? gradientColor(grad.stops, 0.2 + (i / Math.max(1, total)) * 0.45 + r * 0.35, st.energy)
+            : pointColor(U.mode, tintRgb, i, total, r, st.energy);
           const s = 1.4 + q.z * 0.8;
           ctx.fillRect(cx + q.x * scale - s / 2, cy - q.y * scale - s / 2, s, s);
         }
@@ -249,6 +282,7 @@ export default function HyperionPage() {
         try { await sonic.ctx.close(); } catch (_) {}
       }
       sonic.ctx = null;
+      sonic.dest = null;
       sonic.analyser = null;
       sonic.freq = null;
       sonic.stream = null;
@@ -268,6 +302,9 @@ export default function HyperionPage() {
       const an = ac.createAnalyser();
       an.fftSize = 256;
       src.connect(an);
+      const dest = ac.createMediaStreamDestination();
+      src.connect(dest);
+      sonic.dest = dest;
       src.start();
       sonic.ctx = ac;
       sonic.analyser = an;
@@ -284,6 +321,9 @@ export default function HyperionPage() {
       const an = ac.createAnalyser();
       an.fftSize = 256;
       src.connect(an);
+      const dest = ac.createMediaStreamDestination();
+      src.connect(dest);
+      sonic.dest = dest;
       sonic.ctx = ac;
       sonic.analyser = an;
       sonic.freq = new Uint8Array(an.frequencyBinCount);
@@ -303,6 +343,7 @@ export default function HyperionPage() {
       sonicOff: () => {
         stopSonic().then(() => setUi({ ...uiRef.current, sonic: "off" }));
       },
+      audioStream: () => (sonic.dest ? sonic.dest.stream : null),
     };
 
     raf = requestAnimationFrame(frame);
@@ -315,6 +356,82 @@ export default function HyperionPage() {
       stopSonic();
       delete window.hyperion;
     };
+  }, []);
+
+  // ---- Recording: canvas (+ sonic audio when live), up to 30 seconds,
+  // then the file downloads and stays listed for re-download. ----
+  function downloadClip(clip) {
+    const a = document.createElement("a");
+    a.href = clip.url;
+    a.download = clip.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  function stopRecording() {
+    const r = recRef.current;
+    if (r && r.recorder && r.recorder.state !== "inactive") r.recorder.stop();
+  }
+
+  function startRecording() {
+    const canvas = canvasRef.current;
+    if (!canvas || recRef.current) return;
+    if (typeof MediaRecorder === "undefined" || !canvas.captureStream) {
+      setRec({ on: false, secs: 0, note: "Recording is not supported in this browser." });
+      return;
+    }
+    const mime = pickRecordingMime((m) => MediaRecorder.isTypeSupported(m));
+    const tracks = [...canvas.captureStream(30).getVideoTracks()];
+    const audio = window.hyperion && window.hyperion.audioStream ? window.hyperion.audioStream() : null;
+    if (audio) tracks.push(...audio.getAudioTracks());
+    let recorder;
+    try {
+      recorder = new MediaRecorder(new MediaStream(tracks), mime ? { mimeType: mime, videoBitsPerSecond: 8000000 } : undefined);
+    } catch (_) {
+      setRec({ on: false, secs: 0, note: "Recording could not start in this browser." });
+      return;
+    }
+    const chunks = [];
+    const started = Date.now();
+    const tick = setInterval(() => {
+      const secs = Math.min(MAX_RECORD_SECONDS, Math.floor((Date.now() - started) / 1000));
+      setRec({ on: true, secs, note: "" });
+      if (secs >= MAX_RECORD_SECONDS) stopRecording();
+    }, 200);
+    recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    recorder.onstop = () => {
+      clearInterval(tick);
+      recRef.current = null;
+      const secs = Math.max(1, Math.round((Date.now() - started) / 1000));
+      const type = recorder.mimeType || mime || "video/webm";
+      const blob = new Blob(chunks, { type });
+      const clip = {
+        id: `${started}`,
+        url: URL.createObjectURL(blob),
+        name: recordingFilename(new Date(started), type),
+        secs,
+        size: blob.size,
+      };
+      setClips((prev) => [clip, ...prev]);
+      setRec({ on: false, secs: 0, note: `Saved ${clip.name} (${secs}s) — downloading now.` });
+      downloadClip(clip);
+    };
+    recRef.current = { recorder };
+    recorder.start(250);
+    setRec({ on: true, secs: 0, note: "" });
+  }
+
+  function removeClip(id) {
+    setClips((prev) => {
+      const gone = prev.find((c) => c.id === id);
+      if (gone) URL.revokeObjectURL(gone.url);
+      return prev.filter((c) => c.id !== id);
+    });
+  }
+
+  useEffect(() => () => {
+    if (recRef.current && recRef.current.recorder.state !== "inactive") recRef.current.recorder.stop();
   }, []);
 
   function set(key, value) {
@@ -365,6 +482,14 @@ export default function HyperionPage() {
             {MODES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
           </select>
         </label>
+        {ui.mode === "gradient" && (
+          <label style={styles.row}>Gradient
+            <select value={ui.gradient} onChange={(e) => set("gradient", e.target.value)} style={styles.select}>
+              {GRADIENTS.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
+            </select>
+            <span aria-hidden="true" style={{ width: 54, height: 12, borderRadius: 6, border: "1px solid rgba(255,255,255,.3)", background: `linear-gradient(90deg, ${gradientById(ui.gradient).stops.map(([p, hex]) => `${hex} ${Math.round(p * 100)}%`).join(", ")})` }} />
+          </label>
+        )}
         {ui.mode === "tint" && (
           <input type="color" value={ui.tint} onChange={(e) => set("tint", e.target.value)}
             style={styles.color} aria-label="Core tint" />
@@ -392,7 +517,22 @@ export default function HyperionPage() {
             <IconSpin />TUNING SONIC CORE…
           </span>
         )}
-        <span style={styles.sonicNote}>drives the visuals only — nothing is recorded or sent</span>
+        <OrbButton accent={rec.on ? "#ff5a5a" : "#f3d98b"} ariaLabel={rec.on ? "Stop recording" : `Record up to ${MAX_RECORD_SECONDS} seconds`}
+          onClick={() => (rec.on ? stopRecording() : startRecording())} style={{ alignSelf: "center" }}>
+          {rec.on ? <IconStop /> : <IconRec />}<OrbLabel>{rec.on ? `${rec.secs}/${MAX_RECORD_SECONDS}s` : "REC"}</OrbLabel>
+        </OrbButton>
+        <span style={styles.sonicNote}>
+          {rec.on
+            ? `Recording… stops itself at ${MAX_RECORD_SECONDS}s, then the file downloads.`
+            : rec.note || `REC captures the visuals${ui.sonic !== "off" ? " + sonic audio" : ""} for up to ${MAX_RECORD_SECONDS} seconds; the file downloads when it stops. Nothing is sent anywhere.`}
+        </span>
+        {clips.map((clip) => (
+          <span key={clip.id} style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11, color: "#f3d98b" }}>
+            {clip.name} · {clip.secs}s · {(clip.size / 1048576).toFixed(1)} MB
+            <button style={styles.btn} onClick={() => downloadClip(clip)}><IconDownload />Download</button>
+            <button style={styles.btn} aria-label={`Remove ${clip.name}`} onClick={() => removeClip(clip.id)}>✕</button>
+          </span>
+        ))}
       </div>
       </div>
       <style>{`@keyframes hypspin { to { transform: rotate(360deg); } }`}</style>

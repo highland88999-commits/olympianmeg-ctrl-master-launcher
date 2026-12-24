@@ -158,3 +158,64 @@ export function analyserEnergy(freqData) {
   for (let i = 0; i < freqData.length; i++) sum += freqData[i];
   return Math.max(0, Math.min(1, sum / freqData.length / 255));
 }
+
+/** Gradient presets: stops are [position 0..1, hex] pairs, dark -> bright. */
+export const GRADIENTS = [
+  { id: "aurora", label: "Aurora", stops: [[0, "#03131f"], [0.35, "#0a5e6e"], [0.65, "#18d8a8"], [0.85, "#8ff5d2"], [1, "#eafff5"]] },
+  { id: "ember", label: "Ember", stops: [[0, "#170602"], [0.35, "#7a1e05"], [0.65, "#e85d04"], [0.85, "#ffb703"], [1, "#fff3d6"]] },
+  { id: "ultraviolet", label: "Ultraviolet", stops: [[0, "#0b0218"], [0.35, "#3a0ca3"], [0.65, "#7209b7"], [0.85, "#4cc9f0"], [1, "#e0fbff"]] },
+  { id: "gold", label: "Olympus gold", stops: [[0, "#140d02"], [0.35, "#7a5510"], [0.65, "#d9a441"], [0.85, "#f3d98b"], [1, "#fffbe8"]] },
+  { id: "ocean", label: "Deep ocean", stops: [[0, "#010814"], [0.35, "#023e8a"], [0.65, "#0096c7"], [0.85, "#48cae4"], [1, "#e0fbff"]] },
+  { id: "rose", label: "Rose nebula", stops: [[0, "#160310"], [0.35, "#6d0f3c"], [0.65, "#c9184a"], [0.85, "#ff8fa3"], [1, "#fff0f3"]] },
+];
+
+export function gradientById(id) {
+  return GRADIENTS.find((g) => g.id === id) || GRADIENTS[0];
+}
+
+/** Sample a gradient at t (0..1, clamped), brightened by sonic energy. */
+export function gradientColor(stops, t, energy = 0) {
+  const x = Math.max(0, Math.min(1, t));
+  let a = stops[0];
+  let b = stops[stops.length - 1];
+  for (let i = 1; i < stops.length; i++) {
+    if (x <= stops[i][0]) { a = stops[i - 1]; b = stops[i]; break; }
+  }
+  const span = Math.max(1e-6, b[0] - a[0]);
+  const k = Math.max(0, Math.min(1, (x - a[0]) / span));
+  const ca = hexToRgb(a[1]);
+  const cb = hexToRgb(b[1]);
+  const boost = 1 + Math.max(0, Math.min(1, energy)) * 0.35;
+  const ch = (i) => Math.min(255, Math.round((ca[i] + (cb[i] - ca[i]) * k) * boost));
+  return `rgba(${ch(0)},${ch(1)},${ch(2)},0.95)`;
+}
+
+/** Recording law: clips run at most 30 seconds, then stop themselves. */
+export const MAX_RECORD_SECONDS = 30;
+
+/** First supported MediaRecorder mime wins; mp4 first so iPhone files
+ *  play everywhere, webm elsewhere. Returns "" when none are supported. */
+export function pickRecordingMime(isSupported) {
+  const candidates = [
+    "video/mp4;codecs=avc1",
+    "video/mp4",
+    "video/webm;codecs=vp9,opus",
+    "video/webm;codecs=vp8,opus",
+    "video/webm",
+  ];
+  for (const c of candidates) {
+    try { if (isSupported(c)) return c; } catch (_) { /* keep looking */ }
+  }
+  return "";
+}
+
+export function recordingExtension(mime) {
+  return mime && mime.indexOf("mp4") !== -1 ? "mp4" : "webm";
+}
+
+/** hyperion-gravitas-20261223-194800.webm style file name. */
+export function recordingFilename(date, mime) {
+  const p = (n) => String(n).padStart(2, "0");
+  const stamp = `${date.getFullYear()}${p(date.getMonth() + 1)}${p(date.getDate())}-${p(date.getHours())}${p(date.getMinutes())}${p(date.getSeconds())}`;
+  return `hyperion-gravitas-${stamp}.${recordingExtension(mime)}`;
+}
