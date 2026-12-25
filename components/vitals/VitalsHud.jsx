@@ -26,6 +26,9 @@ const HIDDEN_PREFIXES = [
   // Non-3D programs: no motion/stats overlay (Merlin Dec 22 —
   // controls were overlaying Omega Comms).
   '/omega-comms', '/phone-home', '/music',
+  // Browser's Castle is a tool page: the STATS orb sat on its
+  // tab strip (Merlin Dec 25 2026 footage).
+  '/browsers-castle',
 ];
 
 function Bar({ label, value, max, color, dim }) {

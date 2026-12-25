@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import { resolveAddress, frameRefusingUrl, hostnameOf } from "@/lib/browsers-castle/address";
 
 /**
  * Browser's Castle — a real tabbed web browser inside the castle.
@@ -47,21 +48,12 @@ const bcPanelTile = {
   backgroundBlendMode: "overlay",
 };
 
-function normalizeTarget(raw) {
-  const q = raw.trim();
-  if (!q) return null;
-  const looksLikeUrl = /^(https?:\/\/)?([\da-z.-]+)\.([a-z]{2,})([/\w .-]*)\/?$/i.test(q);
-  if (looksLikeUrl) return q.startsWith("http") ? q : `https://${q}`;
-  return `https://www.google.com/search?q=${encodeURIComponent(q)}`;
-}
-
-function hostnameOf(url) {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return url;
-  }
-}
+// Address law lives in lib/browsers-castle/address.js: real
+// addresses frame in the castle, searches run through the
+// castle search route (Google refuses framing and showed its
+// 401 page in Merlin's Dec 25 footage), and known frame-refusing
+// sites get the honest fallback before any frame is created.
+const SEARCH_PREFIX = "castle-search:";
 
 function readStore(key, fallback) {
   try {
@@ -173,10 +165,11 @@ function VaultPanel({ items, onAdd, onRemove, onOpen }) {
   const [nameInput, setNameInput] = useState("");
 
   const addItem = () => {
-    const target = normalizeTarget(urlInput);
-    if (!target) return;
+    const resolved = resolveAddress(urlInput);
+    if (!resolved) return;
+    const target = resolved.kind === "url" ? resolved.url : `${SEARCH_PREFIX}${resolved.query}`;
     let label = nameInput.trim();
-    if (!label) label = hostnameOf(target);
+    if (!label) label = resolved.kind === "url" ? hostnameOf(target) : resolved.query;
     onAdd(label, target);
     setUrlInput("");
     setNameInput("");
@@ -379,7 +372,7 @@ const toolButtonStyle = {
 let tabSeq = 0;
 function newTab() {
   tabSeq += 1;
-  return { id: `tab-${Date.now()}-${tabSeq}`, url: null, title: "New tab", blocked: false, loading: false, slow: false };
+  return { id: `tab-${Date.now()}-${tabSeq}`, url: null, title: "New tab", blocked: false, loading: false, slow: false, search: null };
 }
 
 export default function BrowsersCastlePage() {
@@ -437,15 +430,78 @@ export default function BrowsersCastlePage() {
     });
   };
 
+  const runSearch = (id, query) => {
+    clearLoadTimers(id);
+    patchTab(id, {
+      url: null,
+      title: `Search: ${query}`,
+      blocked: false,
+      loading: false,
+      slow: false,
+      search: { query, state: "loading", results: [] },
+    });
+    fetch(`/api/browsers-castle/search?q=${encodeURIComponent(query)}`)
+      .then((r) => r.json())
+      .then((j) => {
+        patchTab(id, (t) =>
+          t.search && t.search.query === query
+            ? {
+                search: {
+                  query,
+                  state: j && j.ok ? "done" : "error",
+                  results: j && j.ok && Array.isArray(j.results) ? j.results : [],
+                },
+              }
+            : t
+        );
+      })
+      .catch(() => {
+        patchTab(id, (t) =>
+          t.search && t.search.query === query
+            ? { search: { query, state: "error", results: [] } }
+            : t
+        );
+      });
+  };
+
   const navigate = (raw) => {
-    const target = normalizeTarget(raw);
-    if (!target || !activeTab) return;
-    clearLoadTimers(activeTab.id);
-    patchTab(activeTab.id, { url: target, title: hostnameOf(target), blocked: false, loading: true, slow: false });
-    setDraft(target);
+    if (!activeTab) return;
+    const text = String(raw || "").trim();
+    if (!text) return;
     setPanel(null);
+    if (text.startsWith(SEARCH_PREFIX)) {
+      const query = text.slice(SEARCH_PREFIX.length);
+      setDraft(query);
+      recordHistory(text, `Search: ${query}`);
+      runSearch(activeTab.id, query);
+      return;
+    }
+    const resolved = resolveAddress(text);
+    if (!resolved) return;
+    if (resolved.kind === "search") {
+      setDraft(resolved.query);
+      recordHistory(`${SEARCH_PREFIX}${resolved.query}`, `Search: ${resolved.query}`);
+      runSearch(activeTab.id, resolved.query);
+      return;
+    }
+    const target = resolved.url;
+    clearLoadTimers(activeTab.id);
+    // Known frame-refusers never get a frame: a refused frame is
+    // a blank white page and its load event still fires, so
+    // after-the-fact detection cannot be trusted (canada.ca in
+    // Merlin's footage). The fallback offers the direct visit.
+    const refusing = frameRefusingUrl(target);
+    patchTab(activeTab.id, {
+      url: target,
+      title: hostnameOf(target),
+      blocked: refusing,
+      loading: !refusing,
+      slow: false,
+      search: null,
+    });
+    setDraft(target);
     recordHistory(target);
-    armLoadTimer(activeTab.id);
+    if (!refusing) armLoadTimer(activeTab.id);
   };
 
   /** Frame-block detection: a refused frame fires load with location stuck at about:blank. */
@@ -507,6 +563,14 @@ export default function BrowsersCastlePage() {
     }
   };
   const reloadTab = () => {
+    if (activeTab.search) {
+      runSearch(activeId, activeTab.search.query);
+      return;
+    }
+    if (activeTab.url && frameRefusingUrl(activeTab.url)) {
+      patchTab(activeId, { blocked: true, loading: false, slow: false });
+      return;
+    }
     const f = frameOf(activeId);
     if (!f || !activeTab.url) return;
     patchTab(activeId, { blocked: false, loading: true, slow: false });
@@ -536,11 +600,28 @@ export default function BrowsersCastlePage() {
     setDraft(url || "");
     setPanel(null);
     if (url) {
-      const target = normalizeTarget(url);
-      if (target) {
-        patchTab(tab.id, { url: target, title: hostnameOf(target), loading: true });
-        recordHistory(target);
-        armLoadTimer(tab.id);
+      const text = String(url).trim();
+      if (text.startsWith(SEARCH_PREFIX)) {
+        const query = text.slice(SEARCH_PREFIX.length);
+        recordHistory(text, `Search: ${query}`);
+        runSearch(tab.id, query);
+      } else {
+        const resolved = resolveAddress(text);
+        if (resolved && resolved.kind === "search") {
+          recordHistory(`${SEARCH_PREFIX}${resolved.query}`, `Search: ${resolved.query}`);
+          runSearch(tab.id, resolved.query);
+        } else if (resolved) {
+          const refusing = frameRefusingUrl(resolved.url);
+          patchTab(tab.id, {
+            url: resolved.url,
+            title: hostnameOf(resolved.url),
+            blocked: refusing,
+            loading: !refusing,
+            search: null,
+          });
+          recordHistory(resolved.url);
+          if (!refusing) armLoadTimer(tab.id);
+        }
       }
     }
   };
@@ -565,7 +646,7 @@ export default function BrowsersCastlePage() {
 
   const openInTab = (url) => {
     // Open a vault/history link in the active tab (or a fresh one if it's busy).
-    if (activeTab.url) openNewTab(url);
+    if (activeTab.url || activeTab.search) openNewTab(url);
     else navigate(url);
   };
 
@@ -651,7 +732,7 @@ export default function BrowsersCastlePage() {
         }}
       >
         {/* Castle header */}
-        <header style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16, width: "100%" }}>
+        <header style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16, width: "100%", paddingLeft: 56, minHeight: 48, boxSizing: "border-box" }}>
           <Image src={LOGO_SRC} alt="Browser's Castle logo" width={44} height={44} style={{ borderRadius: 10 }} />
           <div>
             <div style={{ color: "#00f2ff", fontWeight: 800, letterSpacing: 3, fontSize: 14, textTransform: "uppercase" }}>
@@ -732,7 +813,7 @@ export default function BrowsersCastlePage() {
                   border: "none",
                   color: "#8a93a8",
                   cursor: "pointer",
-                  minWidth: 44,
+                  minWidth: 36,
                   minHeight: 44,
                   display: "inline-flex",
                   alignItems: "center",
@@ -770,16 +851,10 @@ export default function BrowsersCastlePage() {
             ...bcPanelTile,
           }}
         >
+          {/* Address row gets the full width: five 44px buttons in
+              this row squeezed the address bar to "https:" on
+              Merlin's phone (Dec 25 footage). */}
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            <button type="button" onClick={goBack} aria-label="Go back" style={toolButtonStyle}>
-              <BcIcon name="back" />
-            </button>
-            <button type="button" onClick={goForward} aria-label="Go forward" style={toolButtonStyle}>
-              <BcIcon name="fwd" />
-            </button>
-            <button type="button" onClick={reloadTab} aria-label="Reload page" style={toolButtonStyle}>
-              <BcIcon name="reload" />
-            </button>
             <input
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
@@ -789,8 +864,32 @@ export default function BrowsersCastlePage() {
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
-              style={{ ...inputStyle, flex: 1, minWidth: 0 }}
+              style={{ ...inputStyle, flex: 1, minWidth: 0, fontSize: 16 }}
             />
+            <button
+              type="button"
+              onClick={() => activeTab.url && window.open(activeTab.url, "_blank", "noopener,noreferrer")}
+              aria-label="Open this page in a new tab"
+              disabled={!activeTab.url}
+              style={{ ...toolButtonStyle, opacity: activeTab.url ? 1 : 0.4 }}
+            >
+              <BcIcon name="external" />
+            </button>
+            <button type="submit" style={{ ...buttonStyle, display: "inline-flex", alignItems: "center", gap: 8, padding: "12px 16px" }} aria-label="Go to address">
+              <BcIcon name="go" />
+              <span className="bc-go-label">Go</span>
+            </button>
+          </div>
+          <div style={{ display: "flex", gap: 8, marginTop: 10, alignItems: "center" }}>
+            <button type="button" onClick={goBack} aria-label="Go back" style={toolButtonStyle}>
+              <BcIcon name="back" />
+            </button>
+            <button type="button" onClick={goForward} aria-label="Go forward" style={toolButtonStyle}>
+              <BcIcon name="fwd" />
+            </button>
+            <button type="button" onClick={reloadTab} aria-label="Reload page" style={toolButtonStyle}>
+              <BcIcon name="reload" />
+            </button>
             <button
               type="button"
               onClick={toggleBookmark}
@@ -806,10 +905,6 @@ export default function BrowsersCastlePage() {
               <svg width={16} height={16} viewBox="0 0 24 24" fill={isBookmarked ? "currentColor" : "none"} stroke="currentColor" strokeWidth={2} strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
                 <path d={BC_GLYPHS.bookmark} />
               </svg>
-            </button>
-            <button type="submit" style={{ ...buttonStyle, display: "inline-flex", alignItems: "center", gap: 8, padding: "12px 16px" }} aria-label="Go to address">
-              <BcIcon name="go" />
-              <span className="bc-go-label">Go</span>
             </button>
           </div>
           <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
@@ -870,7 +965,8 @@ export default function BrowsersCastlePage() {
               <li>Back, forward, reload — <strong style={{ color: "#00ff9d" }}>working now</strong></li>
               <li>Link vault (bookmarks) on this device — <strong style={{ color: "#00ff9d" }}>working now</strong></li>
               <li>History on this device, clearable — <strong style={{ color: "#00ff9d" }}>working now</strong></li>
-              <li>Sites that refuse to be framed open in a new tab instead — <strong style={{ color: "#00ff9d" }}>working now</strong></li>
+              <li>Search runs inside the castle and shows its own results — <strong style={{ color: "#00ff9d" }}>working now</strong></li>
+              <li>Sites that refuse to be framed (Google, Facebook, canada.ca…) say so and open in a new tab instead of a blank page — <strong style={{ color: "#00ff9d" }}>working now</strong></li>
               <li>Desktop apps — <strong style={{ color: "#ffd700" }}>a bigger project for later</strong></li>
             </ul>
           </section>
@@ -892,7 +988,63 @@ export default function BrowsersCastlePage() {
                 border: "1px solid rgba(0,242,255,0.25)",
               }}
             >
-              {!t.url ? (
+              {t.search ? (
+                /* Castle search results — native, never a framed
+                   search engine (Google 401 in Merlin's footage). */
+                <div style={{ height: "100%", overflowY: "auto", padding: 20, boxSizing: "border-box" }}>
+                  <div style={{ color: "#00f2ff", fontSize: 13, letterSpacing: 3, textTransform: "uppercase", fontWeight: 800, marginBottom: 14 }}>
+                    Results for “{t.search.query}”
+                  </div>
+                  {t.search.state === "loading" && (
+                    <p style={{ color: "#8a93a8", fontSize: 14 }}>Searching…</p>
+                  )}
+                  {t.search.state === "error" && (
+                    <div>
+                      <p style={{ color: "#8a93a8", fontSize: 14, lineHeight: 1.6 }}>
+                        Search could not be reached right now. Nothing is wrong with your
+                        address — try again in a moment.
+                      </p>
+                      <button onClick={() => runSearch(t.id, t.search.query)} style={buttonStyle}>
+                        Try again
+                      </button>
+                    </div>
+                  )}
+                  {t.search.state === "done" && t.search.results.length === 0 && (
+                    <p style={{ color: "#8a93a8", fontSize: 14, lineHeight: 1.6 }}>
+                      No results came back for that search. Try different words, or type a
+                      web address like example.com.
+                    </p>
+                  )}
+                  {t.search.results.map((r) => (
+                    <div key={r.url} style={{ padding: "12px 0", borderBottom: "1px solid rgba(0,242,255,0.12)" }}>
+                      <button
+                        onClick={() => navigate(r.url)}
+                        style={{
+                          background: "none",
+                          border: "none",
+                          padding: 0,
+                          color: "#ffd700",
+                          fontSize: 16,
+                          fontWeight: 700,
+                          textAlign: "left",
+                          cursor: "pointer",
+                          lineHeight: 1.35,
+                        }}
+                      >
+                        {r.title}
+                      </button>
+                      <div style={{ color: "#00ff9d", fontSize: 12, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {hostnameOf(r.url)}
+                      </div>
+                      {r.snippet && (
+                        <p style={{ color: "#b8c4d8", fontSize: 13, lineHeight: 1.55, margin: "6px 0 0" }}>
+                          {r.snippet}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : !t.url ? (
                 /* New-tab home */
                 <div
                   style={{
@@ -1004,6 +1156,15 @@ export default function BrowsersCastlePage() {
                         }}
                       />
                       {t.slow ? "Taking longer than usual…" : `Opening ${hostnameOf(t.url)}…`}
+                      {t.slow && (
+                        <button
+                          onClick={() => window.open(t.url, "_blank", "noopener,noreferrer")}
+                          style={{ ...buttonStyle, display: "inline-flex", alignItems: "center", gap: 8 }}
+                        >
+                          <BcIcon name="external" />
+                          Open in new tab instead
+                        </button>
+                      )}
                     </div>
                   )}
                 </>
