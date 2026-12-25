@@ -1,6 +1,6 @@
 // components/northern-lights/NorthernLightsWorld.jsx — the Northern
 // Lights lookout (Merlin, Dec 1, 2026): a dark Arctic hilltop at
-// night, built in procedural CGI, no models, no video. A wooden
+// night, built in procedural CGI, no models. A wooden
 // lookout deck with two telescopes, snow ground, distant snow-capped
 // mountains, a few pines — and the aurora overhead: six big curved
 // ribbon planes with canvas gradient textures (green/teal/violet),
@@ -38,6 +38,7 @@ import {
 } from '@/lib/fortress/northern-lights';
 import { buildFortressReturnPortal } from '@/components/fortress/ReturnPortal';
 import { NORTHERN_LIGHTS_WRAPS } from '@/lib/northern-lights/wraps';
+import { NORTHERN_LIGHTS_VIDEO } from '@/lib/northern-lights/video';
 import { yawFacing } from '@/lib/fortress/return-portal';
 
 /** Lookout layout seed — the mountains, pines and stars sit in the same places every visit. */
@@ -216,6 +217,50 @@ export function buildNorthernLightsWorld(THREE, scene) {
       baseRotZ: 0, phase: spec.phase,
     });
   }
+
+  // ——— The aurora film (Merlin, Dec 25 2026: "Place the northern
+  // lights with a video of the northern lights - create one, make
+  // it 5 minutes long?"): a five-minute aurora film on a curved
+  // sky band across the north, looped. The procedural ribbons
+  // above stay visible as the fallback until the film is actually
+  // playing, then hide — a slow or failed load never blanks the
+  // sky, and the film replaces the ribbons once it runs. ———
+  const video = document.createElement('video');
+  video.src = NORTHERN_LIGHTS_VIDEO.src;
+  video.loop = true;
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = 'auto';
+  video.crossOrigin = 'anonymous';
+  const videoTex = new THREE.VideoTexture(video);
+  videoTex.colorSpace = THREE.SRGBColorSpace;
+  // Inside of the cylinder mirrors the film; flip it back.
+  videoTex.wrapS = THREE.RepeatWrapping;
+  videoTex.repeat.x = -1;
+  disposables.push(videoTex);
+  const auroraFilm = new THREE.Mesh(
+    makeGeo(new THREE.CylinderGeometry(245, 245, 170, 48, 1, true, Math.PI * 0.45, Math.PI * 1.1)),
+    makeBasicMat({
+      map: videoTex, side: THREE.BackSide, fog: false,
+      transparent: true, opacity: 0.96, depthWrite: false,
+    }),
+  );
+  auroraFilm.position.y = 78;
+  auroraFilm.renderOrder = -1;
+  track(auroraFilm);
+  const startFilm = () => { video.play().catch(() => { /* retry on tap */ }); };
+  video.addEventListener('playing', () => {
+    for (const ribbon of ribbons) ribbon.mesh.visible = false;
+  });
+  video.addEventListener('error', () => {
+    // Film failed: the ribbons stay as the aurora, honestly.
+    auroraFilm.visible = false;
+  });
+  // Autoplay can be refused before any gesture; the first tap or
+  // key anywhere starts the film.
+  window.addEventListener('pointerdown', startFilm, { once: true });
+  window.addEventListener('keydown', startFilm, { once: true });
+  startFilm();
 
   // ——— The ground: a wide snow field. ———
   const ground = new THREE.Mesh(
@@ -470,6 +515,7 @@ export function buildNorthernLightsWorld(THREE, scene) {
         sky.position.set(focus.x, 0, focus.z);
         stars.position.set(focus.x, 0, focus.z);
         moon.position.set(focus.x + 150, 95, focus.z - 190);
+        auroraFilm.position.set(focus.x, 78, focus.z);
         for (const ribbon of ribbons) {
           ribbon.mesh.position.x = (ribbon.baseX || 0) + focus.x;
           ribbon.mesh.position.z = ribbon.baseZ + focus.z;
@@ -492,6 +538,13 @@ export function buildNorthernLightsWorld(THREE, scene) {
       }
     },
     dispose() {
+      window.removeEventListener('pointerdown', startFilm);
+      window.removeEventListener('keydown', startFilm);
+      try {
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+      } catch { /* noop */ }
       scene.remove(group);
       scene.fog = null;
       try { returnPortal.dispose(); } catch { /* noop */ }
