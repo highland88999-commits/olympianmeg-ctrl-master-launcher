@@ -581,6 +581,9 @@ export function createHoleScene(canvas, opts = {}) {
       const [px, , pz] = bodyScenePos(b.x, b.y, world.width, world.height);
       m.position.set(px, 0, pz);
       m.scale.setScalar(Math.max(0.06, b.radius * WORLD_SCALE));
+      // photocopier mirror copies render flipped, like the variant
+      // they are; faithful/spectrum/swarm copies keep true facing
+      if (b.copyMirror) m.scale.x *= -1;
       // bodies tumble on their spin; slabs cartwheel slowly
       m.rotation.set(b.angle * 0.6, b.angle, b.angle * 0.35);
       m.visible = true;

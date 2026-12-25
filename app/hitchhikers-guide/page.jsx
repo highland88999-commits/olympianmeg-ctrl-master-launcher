@@ -6,7 +6,11 @@
 // fastest thing in the sky — patrols the field and deflects bodies
 // into safe orbits before the hole takes them. The Reverse orb flips
 // gravity: the hole pushes everything out and consumes nothing until
-// gravity is restored. three.js 3D view over pure orbital physics,
+// gravity is restored. It is also a digital photocopier (Merlin,
+// Dec 25 2026): one original becomes a batch of copies - faithful
+// for preservation, mirror/spectrum variants for remix, swarm for
+// distribution - each stamped with its provenance, field capped,
+// manifest saveable. three.js 3D view over pure orbital physics,
 // zero network calls.
 "use client";
 
@@ -22,6 +26,14 @@ import {
   HOLD_THRESHOLD_MS,
 } from './singularity.js';
 import { createHoleScene } from './hole3d.js';
+import {
+  modeById,
+  nextBatch,
+  nextMode,
+  makeCopies,
+  MAX_FIELD_BODIES,
+  buildCopyManifest,
+} from './photocopier.js';
 import {
   INTERCEPTOR_GREEN,
   INTERCEPTOR_TAGLINE,
@@ -88,9 +100,13 @@ export default function HitchhikersGuidePage() {
   const [lockedTier, setLockedTier] = useState(0);
   const [charge, setCharge] = useState(0);
   const [holding, setHolding] = useState(false);
-  const [counts, setCounts] = useState({ launched: 0, consumed: 0, rescued: 0 });
+  const [counts, setCounts] = useState({ launched: 0, consumed: 0, rescued: 0, bodies: 0 });
   const [intercepting, setIntercepting] = useState(true);
   const [gravityReversed, setGravityReversed] = useState(false);
+  const [copyBatch, setCopyBatch] = useState(12);
+  const [copyMode, setCopyMode] = useState('faithful');
+  const [copyStatus, setCopyStatus] = useState(null); // {made, refused, generation}
+  const lastManifestRef = useRef(null);
   const [reducedMotion, setReducedMotion] = useState(false);
   const pressRef = useRef({ active: false, start: 0 });
   const interceptingRef = useRef(true);
@@ -145,9 +161,9 @@ export default function HitchhikersGuidePage() {
 
       const rescued = ship ? ship.rescued : 0;
       setCounts((c) =>
-        c.launched === world.launched && c.consumed === world.consumed && c.rescued === rescued
+        c.launched === world.launched && c.consumed === world.consumed && c.rescued === rescued && c.bodies === world.bodies.length
           ? c
-          : { launched: world.launched, consumed: world.consumed, rescued }
+          : { launched: world.launched, consumed: world.consumed, rescued, bodies: world.bodies.length }
       );
     }
     raf = requestAnimationFrame(frame);
@@ -220,6 +236,38 @@ export default function HitchhikersGuidePage() {
     });
   }
 
+  // The photocopier: copy the locked tier (the injected image's
+  // Data Slab when media is in) into a batch of provenance-stamped
+  // copies on safe ring orbits. Overflow is refused honestly.
+  function runPhotocopier() {
+    const world = worldRef.current;
+    if (!world) return;
+    const run = makeCopies(world, { tierIndex: lockedTier, batch: copyBatch, modeId: copyMode });
+    lastManifestRef.current = buildCopyManifest({
+      originalName: tier.name,
+      batch: copyBatch,
+      modeId: copyMode,
+      made: run.made,
+      refused: run.refused,
+      generation: run.generation,
+      at: new Date().toISOString(),
+    });
+    setCopyStatus({ made: run.made, refused: run.refused, generation: run.generation });
+  }
+
+  // Save the paper trail: the manifest of the last copy run.
+  function saveManifest() {
+    const manifest = lastManifestRef.current;
+    if (!manifest) return;
+    const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `photocopier-manifest-gen${manifest.generation}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   function toggleReverseGravity() {
     const world = worldRef.current;
     const sign = world ? toggleGravity(world) : gravityReversedRef.current ? 1 : -1;
@@ -271,6 +319,12 @@ export default function HitchhikersGuidePage() {
             {gravityReversed
               ? 'Gravity reversed — the hole pushes out'
               : 'Gravity normal — the hole pulls in'}
+          </div>
+          <div className="text-[10px] tracking-[0.25em] uppercase mt-0.5" style={{ color: '#ff8dff' }}>
+            Photocopier: &times;{copyBatch} {modeById(copyMode).name}
+            {copyStatus
+              ? ` · made ${copyStatus.made}${copyStatus.refused ? `, refused ${copyStatus.refused} at capacity` : ''} · gen ${copyStatus.generation}`
+              : ` · ${modeById(copyMode).blurb}`} · field {counts.bodies}/{MAX_FIELD_BODIES}
           </div>
         </div>
 
@@ -327,6 +381,28 @@ export default function HitchhikersGuidePage() {
             <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>&#8645;</span>
           </Orb>
           <Orb label="Clear" accent="#66e0ff" size={68} onClick={clearField} />
+        </div>
+        <div className="flex items-center justify-center gap-3">
+          <Orb
+            label="Batch"
+            accent="#ff8dff"
+            size={60}
+            onClick={() => setCopyBatch((b) => nextBatch(b))}
+          >
+            <span aria-hidden="true" style={{ fontSize: 15, lineHeight: 1 }}>&times;{copyBatch}</span>
+          </Orb>
+          <Orb label="Copy" accent="#ff4dff" size={68} active={!!copyStatus} onClick={runPhotocopier}>
+            <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>&#10697;</span>
+          </Orb>
+          <Orb
+            label="Mode"
+            accent="#ff8dff"
+            size={60}
+            onClick={() => setCopyMode((m) => nextMode(m).id)}
+          >
+            <span aria-hidden="true" style={{ fontSize: 11, lineHeight: 1 }}>{modeById(copyMode).name}</span>
+          </Orb>
+          <Orb label="Save" accent="#ffd700" size={60} active={!!copyStatus} onClick={saveManifest} />
         </div>
         </div>
 
