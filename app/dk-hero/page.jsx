@@ -7,7 +7,9 @@ import { grantAchievement } from '@/lib/achievements/award';
 import AchievementBanner from '@/components/achievements/AchievementBanner';
 import { createLevel, step, resizeLevel } from './game';
 import { fetchLeaderboard, submitScore, getSavedName, saveName } from '@/lib/dk-hero/leaderboard';
-import { makeStars, drawScene } from './render';
+import DkHeroWorld from '@/components/dk-hero/DkHeroWorld';
+import CharacterPicker from '@/components/characters/CharacterPicker';
+import { DK_WRAPS } from '@/lib/dk-hero/world';
 
 const STEP = 1 / 60;
 
@@ -30,11 +32,28 @@ function Icon({ name, size = 22, className = '' }) {
   );
 }
 
-const DK_BG = '/images/dk-hero/bg.webp';
+// Wrap law (Merlin Dec 25 2026): every menu/HUD surface wears the
+// dk-hero catalog pack — panel wrap on panels, orbs wrap on the
+// plain circle controls, letters filled with the letter graphic.
+const letterText = {
+  backgroundImage: `url(${DK_WRAPS.letter})`,
+  backgroundSize: 'cover',
+  WebkitBackgroundClip: 'text',
+  backgroundClip: 'text',
+  color: 'transparent',
+};
+const panelWrap = {
+  backgroundImage: `linear-gradient(rgba(5,8,20,0.78), rgba(5,8,20,0.78)), url(${DK_WRAPS.panel})`,
+  backgroundSize: 'cover',
+};
+const orbWrap = {
+  backgroundImage: `linear-gradient(rgba(5,8,20,0.45), rgba(5,8,20,0.45)), url(${DK_WRAPS.orbs})`,
+  backgroundSize: 'cover',
+};
 
 function LeaderboardPanel({ board }) {
   return (
-    <div className="mt-5 w-full max-w-sm rounded-xl border border-amber-400/40 bg-black/70 px-4 py-3 text-left">
+    <div className="mt-5 w-full max-w-sm rounded-xl border border-amber-400/40 px-4 py-3 text-left" style={panelWrap}>
       <p className="text-sm font-black uppercase tracking-widest text-amber-300">Global leaderboard</p>
       <p className="mt-1 text-xs text-zinc-400">
         {board.offline
@@ -60,10 +79,8 @@ function LeaderboardPanel({ board }) {
 }
 
 export default function DKHeroPage() {
-  const canvasRef = useRef(null);
   const wrapRef = useRef(null);
   const stateRef = useRef(null);
-  const starsRef = useRef([]);
   const inputRef = useRef({ left: false, right: false, up: false, down: false, jump: false });
   const timeRef = useRef(0);
   const accRef = useRef(0);
@@ -137,28 +154,19 @@ export default function DKHeroPage() {
     }
   }, []);
 
-  const fitCanvas = useCallback(() => {
-    const canvas = canvasRef.current;
+  const fitWorld = useCallback(() => {
     const wrap = wrapRef.current;
-    if (!canvas || !wrap) return;
+    if (!wrap) return;
     const W = wrap.clientWidth;
     const H = wrap.clientHeight;
     if (W === 0 || H === 0) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = Math.floor(W * dpr);
-    canvas.height = Math.floor(H * dpr);
-    canvas.style.width = W + 'px';
-    canvas.style.height = H + 'px';
-    const ctx = canvas.getContext('2d');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    starsRef.current = makeStars(W, H, 140);
     if (stateRef.current) {
-      resizeLevel(stateRef.current, W, H);
+      if (stateRef.current.W !== W || stateRef.current.H !== H) {
+        resizeLevel(stateRef.current, W, H);
+      }
     } else {
       stateRef.current = createLevel(1, W, H);
     }
-    // Paint one frame immediately so the title screen has a live backdrop.
-    drawScene(ctx, stateRef.current, starsRef.current, timeRef.current);
   }, []);
 
   const startGame = useCallback(() => {
@@ -188,15 +196,12 @@ export default function DKHeroPage() {
     window.addEventListener('pointerdown', unlock, { once: true });
     window.addEventListener('keydown', unlock, { once: true });
 
-    fitCanvas();
+    fitWorld();
     let raf = 0;
     let last = performance.now();
 
     const frame = (now) => {
       raf = requestAnimationFrame(frame);
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-      const ctx = canvas.getContext('2d');
       const state = stateRef.current;
       if (!state) return;
 
@@ -247,7 +252,6 @@ export default function DKHeroPage() {
         timeRef.current += dt;
       }
 
-      drawScene(ctx, stateRef.current, starsRef.current, timeRef.current);
     };
     raf = requestAnimationFrame(frame);
 
@@ -276,18 +280,18 @@ export default function DKHeroPage() {
     };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
-    window.addEventListener('resize', fitCanvas);
+    window.addEventListener('resize', fitWorld);
 
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
-      window.removeEventListener('resize', fitCanvas);
+      window.removeEventListener('resize', fitWorld);
       window.removeEventListener('pointerdown', unlock);
       window.removeEventListener('keydown', unlock);
       if (mq.removeEventListener) mq.removeEventListener('change', onChange);
     };
-  }, [fitCanvas, syncHud]);
+  }, [fitWorld, syncHud]);
 
   const bindHold = (key) => ({
     onPointerDown: (e) => {
@@ -309,18 +313,30 @@ export default function DKHeroPage() {
   });
 
   const btn =
-    'select-none touch-none flex items-center justify-center min-w-[56px] min-h-[56px] rounded-xl bg-cyan-500/15 border border-cyan-400/40 text-cyan-200 text-2xl font-black active:bg-cyan-400/40';
+    'select-none touch-none flex items-center justify-center w-16 h-16 rounded-full border border-cyan-300/50 text-cyan-100 text-2xl font-black';
 
   return (
     <div ref={wrapRef} className="fixed inset-0 bg-black overflow-hidden" style={{ touchAction: 'none' }}>
-      {/* Ambient backdrop: dark-cinematic girder art behind the canvas (shows through translucent overlays + at load) */}
-      <div aria-hidden="true" className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(${DK_BG})` }} />
-      <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/70 to-black/90" />
-      <canvas ref={canvasRef} className="absolute inset-0" aria-label="DK Hero game canvas" />
+      {/* 3D miniature tower: wrapped world, user's travelling
+          character as the miniature hero (native climber until ready). */}
+      <DkHeroWorld stateRef={stateRef} timeRef={timeRef} />
+      <CharacterPicker
+        surface="dk-hero"
+        variant="orb"
+        accent="#fbbf24"
+        style={{ left: 14, top: screen === 'playing' ? 118 : 18 }}
+        onPick={(characterId) => {
+          try {
+            window.dispatchEvent(new CustomEvent('olympus:character-pick', {
+              detail: { world: 'dk-hero', characterId },
+            }));
+          } catch { /* bus is a courtesy */ }
+        }}
+      />
 
       {/* HUD */}
       <div className="absolute left-0 right-0 flex items-center justify-between px-4 py-3 pointer-events-none" style={{ top: 'max(3.5rem, calc(env(safe-area-inset-top) + 3rem))' }}>
-        <div className="flex gap-5 text-sm font-bold tracking-widest uppercase">
+        <div className="flex gap-5 rounded-full border border-amber-400/30 px-4 py-1.5 text-sm font-bold tracking-widest uppercase" style={panelWrap}>
           <span className="text-amber-300">Score <span className="text-white">{hud.score}</span></span>
           <span className="text-amber-300">Lives <span className="text-white">{hud.lives}</span></span>
           <span className="text-amber-300">Level <span className="text-white">{hud.levelNum}</span></span>
@@ -340,19 +356,19 @@ export default function DKHeroPage() {
       {/* Title screen */}
       {screen === 'title' && (
         <div className="absolute inset-0 flex flex-col items-center overflow-y-auto bg-black/60 px-6 py-10 text-center" style={{ touchAction: 'auto' }}>
-          <h1 className="text-4xl font-black tracking-widest text-amber-300 uppercase drop-shadow-[0_0_12px_rgba(251,191,36,0.5)]">
+          <h1 className="text-4xl font-black tracking-widest uppercase" style={letterText}>
             Arcade Climber
           </h1>
           <p className="mt-1 text-sm font-bold tracking-[0.3em] text-cyan-300 uppercase">Barrel Siege</p>
           <p className="mt-4 max-w-sm text-zinc-300">
-            Climb the ladders, jump over the rolling barrels, and reach the ship at the top.
+            Your character, miniature in the tower. Climb the ladders, jump over the rolling barrels, and reach the ship at the top.
           </p>
           <p className="mt-2 text-xs text-zinc-500 uppercase tracking-wider">
             {reducedMotion ? 'Tap to play' : 'Arrow keys or WASD to move · Space to jump'}
           </p>
           <button
             onClick={startGame}
-            className="mt-6 min-w-[44px] min-h-[44px] px-8 py-3 rounded-xl bg-amber-400 text-black text-lg font-black uppercase tracking-widest hover:bg-amber-300 flex items-center gap-3"
+            className="mt-6 min-w-[44px] min-h-[44px] px-8 py-3 rounded-full border border-amber-300/70 text-amber-100 text-lg font-black uppercase tracking-widest flex items-center gap-3" style={orbWrap}
           >
             <Icon name="play" size={22} />
             {reducedMotion ? 'Tap to play' : 'Play'}
@@ -367,7 +383,7 @@ export default function DKHeroPage() {
           <p className="text-2xl font-black text-white uppercase tracking-widest">Paused</p>
           <button
             onClick={() => setPaused(false)}
-            className="mt-4 min-w-[44px] min-h-[44px] px-8 py-3 rounded-xl bg-cyan-400 text-black text-lg font-black uppercase tracking-widest flex items-center gap-3"
+            className="mt-4 min-w-[44px] min-h-[44px] px-8 py-3 rounded-full border border-cyan-300/70 text-cyan-100 text-lg font-black uppercase tracking-widest flex items-center gap-3" style={orbWrap}
           >
             <Icon name="play" size={22} />
             Resume
@@ -401,7 +417,7 @@ export default function DKHeroPage() {
           {submitState === 'queued' && <p className="mt-2 text-sm text-amber-200">Saved on this device — it joins the global board when it connects.</p>}
           <button
             onClick={startGame}
-            className="mt-6 min-w-[44px] min-h-[44px] px-8 py-3 rounded-xl bg-amber-400 text-black text-lg font-black uppercase tracking-widest hover:bg-amber-300 flex items-center gap-3"
+            className="mt-6 min-w-[44px] min-h-[44px] px-8 py-3 rounded-full border border-amber-300/70 text-amber-100 text-lg font-black uppercase tracking-widest flex items-center gap-3" style={orbWrap}
           >
             <Icon name="replay" size={22} />
             Play again
@@ -414,16 +430,17 @@ export default function DKHeroPage() {
       {screen === 'playing' && !paused && (
         <div className="absolute bottom-0 left-0 right-0 flex items-end justify-between px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-2">
           <div className="flex gap-3">
-            <button aria-label="Move left" className={btn} {...bindHold('left')}><Icon name="left" size={26} /></button>
-            <button aria-label="Move right" className={btn} {...bindHold('right')}><Icon name="right" size={26} /></button>
+            <button aria-label="Move left" className={btn} style={orbWrap} {...bindHold('left')}><Icon name="left" size={26} /></button>
+            <button aria-label="Move right" className={btn} style={orbWrap} {...bindHold('right')}><Icon name="right" size={26} /></button>
           </div>
           <div className="flex gap-3">
-            <button aria-label="Climb up" className={btn} {...bindHold('up')}><Icon name="up" size={26} /></button>
-            <button aria-label="Climb down" className={btn} {...bindHold('down')}><Icon name="down" size={26} /></button>
+            <button aria-label="Climb up" className={btn} style={orbWrap} {...bindHold('up')}><Icon name="up" size={26} /></button>
+            <button aria-label="Climb down" className={btn} style={orbWrap} {...bindHold('down')}><Icon name="down" size={26} /></button>
           </div>
           <button
             aria-label="Jump"
-            className="select-none touch-none flex flex-col items-center justify-center min-w-[72px] min-h-[72px] rounded-full bg-amber-400/25 border-2 border-amber-300/60 text-amber-200 text-lg font-black uppercase active:bg-amber-300/50"
+            className="select-none touch-none flex flex-col items-center justify-center w-20 h-20 rounded-full border-2 border-amber-300/70 text-amber-100 text-lg font-black uppercase"
+            style={orbWrap}
             {...bindHold('jump')}
           >
             <Icon name="jump" size={22} />
