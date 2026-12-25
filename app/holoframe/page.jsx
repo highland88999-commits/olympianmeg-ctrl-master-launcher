@@ -8,8 +8,10 @@ import { useRouter } from 'next/navigation';
 import shellEngine from '../terminal/engine.js';
 import registry from '@/lib/tools/registry.js';
 import { wrapPlate } from '@/lib/holoframe/wraps.js';
+import ElevatorCarousel from '@/components/holoframe/ElevatorCarousel.jsx';
+import { supabase } from '@/lib/supabase';
 const { MONITOR_TOOLS, MAX_MONITORS, MODES, makeMonitor, addMonitor, removeMonitor,
-  setMonitorTool, setMinimized, visibleMonitors, rotateActive, sanitizeMonitors } = registry;
+  setMonitorTool, setMonitorRoute, setMinimized, visibleMonitors, rotateActive, sanitizeMonitors } = registry;
 const { createState, runCommand, promptFor, resolvePath } = shellEngine;
 const ACCENTS = ['#22d3ee', '#e879f9', '#39ff14', '#fbbf24', '#a78bfa', '#38bdf8', '#f472b6', '#a3e635'];
 const CSS = `
@@ -91,6 +93,23 @@ export default function HoloframePage() {
   const [maxId, setMaxId] = useState(null);
   const [pickingId, setPickingId] = useState(null);
   const [ready, setReady] = useState(false);
+  const [ownerPortal, setOwnerPortal] = useState(false);
+  // Merlin's extra Ares portal: ask the server, which checks
+  // the Supabase session itself. No session, no portal.
+  useEffect(() => {
+    let live = true;
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
+      if (!live || !session) return;
+      try {
+        const res = await fetch('/api/holoframe/ares-portal', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ access_token: session.access_token }),
+        });
+        if (live && res.ok) setOwnerPortal(true);
+      } catch (e) { /* portal stays hidden */ }
+    }).catch(() => { /* signed out */ });
+    return () => { live = false; };
+  }, []);
   useEffect(() => {
     try {
       const raw = JSON.parse(localStorage.getItem('holoframe-v2') || 'null');
@@ -110,13 +129,19 @@ export default function HoloframePage() {
   const visibleIds = new Set(visible.map((m) => m.id));
   const docked = monitors.filter((m) => m.min);
   const toolOf = (m) => MONITOR_TOOLS.find((t) => t.key === m.tool) || MONITOR_TOOLS[0];
-  const add = () => { const next = addMonitor(monitors, 'shell'); setMonitors(next); const m = next[next.length - 1]; if (m) { setActiveId(m.id); setPickingId(m.id); } };
+  const nameOf = (m) => (m.route ? (m.name || m.route) : toolOf(m).name);
+  // Every new frame is born with the elevator inside it:
+  // god-planet carousel first, tools section underneath,
+  // capped at 8 frames.
+  const add = () => { const next = addMonitor(monitors, 'elevator'); setMonitors(next); const m = next[next.length - 1]; if (m) { setActiveId(m.id); setPickingId(null); } };
+  const pickRoute = (m, route, name) => { setMonitors(setMonitorRoute(monitors, m.id, route, name)); setPickingId(null); setActiveId(m.id); };
+  const pickTool = (m, key) => { setMonitors(setMonitorTool(monitors, m.id, key)); setPickingId(null); setActiveId(m.id); };
   return (
     <div className="hf-root"><style>{CSS}</style>
       <header className="hf-head" style={wrapPlate('hero-plate')}>
         <div>
           <div className="hf-title">HOLOFRAME</div>
-          <div className="hf-sub">{monitors.length} of {MAX_MONITORS} monitors · multitask, keep your place</div>
+          <div className="hf-sub">{monitors.length} of {MAX_MONITORS} frames · every frame opens the Floor Directory</div>
         </div>
         <Orb label="Tools" glyph="⌂" onClick={() => router.push('/tools')} />
         <Orb label="Add" glyph="+" onClick={add} disabled={monitors.length >= MAX_MONITORS} />
@@ -133,10 +158,10 @@ export default function HoloframePage() {
           return (
             <section key={m.id} className={'hf-monitor' + (maxId === m.id ? ' max' : '')}
               style={{ display: shown ? 'flex' : 'none', borderColor: ACCENTS[i % ACCENTS.length] }}
-              aria-label={'Monitor ' + (i + 1) + ' ' + tool.name}>
+              aria-label={'Frame ' + (i + 1) + ' ' + nameOf(m)}>
               <div className="hf-mhead" style={wrapPlate('frame-plate')}>
                 <span className="hf-mname" style={{ color: ACCENTS[i % ACCENTS.length] }}>
-                  {i + 1} · {tool.name}</span>
+                  {i + 1} · {nameOf(m)}</span>
                 <Orb label="Tool" glyph="▦" on={pickingId === m.id}
                   onClick={() => setPickingId(pickingId === m.id ? null : m.id)} />
                 {maxId === m.id
@@ -147,18 +172,22 @@ export default function HoloframePage() {
                   onClick={() => { setMonitors(removeMonitor(monitors, m.id)); if (maxId === m.id) setMaxId(null); }} />
               </div>
               <div className="hf-mbody">
-                {tool.key === 'shell'
-                  ? <MiniShell index={i} accent={ACCENTS[i % ACCENTS.length]} />
-                  : <iframe title={tool.name} src={tool.route} />}
+                {m.route
+                  ? <iframe title={nameOf(m)} src={m.route} />
+                  : tool.key === 'shell'
+                    ? <MiniShell index={i} accent={ACCENTS[i % ACCENTS.length]} />
+                    : tool.key === 'elevator'
+                      ? <ElevatorCarousel tools={MONITOR_TOOLS.filter((t) => t.key !== 'elevator')}
+                          ownerPortal={ownerPortal}
+                          onPickRoute={(route, name) => pickRoute(m, route, name)}
+                          onPickTool={(key) => pickTool(m, key)} />
+                      : <iframe title={tool.name} src={tool.route} />}
                 {pickingId === m.id && (
                   <div className="hf-picker" style={wrapPlate('picker-plate')}>
-                    <h3>Put a tool on monitor {i + 1}</h3>
-                    <div className="hf-pickgrid">
-                      {MONITOR_TOOLS.map((t) => (
-                        <Orb key={t.key} label={t.name} glyph="●" on={m.tool === t.key}
-                          onClick={() => { setMonitors(setMonitorTool(monitors, m.id, t.key)); setPickingId(null); setActiveId(m.id); }} />
-                      ))}
-                    </div>
+                    <ElevatorCarousel tools={MONITOR_TOOLS.filter((t) => t.key !== 'elevator')}
+                      ownerPortal={ownerPortal}
+                      onPickRoute={(route, name) => pickRoute(m, route, name)}
+                      onPickTool={(key) => pickTool(m, key)} />
                   </div>
                 )}
               </div>

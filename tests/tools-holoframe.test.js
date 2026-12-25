@@ -27,6 +27,6 @@ t('max wins',R.visibleMonitors(list,'stacked',null,list[2].id).length===1&&R.vis
 t('rotate wraps',R.rotateActive(list,list[7].id,1)===list[1].id);
 t('remove floor 1',R.removeMonitor([list[1]],list[1].id).length===1);
 t('bad tool rejected',R.setMonitorTool(list,list[1].id,'nope')[1].tool===list[1].tool);
-t('sanitize junk',R.sanitizeMonitors('x')===null&&R.sanitizeMonitors([{id:'a',tool:'bad',min:1}])[0].tool==='shell');
+t('sanitize junk',R.sanitizeMonitors('x')===null&&R.sanitizeMonitors([{id:'a',tool:'bad',min:1}])[0].tool==='elevator');
 console.log(`tools: ${passed} passed, ${failed} failed`);
 process.exit(failed?1:0);
