@@ -193,9 +193,23 @@ export default function PearlPage() {
       planet.userData.spin = 0.05 + i * 0.012;
       solar.add(planet);
       if (src.includes('saturn')) {
+        // The ring texture is a radial strip (x = radius). RingGeometry's
+        // planar UVs would sample it as straight stripes, so remap u to
+        // run radially, inner edge to outer (hub HomeScene law), trimmed
+        // past the strip's white empty margins. Real radii: 1.24-2.27.
+        const ringGeo = new THREE.RingGeometry(r * 1.24, r * 2.27, 96, 1);
+        const rPos = ringGeo.attributes.position;
+        const rUv = ringGeo.attributes.uv;
+        const rv = new THREE.Vector3();
+        for (let vi = 0; vi < rPos.count; vi++) {
+          rv.fromBufferAttribute(rPos, vi);
+          const frac = (rv.length() - r * 1.24) / (r * 1.03);
+          rUv.setXY(vi, 0.06 + frac * 0.88, 0.5);
+        }
+        rUv.needsUpdate = true;
         const rings = new THREE.Mesh(
-          new THREE.RingGeometry(r * 1.4, r * 2.3, 48),
-          new THREE.MeshBasicMaterial({ map: wrapTex('/planets/saturn-rings.jpg'), side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+          ringGeo,
+          new THREE.MeshBasicMaterial({ map: wrapTex('/planets/saturn-rings.jpg'), side: THREE.DoubleSide, transparent: true, opacity: 0.95 })
         );
         rings.rotation.x = -Math.PI / 2 + 0.42;
         planet.add(rings);

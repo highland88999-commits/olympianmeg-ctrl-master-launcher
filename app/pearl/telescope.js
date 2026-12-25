@@ -255,16 +255,86 @@ function wrapImage(src) {
   const im = wrapCache[src];
   return im.complete && im.naturalWidth ? im : null;
 }
+// Saturn's rings. The ring texture is a radial strip (1170x72: x is
+// radius, inner edge to outer edge, white where there is no ring).
+// It must be sampled around the planet as concentric bands — drawn
+// as a flat image it becomes a grey rectangle slab behind the disc
+// (Merlin's screenshot, Dec 25 2026). Radii are real Saturn radii:
+// rings run 1.24 to 2.27 planet radii, tilted, foreshortened.
+export const SATURN_RINGS = { inner: 1.24, outer: 2.27, tilt: -0.35, squash: 0.32, bands: 120 };
+
+// White in the strip is empty space (inner/outer margins); the icy
+// bands themselves are mid grey-brown and read near-opaque.
+export function ringBandAlpha(lum) {
+  if (lum >= 248) return 0;
+  return Math.min(0.95, 0.35 + (248 - lum) / 160);
+}
+
+const ringStripCache = {};
+function ringStrip(im) {
+  if (typeof document === 'undefined') return null;
+  if (ringStripCache[im.src] !== undefined) return ringStripCache[im.src];
+  let strip = null;
+  try {
+    const c = document.createElement('canvas');
+    c.width = im.naturalWidth; c.height = 1;
+    const g = c.getContext('2d');
+    g.drawImage(im, 0, 0, c.width, 1);
+    strip = { w: c.width, data: g.getImageData(0, 0, c.width, 1).data };
+  } catch { strip = null; }
+  ringStripCache[im.src] = strip;
+  return strip;
+}
+
+// One pass of the ring plane. front=false draws the whole ellipse
+// (the planet disc then covers the near half); front=true redraws
+// only the near arc over the disc, the way Saturn actually looks.
+function drawSaturnRings(ctx, cx, cy, pr, rim, front) {
+  const { inner, outer, tilt, squash, bands } = SATURN_RINGS;
+  const strip = rim ? ringStrip(rim) : null;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(tilt);
+  ctx.scale(1, squash);
+  if (front) {
+    ctx.beginPath();
+    ctx.rect(-outer * pr, 0, outer * pr * 2, outer * pr);
+    ctx.clip();
+  }
+  const bw = ((outer - inner) * pr) / bands;
+  for (let i = 0; i < bands; i++) {
+    const u = (i + 0.5) / bands;
+    const r = (inner + (outer - inner) * u) * pr;
+    let cr, cg, cb, a;
+    if (strip) {
+      const x = Math.min(strip.w - 1, Math.floor(u * strip.w)) * 4;
+      cr = strip.data[x]; cg = strip.data[x + 1]; cb = strip.data[x + 2];
+      a = ringBandAlpha((cr + cg + cb) / 3);
+      cr = Math.min(255, cr * 1.12); cg = Math.min(255, cg * 1.12); cb = Math.min(255, cb * 1.12);
+    } else {
+      // Strip still loading: procedural icy bands, Cassini gap kept,
+      // never a rectangle and never missing rings.
+      const gap = u > 0.64 && u < 0.7;
+      a = u < 0.06 || u > 0.94 ? 0 : gap ? 0.22 : 0.72;
+      const tone = 0.82 + 0.18 * Math.sin(u * 90);
+      cr = 212 * tone; cg = 196 * tone; cb = 168 * tone;
+    }
+    if (a <= 0.01) continue;
+    ctx.strokeStyle = `rgba(${cr | 0},${cg | 0},${cb | 0},${front ? a : a * 0.92})`;
+    ctx.lineWidth = bw * 1.35;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 // Planet wearing its NASA/existing wrap, slowly turning in the eyepiece.
 function drawWrappedPlanet(ctx, target, cx, cy, R, zoom, t) {
   const pr = R * 0.2 * zoom;
   const im = target.wrap ? wrapImage(target.wrap) : null;
-  if (target.rings) {
-    const rim = wrapImage(target.rings);
-    ctx.save(); ctx.translate(cx, cy); ctx.rotate(-0.35); ctx.scale(1, 0.32);
-    if (rim) ctx.drawImage(rim, -pr * 2.3, -pr * 2.3, pr * 4.6, pr * 4.6);
-    ctx.restore();
-  }
+  const rim = target.rings ? wrapImage(target.rings) : null;
+  if (target.rings) drawSaturnRings(ctx, cx, cy, pr, rim, false);
   ctx.save();
   ctx.beginPath(); ctx.arc(cx, cy, pr, 0, Math.PI * 2); ctx.clip();
   if (im) {
@@ -275,6 +345,8 @@ function drawWrappedPlanet(ctx, target, cx, cy, R, zoom, t) {
   shade.addColorStop(0, 'rgba(255,255,255,0.22)'); shade.addColorStop(1, 'rgba(0,0,0,0.5)');
   ctx.fillStyle = shade; ctx.fillRect(cx - pr, cy - pr, pr * 2, pr * 2);
   ctx.restore();
+  // Near arc of the rings crosses in front of the disc.
+  if (target.rings) drawSaturnRings(ctx, cx, cy, pr, rim, true);
 }
 
 export function drawTelescopeView(ctx, target, w, h, zoom, t) {
