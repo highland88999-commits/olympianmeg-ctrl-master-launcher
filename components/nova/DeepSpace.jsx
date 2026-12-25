@@ -10,7 +10,7 @@
 
 'use client';
 
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Stars, Html } from '@react-three/drei';
@@ -463,11 +463,32 @@ export function Planet({ planet, reduced = false }) {
   const group = useRef(null);
   const wrap = useNovaWrap(planet.wrap, 2, 1);
   const halo = useNovaWrap(NOVA_WRAPS.planetHalo);
-  const ringWrap = useNovaWrap(planet.ringWrap || NOVA_WRAPS.planetHalo, 6, 1);
+  // The ring texture is a radial strip (x = radius, white where there
+  // is no ring): sample it once, never repeated (Merlin, Dec 25 2026).
+  const ringWrap = useNovaWrap(planet.ringWrap || NOVA_WRAPS.planetHalo, 1, 1);
   useFrame((_, dt) => {
     if (!reduced && group.current) group.current.rotation.y += dt * 0.05;
   });
   const R = planet.radius;
+  // RingGeometry's planar UVs would sample the strip as straight
+  // stripes, so remap u to run radially, inner edge to outer (hub
+  // HomeScene / Pearl law), trimmed past the strip's white empty
+  // margins. Real Saturn radii: 1.24-2.27 planet radii.
+  const ringGeo = useMemo(() => {
+    if (!planet.ringWrap) return null;
+    const geo = new THREE.RingGeometry(R * 1.24, R * 2.27, 96, 1);
+    const rPos = geo.attributes.position;
+    const rUv = geo.attributes.uv;
+    const rv = new THREE.Vector3();
+    for (let vi = 0; vi < rPos.count; vi++) {
+      rv.fromBufferAttribute(rPos, vi);
+      const frac = (rv.length() - R * 1.24) / (R * 1.03);
+      rUv.setXY(vi, 0.06 + frac * 0.88, 0.5);
+    }
+    rUv.needsUpdate = true;
+    return geo;
+  }, [planet.ringWrap, R]);
+  useEffect(() => () => { if (ringGeo) ringGeo.dispose(); }, [ringGeo]);
   return (
     <group position={[planet.pos.x, planet.pos.y, planet.pos.z]}>
       <group ref={group}>
@@ -482,9 +503,8 @@ export function Planet({ planet, reduced = false }) {
             emissiveIntensity={0.35}
           />
         </mesh>
-        {planet.ringWrap && (
-          <mesh rotation={[Math.PI / 2.4, 0, 0.25]}>
-            <ringGeometry args={[R * 1.35, R * 2.15, 56]} />
+        {planet.ringWrap && ringGeo && (
+          <mesh rotation={[Math.PI / 2.4, 0, 0.25]} geometry={ringGeo}>
             <meshBasicMaterial
               map={ringWrap || undefined}
               color="#ecd9ae"
