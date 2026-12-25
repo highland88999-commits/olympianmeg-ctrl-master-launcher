@@ -1,8 +1,18 @@
 // app/attractions-complex/page.jsx — Olympus Attractions Complex (Merlin, 2026-10-31).
 //
-// Wrapped in EPIC graphics: a cosmic night midway, colossal rotating
-// monument with orbiting rings, ember particles rising, god-ray light
-// pillars, and portal gates wreathed in energy. Portals to every ride.
+// A cosmic night midway, colossal rotating monument with orbiting
+// rings, ember particles rising, god-ray light pillars, and portal
+// gates wreathed in energy. Portals to every ride — and, since
+// Dec 25 2026, a Coney Island gate of its own.
+//
+// Graphic wraps amplify the pop (Merlin, Dec 25 2026): every
+// surface wears a midway graphic mirrored in every edge — skyline
+// dome, midway ground, Luna-sign monument, neon pillars, each
+// gate ring and pedestal in its own ride's art, title letters
+// filled with the park letter graphic. Glow (stars, embers,
+// nebula, beams, wisp rings) stays light, not surface.
+// Portal rows live in lib/attractions-complex/portals.js; Merlin's
+// next link batch appends there and the gates re-spread evenly.
 
 'use client';
 
@@ -11,12 +21,48 @@ import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import * as THREE from 'three';
 import { useRouter } from 'next/navigation';
 
-const ATTRACTIONS = [
-  { key: 'rollercoaster', name: 'Rollercoaster', icon: '🎢', color: '#e74c3c', angle: 0 },
-  { key: 'merry-go-round', name: 'Merry-Go-Round', icon: '🎠', color: '#f472b6', angle: 90 },
-  { key: 'water-slide', name: 'Water Slide', icon: '🌊', color: '#00b4d8', angle: 180 },
-  { key: 'hall-of-mirrors', name: 'Hall of Mirrors', icon: '🪞', color: '#a855f7', angle: 270 },
-];
+import {
+  ATTRACTION_PORTALS,
+  ATTRACTIONS_SCENE_WRAPS,
+  portalAngle,
+} from '@/lib/attractions-complex/portals';
+
+const ATTRACTIONS = ATTRACTION_PORTALS;
+
+// One graphic, mirrored in every edge, glowing with itself so the
+// art reads against the cosmic night.
+function loadWrap(path, repeatX = 1, repeatY = 1) {
+  const tex = new THREE.TextureLoader().load(path);
+  tex.wrapS = THREE.MirroredRepeatWrapping;
+  tex.wrapT = THREE.MirroredRepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function wrappedStandard(path, { repeat = [1, 1], emissive = '#ffffff', glow = 0.45, roughness = 0.35, metalness = 0.35 } = {}) {
+  const tex = loadWrap(path, repeat[0], repeat[1]);
+  return new THREE.MeshStandardMaterial({
+    map: tex,
+    emissiveMap: tex,
+    emissive: new THREE.Color(emissive),
+    emissiveIntensity: glow,
+    roughness,
+    metalness,
+  });
+}
+
+function wrappedBasic(path, { repeat = [1, 1], color = '#ffffff', opacity = 1 } = {}) {
+  const tex = loadWrap(path, repeat[0], repeat[1]);
+  return new THREE.MeshBasicMaterial({
+    map: tex,
+    color: new THREE.Color(color),
+    transparent: opacity < 1,
+    opacity,
+    side: THREE.DoubleSide,
+  });
+}
 
 export default function AttractionsComplexPage() {
   const containerRef = useRef(null);
@@ -38,7 +84,20 @@ export default function AttractionsComplexPage() {
     container.appendChild(renderer.domElement);
     const camera = new THREE.PerspectiveCamera(62, container.clientWidth / container.clientHeight, 0.1, 500);
 
-    scene.add(new THREE.AmbientLight(0x8877ff, 0.35));
+    // Wrapped skyline dome behind everything — the park at night,
+    // tinted cosmic so the midway keeps its identity.
+    const skyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(240, 32, 20),
+      (() => {
+        const mat = wrappedBasic(ATTRACTIONS_SCENE_WRAPS.sky, { repeat: [4, 2], color: '#8f7fd8', opacity: 0.85 });
+        mat.side = THREE.BackSide;
+        mat.depthWrite = false;
+        return mat;
+      })()
+    );
+    scene.add(skyDome);
+
+    scene.add(new THREE.AmbientLight(0x8877ff, 0.5));
     const moon = new THREE.DirectionalLight(0xaaaaff, 0.45);
     moon.position.set(-30, 40, -20);
     scene.add(moon);
@@ -78,7 +137,7 @@ export default function AttractionsComplexPage() {
     // ---- Obsidian midway ----
     const midway = new THREE.Mesh(
       new THREE.CircleGeometry(30, 56),
-      new THREE.MeshStandardMaterial({ color: '#14101f', roughness: 0.35, metalness: 0.55 })
+      wrappedStandard(ATTRACTIONS_SCENE_WRAPS.midway, { repeat: [6, 6], emissive: '#b9a8ff', glow: 0.4, roughness: 0.35, metalness: 0.45 })
     );
     midway.rotation.x = -Math.PI / 2;
     scene.add(midway);
@@ -87,7 +146,7 @@ export default function AttractionsComplexPage() {
     inlayColors.forEach((c, i) => {
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(9 + i * 6, 9.35 + i * 6, 56),
-        new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.55 })
+        wrappedBasic(ATTRACTIONS_SCENE_WRAPS.inlay, { repeat: [10, 1], color: `#${c.toString(16).padStart(6, '0')}`, opacity: 0.75 })
       );
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = 0.02;
@@ -98,7 +157,11 @@ export default function AttractionsComplexPage() {
     const monument = new THREE.Group();
     const obelisk = new THREE.Mesh(
       new THREE.ConeGeometry(3.2, 16, 4),
-      new THREE.MeshStandardMaterial({ color: '#1e1b2e', roughness: 0.25, metalness: 0.85, flatShading: true })
+      (() => {
+        const mat = wrappedStandard(ATTRACTIONS_SCENE_WRAPS.monument, { repeat: [2, 3], emissive: '#ffd9f2', glow: 0.55, roughness: 0.25, metalness: 0.6 });
+        mat.flatShading = true;
+        return mat;
+      })()
     );
     obelisk.position.y = 8;
     obelisk.rotation.y = Math.PI / 4;
@@ -106,7 +169,7 @@ export default function AttractionsComplexPage() {
     // Energy core
     const core = new THREE.Mesh(
       new THREE.OctahedronGeometry(1.4),
-      new THREE.MeshBasicMaterial({ color: '#f0abfc' })
+      wrappedBasic(ATTRACTIONS_SCENE_WRAPS.core, { color: '#ffd7fb' })
     );
     core.position.y = 8;
     monument.add(core);
@@ -118,7 +181,11 @@ export default function AttractionsComplexPage() {
     for (let i = 0; i < 3; i++) {
       const ring = new THREE.Mesh(
         new THREE.TorusGeometry(5.5 + i * 1.8, 0.14, 8, 48),
-        new THREE.MeshBasicMaterial({ color: [0x8b5cf6, 0x06b6d4, 0xf0abfc][i], transparent: true, opacity: 0.85 })
+        wrappedBasic(ATTRACTIONS_SCENE_WRAPS.orbitRings[i], {
+          repeat: [8, 1],
+          color: ['#c4b5fd', '#a5f3fc', '#fbcfe8'][i],
+          opacity: 0.95,
+        })
       );
       ring.position.y = 8;
       ring.rotation.x = Math.PI / 2 + (i - 1) * 0.35;
@@ -128,7 +195,8 @@ export default function AttractionsComplexPage() {
     scene.add(monument);
 
     // ---- God-ray light pillars ----
-    const pillarMat = new THREE.MeshBasicMaterial({ color: '#a78bfa', transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false });
+    const pillarMat = wrappedBasic(ATTRACTIONS_SCENE_WRAPS.pillars, { repeat: [2, 4], color: '#c4b5fd', opacity: 0.22 });
+    pillarMat.depthWrite = false;
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
       const pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.8, 42, 10, 1, true), pillarMat);
@@ -153,33 +221,36 @@ export default function AttractionsComplexPage() {
 
     // ---- Portal gates wreathed in energy ----
     const portals = [];
-    for (const attr of ATTRACTIONS) {
-      const a = (attr.angle * Math.PI) / 180;
+    ATTRACTIONS.forEach((attr, index) => {
+      const a = (portalAngle(index, ATTRACTIONS.length) * Math.PI) / 180;
       const x = Math.cos(a) * 19;
       const z = Math.sin(a) * 19;
       const gate = new THREE.Group();
       // Main ring
       const ring = new THREE.Mesh(
         new THREE.TorusGeometry(2.4, 0.3, 10, 32),
-        new THREE.MeshBasicMaterial({ color: attr.color })
+        wrappedBasic(attr.wrap, { repeat: [6, 2] })
       );
       gate.add(ring);
       // Outer energy wisp ring
       const wisp = new THREE.Mesh(
         new THREE.TorusGeometry(3.1, 0.09, 8, 40),
-        new THREE.MeshBasicMaterial({ color: attr.color, transparent: true, opacity: 0.6 })
+        wrappedBasic(attr.wrap, { repeat: [8, 1], color: attr.color, opacity: 0.85 })
       );
       gate.add(wisp);
       gate.position.set(x, 3.1, z);
       gate.lookAt(0, 3.1, 0);
       scene.add(gate);
       // Obsidian pedestal with glowing edge
-      const ped = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 2.1, 0.7, 16), new THREE.MeshStandardMaterial({ color: '#0d0a18', roughness: 0.3, metalness: 0.7 }));
+      const ped = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.7, 2.1, 0.7, 16),
+        wrappedStandard(attr.wrap, { repeat: [4, 1], emissive: attr.color, glow: 0.5, roughness: 0.3, metalness: 0.55 })
+      );
       ped.position.set(x, 0.35, z);
       scene.add(ped);
       const pedGlow = new THREE.Mesh(
         new THREE.TorusGeometry(1.85, 0.07, 6, 24),
-        new THREE.MeshBasicMaterial({ color: attr.color })
+        wrappedBasic(attr.wrap, { repeat: [6, 1], color: attr.color })
       );
       pedGlow.rotation.x = Math.PI / 2;
       pedGlow.position.set(x, 0.72, z);
@@ -187,12 +258,20 @@ export default function AttractionsComplexPage() {
       // Light beam to the sky
       const beam = new THREE.Mesh(
         new THREE.CylinderGeometry(0.35, 0.6, 26, 8, 1, true),
-        new THREE.MeshBasicMaterial({ color: attr.color, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })
+        (() => { const m = wrappedBasic(attr.wrap, { repeat: [1, 4], color: attr.color, opacity: 0.24 }); m.depthWrite = false; return m; })()
       );
       beam.position.set(x, 14, z);
       scene.add(beam);
-      portals.push({ ...attr, x, z, mesh: ring, wisp, gate });
-    }
+      // A shimmering wrapped disc inside the gate — the doorway
+      // itself wears the ride's art, so the destination reads
+      // before the tap.
+      const doorway = new THREE.Mesh(
+        new THREE.CircleGeometry(2.25, 32),
+        wrappedBasic(attr.wrap, { opacity: 0.82 })
+      );
+      gate.add(doorway);
+      portals.push({ ...attr, x, z, mesh: ring, doorway, ped, wisp, gate });
+    });
 
     // ---- Click to enter ----
     const raycaster = new THREE.Raycaster();
@@ -202,10 +281,11 @@ export default function AttractionsComplexPage() {
       mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(mouse, camera);
-      const hits = raycaster.intersectObjects(portals.map((p) => p.mesh));
+      const targets = portals.flatMap((p) => [p.mesh, p.doorway, p.ped]);
+      const hits = raycaster.intersectObjects(targets);
       if (hits.length) {
-        const portal = portals.find((p) => p.mesh === hits[0].object);
-        if (portal) routerRef.current.push(`/${portal.key}`);
+        const portal = portals.find((p) => [p.mesh, p.doorway, p.ped].includes(hits[0].object));
+        if (portal) routerRef.current.push(portal.route);
       }
     };
     renderer.domElement.addEventListener('click', onClick);
@@ -244,6 +324,7 @@ export default function AttractionsComplexPage() {
       portals.forEach((p, i) => {
         const s = 1 + Math.sin(t * 2.6 + i * 1.6) * 0.07;
         p.mesh.scale.set(s, s, s);
+        p.doorway.material.opacity = 0.72 + Math.sin(t * 2.2 + i * 1.6) * 0.16;
         p.wisp.rotation.z = t * (0.8 + i * 0.25);
       });
 
@@ -277,6 +358,7 @@ export default function AttractionsComplexPage() {
           const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
           mats.forEach((m) => {
             if (m.map) m.map.dispose();
+            if (m.emissiveMap && m.emissiveMap !== m.map) m.emissiveMap.dispose();
             m.dispose();
           });
         }
@@ -291,20 +373,34 @@ export default function AttractionsComplexPage() {
       <style>{`.hub-btn { transition: transform 120ms ease, opacity 120ms ease; } .hub-btn:active { transform: scale(0.94); opacity: 0.8; }`}</style>
       {!ready && (
         <div style={{ position: 'absolute', inset: 0, zIndex: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#05030f', pointerEvents: 'none' }}>
-          <div style={{ color: '#e9d5ff', fontSize: 14, background: 'rgba(20,10,40,0.85)', padding: '10px 20px', borderRadius: 999, border: '1px solid rgba(168,85,247,0.45)' }}>
+          <div style={{ color: '#e9d5ff', fontSize: 14, backgroundImage: `linear-gradient(rgba(20,10,40,0.72), rgba(20,10,40,0.72)), url(${ATTRACTIONS_SCENE_WRAPS.midway})`, backgroundSize: 'cover', padding: '10px 20px', borderRadius: 999, border: '1px solid rgba(168,85,247,0.45)' }}>
             🎡 Raising the midway…
           </div>
         </div>
       )}
       <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', pointerEvents: 'none' }}>
-        <div style={{ color: '#f8fafc', fontWeight: 800, fontSize: 18, textShadow: '0 0 18px rgba(168,85,247,0.8)' }}>🎡 ATTRACTIONS COMPLEX</div>
+        <div
+          style={{
+            fontWeight: 800,
+            fontSize: 18,
+            backgroundImage: `url(${ATTRACTIONS_SCENE_WRAPS.titleLetters})`,
+            backgroundSize: 'cover',
+            backgroundPosition: 'center',
+            WebkitBackgroundClip: 'text',
+            backgroundClip: 'text',
+            color: 'transparent',
+            filter: 'drop-shadow(0 0 10px rgba(168,85,247,0.85)) brightness(1.35)',
+          }}
+        >
+          🎡 ATTRACTIONS COMPLEX
+        </div>
         <OrbButton fn="leave" href="/" accent={'#94a3b8'} ariaLabel="Leave" style={{ pointerEvents: 'auto' }}>
           <OrbLabel>LEAVE</OrbLabel>
         </OrbButton>
       </div>
       <div style={{ position: 'absolute', bottom: 16, left: 0, right: 0, zIndex: 5, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
-        <div style={{ color: '#e9d5ff', fontSize: 13, background: 'rgba(20,10,40,0.75)', padding: '8px 16px', borderRadius: 999, border: '1px solid rgba(168,85,247,0.4)' }}>
-          Tap a glowing gate to ride
+        <div style={{ color: '#e9d5ff', fontSize: 13, backgroundImage: `linear-gradient(rgba(20,10,40,0.66), rgba(20,10,40,0.66)), url(${ATTRACTIONS_SCENE_WRAPS.midway})`, backgroundSize: 'cover', padding: '8px 16px', borderRadius: 999, border: '1px solid rgba(168,85,247,0.4)' }}>
+          Tap a glowing gate to ride — Coney Island included
         </div>
       </div>
       <div style={{ position: 'absolute', top: 48, left: 12, zIndex: 6, display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -313,8 +409,8 @@ export default function AttractionsComplexPage() {
             key={a.key}
             type="button"
             className="hub-btn"
-            onClick={() => router.push(`/${a.key}`)}
-            style={{ background: 'rgba(20,10,40,0.85)', color: '#f8fafc', border: `1px solid ${a.color}`, borderRadius: 999, padding: '9px 14px', fontSize: 13, fontWeight: 600, cursor: 'pointer', textAlign: 'left' }}
+            onClick={() => router.push(a.route)}
+            style={{ backgroundImage: `linear-gradient(rgba(12,6,28,0.58), rgba(12,6,28,0.58)), url(${a.wrap})`, backgroundSize: 'cover', backgroundPosition: 'center', color: '#f8fafc', border: `1px solid ${a.color}`, borderRadius: 999, padding: '9px 14px', fontSize: 13, fontWeight: 700, cursor: 'pointer', textAlign: 'left', textShadow: '0 1px 6px rgba(0,0,0,0.9)' }}
           >
             {a.icon} {a.name}
           </button>
