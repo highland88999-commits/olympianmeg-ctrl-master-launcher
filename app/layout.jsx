@@ -16,6 +16,7 @@ import SocialLayer from '@/components/social/SocialLayer';
 import VitalsHud from '@/components/vitals/VitalsHud';
 import WorldSoundGuard from '@/components/world/WorldSoundGuard';
 import UniversalRealmShell from '@/components/world/UniversalRealmShell';
+import HunterOverlay from '@/components/hunters/HunterOverlay';
 import JsonLd from '@/components/JsonLd';
 import ChristmasOverlay from '@/components/ChristmasOverlay';
 import { LanguageProvider } from '@/lib/i18n';
@@ -180,6 +181,10 @@ export default function RootLayout({ children }) {
           {/* Universal controls (Dec 21): fullscreen is the default
               state of every realm — no FULL/minimize button. */}
           <UniversalRealmShell />
+          {/* Hunters (Dec 25): the Ice Dragon PvP hunt and the
+              Omega Fury Sentinel dragons navigate to the user
+              in any realm — root-mounted so no world hides them. */}
+          <HunterOverlay />
         </RadioProvider>
         </LanguageProvider>
       </body>

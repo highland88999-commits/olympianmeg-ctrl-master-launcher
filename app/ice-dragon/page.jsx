@@ -1,4 +1,8 @@
-// Ice Dragon — "the glacial dragon" pocket universe.
+// Ice Dragon — "the glacial dragon" pocket universe, now PvP
+// (Merlin, Dec 25 2026): pick a friend and set the dragon on
+// them anywhere in Olympus. It finds them by presence realm
+// and flies there (lib/hunters/navigation); the root-mounted
+// HunterOverlay brings it onto their screen to fight.
 // Port of highland88999-commits/Ice-Dragon. Cinematic flow: tap to begin,
 // tap to descend to the ice floor, then touch-and-hold the dragon to wake
 // it. At full wakefulness the dragon takes a flight loop around the glacier.
@@ -12,12 +16,17 @@ import { grantAchievement } from '@/lib/achievements/award';
 import AchievementBanner from '@/components/achievements/AchievementBanner';
 import { createMachine, STATES } from './stateMachine.js';
 import { createIceDragonScene } from './scene.js';
+import { fetchFriends } from '@/lib/friends';
+import { realmLabel } from '@/lib/hunters/navigation';
 
 const RING_C = 2 * Math.PI * 52; // progress ring circumference (r=52)
 
 // --- DIONYSUS interior treatment ---
 const ID_BG = '/images/ice-dragon/bg.webp';
 const ICE_TILE = '/images/shared/ice-crystal-tile.webp';
+const ID_PANEL = '/textures/worlds-creatures-dark/ice-dragon-panel.jpg';
+const ID_ORBS = '/textures/worlds-creatures-dark/ice-dragon-orbs.jpg';
+const ID_LETTER = '/textures/worlds-creatures-dark/ice-dragon-letter.jpg';
 function IceGlyph({ size = 40, className = '' }) {
   // Abstract glacial-dragon spark: no text, inline SVG, zero image weight.
   return (
@@ -51,6 +60,12 @@ export default function IceDragonPage() {
   const [reducedMotion, setReducedMotion] = useState(false);
   const [altitude, setAltitude] = useState(800);
   const [awakeBanner, setAwakeBanner] = useState(false);
+  // PvP hunt (Dec 25): friends picker + outgoing hunt status.
+  const [pvpOpen, setPvpOpen] = useState(false);
+  const [friends, setFriends] = useState(null); // null = loading
+  const [pvpNote, setPvpNote] = useState('');
+  const [outgoing, setOutgoing] = useState(null);
+  const [sendingId, setSendingId] = useState(null);
 
   const [celebrateKey, setCelebrateKey] = useState(null); // achievement celebration
   const flightsRef = useRef(0);
@@ -73,6 +88,71 @@ export default function IceDragonPage() {
     flightsRef.current += 1;
     award('ice-dragon-sky-rider');
     if (flightsRef.current >= 5) award('ice-dragon-glacier-king');
+  };
+
+  const loadPvp = async () => {
+    const token = await getToken();
+    if (!token) {
+      setFriends([]);
+      setPvpNote('Sign in first — the dragon hunts for signed-in riders, and only their friends.');
+      return;
+    }
+    try {
+      const [f, h] = await Promise.all([
+        fetchFriends(token).catch(() => ({ friends: [] })),
+        fetch('/api/ice-dragon/hunt', {
+          cache: 'no-store', headers: { Authorization: `Bearer ${token}` },
+        }).then((r) => (r.ok ? r.json() : { hunts: [] })).catch(() => ({ hunts: [] })),
+      ]);
+      setFriends(f.friends || []);
+      setOutgoing((h.hunts || []).find((x) => x.role === 'sender' && x.active) || null);
+      setPvpNote((f.friends || []).length
+        ? 'Pick a friend. The dragon finds them wherever they are in Olympus and flies to them.'
+        : 'No friends yet — add friends first, then set the dragon on them.');
+    } catch {
+      setFriends([]);
+      setPvpNote('Could not load your friends. Try again in a moment.');
+    }
+  };
+
+  const sendDragon = async (friend) => {
+    const token = await getToken();
+    if (!token) { setPvpNote('Sign in first.'); return; }
+    setSendingId(friend.user_id);
+    try {
+      const res = await fetch('/api/ice-dragon/hunt', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ friend_id: friend.user_id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'The dragon could not take flight.');
+      setOutgoing(data.hunt || null);
+      setPvpNote(data.target_online
+        ? `The dragon is flying to ${friend.display_name} in ${realmLabel(data.target_realm || '/')} — it will land on their screen.`
+        : `${friend.display_name} is offline. The dragon waits and tracks them when they return to Olympus.`);
+    } catch (e) {
+      setPvpNote(e.message || 'The dragon could not take flight.');
+    } finally {
+      setSendingId(null);
+    }
+  };
+
+  const recallDragon = async () => {
+    if (!outgoing) return;
+    const token = await getToken();
+    if (!token) return;
+    try {
+      await fetch('/api/ice-dragon/hunt', {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hunt_id: outgoing.id, outcome: 'recalled', realm: '/ice-dragon' }),
+      });
+      setOutgoing(null);
+      setPvpNote('Dragon recalled. It returns to the glacier.');
+    } catch {
+      setPvpNote('Recall did not land — the hunt will end on its own.');
+    }
   };
 
   useEffect(() => {
@@ -303,6 +383,100 @@ export default function IceDragonPage() {
             <IceGlyph size={16} />
             Keep watching
           </button>
+        </div>
+      )}
+
+      {/* PvP orb — plain circle, bottom-left, clear of the
+          altitude panel (bottom-right) and the back button. */}
+      <button
+        type="button"
+        aria-label="PvP — set the dragon on a friend"
+        onClick={() => { setPvpOpen((v) => !v); if (!pvpOpen) loadPvp(); }}
+        className="absolute bottom-6 left-4 z-30 flex h-16 w-16 items-center justify-center rounded-full border border-cyan-200/70 text-[11px] font-black tracking-widest text-white shadow-[0_10px_30px_rgba(0,0,0,0.55)]"
+        style={{
+          backgroundImage: `linear-gradient(rgba(4,40,60,0.4), rgba(4,40,60,0.4)), url(${ID_ORBS})`,
+          backgroundSize: 'cover', touchAction: 'manipulation',
+        }}
+      >
+        PvP
+      </button>
+
+      {pvpOpen && (
+        <div
+          className="absolute bottom-24 left-4 z-30 max-h-[62vh] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-cyan-300/40 px-4 py-3 shadow-[0_18px_50px_rgba(0,0,0,0.65)]"
+          style={{
+            backgroundImage: `linear-gradient(rgba(2,12,22,0.82), rgba(2,12,22,0.82)), url(${ID_PANEL})`,
+            backgroundSize: 'cover', touchAction: 'pan-y',
+          }}
+        >
+          <div
+            className="text-sm font-black tracking-[0.2em]"
+            style={{
+              backgroundImage: `url(${ID_LETTER})`, backgroundSize: 'cover',
+              WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent',
+            }}
+          >
+            SET THE DRAGON ON A FRIEND
+          </div>
+          <p className="mt-1 text-xs leading-relaxed text-cyan-50/90">{pvpNote || 'Loading your friends…'}</p>
+          {outgoing && (
+            <div className="mt-3 rounded-xl border border-cyan-300/30 bg-black/40 px-3 py-2">
+              <div className="text-xs font-bold text-cyan-100">
+                Hunting {outgoing.target_name}
+                {outgoing.target_realm ? ` · last seen in ${realmLabel(outgoing.target_realm)}` : ''}
+              </div>
+              <button
+                type="button"
+                onClick={recallDragon}
+                className="mt-2 min-h-[44px] rounded-full border border-cyan-300/50 px-4 text-xs font-black tracking-widest text-cyan-100"
+                style={{ touchAction: 'manipulation' }}
+              >
+                RECALL DRAGON
+              </button>
+            </div>
+          )}
+          <div className="mt-3 space-y-2">
+            {(friends || []).map((friend) => (
+              <div
+                key={friend.user_id}
+                className="flex items-center gap-3 rounded-xl border border-white/10 bg-black/40 px-3 py-2"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`h-2.5 w-2.5 shrink-0 rounded-full ${friend.online ? 'bg-emerald-300' : 'bg-zinc-500'}`}
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-bold text-white">{friend.display_name}</span>
+                  <span className="block truncate text-[11px] text-cyan-100/80">
+                    {friend.online
+                      ? `Online${friend.realm ? ` in ${realmLabel(friend.realm)}` : ''}`
+                      : 'Offline — dragon tracks them on return'}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  disabled={sendingId === friend.user_id || !!outgoing}
+                  onClick={() => sendDragon(friend)}
+                  className="min-h-[44px] shrink-0 rounded-full border border-cyan-200/60 px-3 text-[11px] font-black tracking-wider text-white disabled:opacity-40"
+                  style={{
+                    backgroundImage: `linear-gradient(rgba(4,40,60,0.35), rgba(4,40,60,0.35)), url(${ID_ORBS})`,
+                    backgroundSize: 'cover', touchAction: 'manipulation',
+                  }}
+                >
+                  {sendingId === friend.user_id ? 'FLYING…' : 'HUNT'}
+                </button>
+              </div>
+            ))}
+            {friends !== null && friends.length === 0 && (
+              <p className="text-xs text-cyan-50/80">
+                Add friends from Messages or a profile, then come back and set the dragon on them.
+              </p>
+            )}
+          </div>
+          <p className="mt-3 text-[11px] leading-relaxed text-cyan-100/70">
+            They can fight it off or dodge its frost breath. If it catches them, it carries
+            them to the Land of the Dead. Changing worlds does not shake it.
+          </p>
         </div>
       )}
 
