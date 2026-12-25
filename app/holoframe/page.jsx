@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import shellEngine from '../terminal/engine.js';
 import registry from '@/lib/tools/registry.js';
-import { wrapPlate } from '@/lib/holoframe/wraps.js';
+import { wrapPlate, wrapText, wrapOrb } from '@/lib/holoframe/wraps.js';
 import ElevatorCarousel from '@/components/holoframe/ElevatorCarousel.jsx';
 import { supabase } from '@/lib/supabase';
 const { MONITOR_TOOLS, MAX_MONITORS, MODES, makeMonitor, addMonitor, removeMonitor,
@@ -21,7 +21,7 @@ const CSS = `
 .hf-sub{font-size:.72rem;letter-spacing:.14em;color:#bfe9f5;text-transform:uppercase}
 .hf-orbwrap{display:inline-flex;flex-direction:column;align-items:center;gap:3px}
 .hf-orb{width:50px;height:50px;border-radius:50%;border:2px solid rgba(34,211,238,.7);background:#0a1a26;color:#a5f3fc;font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center}
-.hf-orb:active,.hf-orb.on{background:#22d3ee;color:#04202b;box-shadow:0 0 16px rgba(34,211,238,.85)}
+.hf-orb:active,.hf-orb.on{filter:brightness(1.65);color:#eaffff;box-shadow:0 0 16px rgba(34,211,238,.85)}
 .hf-orb:disabled{opacity:.35}
 .hf-orblabel{font-size:.62rem;letter-spacing:.06em;text-transform:uppercase;color:#e0f7ff;text-align:center;max-width:70px}
 .hf-stage{flex:1;min-height:0;display:flex;flex-direction:column;gap:14px;padding:14px;overflow-y:auto}
@@ -29,7 +29,7 @@ const CSS = `
 .hf-monitor.max{min-height:0}
 .hf-mhead{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.16);flex-wrap:wrap}
 .hf-mname{font-weight:800;letter-spacing:.1em;text-transform:uppercase;font-size:.85rem;margin-right:auto}
-.hf-mbody{flex:1;min-height:0;position:relative;background:#05141f}
+.hf-mbody{flex:1;min-height:0;position:relative}
 .hf-mbody iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
 .hf-picker{position:absolute;inset:0;overflow-y:auto;padding:16px;z-index:5}
 .hf-picker h3{margin:0 0 12px;letter-spacing:.14em;text-transform:uppercase;font-size:.9rem}
@@ -42,7 +42,7 @@ const CSS = `
 `;
 function Orb({ label, glyph, onClick, on, disabled }) {
   return (<span className="hf-orbwrap">
-    <button type="button" className={'hf-orb' + (on ? ' on' : '')} onClick={onClick} disabled={disabled} aria-label={label}>{glyph}</button>
+    <button type="button" className={'hf-orb' + (on ? ' on' : '')} style={wrapOrb()} onClick={onClick} disabled={disabled} aria-label={label}>{glyph}</button>
     <span className="hf-orblabel">{label}</span></span>);
 }
 function MiniShell({ index, accent }) {
@@ -137,11 +137,11 @@ export default function HoloframePage() {
   const pickRoute = (m, route, name) => { setMonitors(setMonitorRoute(monitors, m.id, route, name)); setPickingId(null); setActiveId(m.id); };
   const pickTool = (m, key) => { setMonitors(setMonitorTool(monitors, m.id, key)); setPickingId(null); setActiveId(m.id); };
   return (
-    <div className="hf-root"><style>{CSS}</style>
+    <div className="hf-root" style={wrapPlate('star-plate', 0.42)}><style>{CSS}</style>
       <header className="hf-head" style={wrapPlate('hero-plate')}>
         <div>
-          <div className="hf-title">HOLOFRAME</div>
-          <div className="hf-sub">{monitors.length} of {MAX_MONITORS} frames · every frame opens the Floor Directory</div>
+          <div className="hf-title" style={wrapText('letter-wrap')}>HOLOFRAME</div>
+          <div className="hf-sub" style={wrapText('letter-wrap', 'rgba(210,246,255,0.45)')}>{monitors.length} of {MAX_MONITORS} frames · every frame opens the Floor Directory</div>
         </div>
         <Orb label="Tools" glyph="⌂" onClick={() => router.push('/tools')} />
         <Orb label="Add" glyph="+" onClick={add} disabled={monitors.length >= MAX_MONITORS} />
@@ -157,10 +157,10 @@ export default function HoloframePage() {
           const shown = visibleIds.has(m.id);
           return (
             <section key={m.id} className={'hf-monitor' + (maxId === m.id ? ' max' : '')}
-              style={{ display: shown ? 'flex' : 'none', borderColor: ACCENTS[i % ACCENTS.length] }}
+              style={{ display: shown ? 'flex' : 'none', ...wrapPlate(maxId === m.id ? 'max-plate' : 'frame-plate', 0.8), borderColor: ACCENTS[i % ACCENTS.length] }}
               aria-label={'Frame ' + (i + 1) + ' ' + nameOf(m)}>
               <div className="hf-mhead" style={wrapPlate('frame-plate')}>
-                <span className="hf-mname" style={{ color: ACCENTS[i % ACCENTS.length] }}>
+                <span className="hf-mname" style={wrapText('letter-wrap', ACCENTS[i % ACCENTS.length] + '59')}>
                   {i + 1} · {nameOf(m)}</span>
                 <Orb label="Tool" glyph="▦" on={pickingId === m.id}
                   onClick={() => setPickingId(pickingId === m.id ? null : m.id)} />
@@ -197,14 +197,14 @@ export default function HoloframePage() {
       </main>
       {docked.length > 0 && (
         <div className="hf-dock" style={wrapPlate('dock-plate')}>
-          <span className="hf-docklabel">Dock</span>
+          <span className="hf-docklabel" style={wrapText('letter-wrap', 'rgba(210,246,255,0.45)')}>Dock</span>
           {docked.map((m) => (
             <Orb key={m.id} label={toolOf(m).name} glyph="▣"
               onClick={() => { setMonitors(setMinimized(monitors, m.id, false)); setActiveId(m.id); }} />
           ))}
         </div>
       )}
-      <footer className="hf-foot" style={wrapPlate('carousel-plate')}>
+      <footer className="hf-foot" style={wrapPlate(mode === 'stacked' ? 'stacked-plate' : mode === 'carousel' ? 'carousel-plate' : 'frame-plate')}>
         <Orb label="Single" glyph="▭" on={mode === 'single'} onClick={() => { setMode('single'); setMaxId(null); }} />
         <Orb label="Carousel" glyph="↻" on={mode === 'carousel'} onClick={() => { setMode('carousel'); setMaxId(null); }} />
         <Orb label="Stacked" glyph="☰" on={mode === 'stacked'} onClick={() => { setMode('stacked'); setMaxId(null); }} />
