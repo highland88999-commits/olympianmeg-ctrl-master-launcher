@@ -1,1009 +1,676 @@
-// app/argo/page.jsx — ARGO: Fleet Command over the real Earth.
-//
-// A hybrid of omega-fleet (fleet command) and the launcher's photorealistic
-// Earth (Google 3D Tiles). Pick a skycraft, pick a destination, launch it and
-// watch it fly a great-circle route over the real planet. Follow-cam included.
-//
-// Honesty rules:
-// - Layer badge always says what the globe is: "Photorealistic · Google"
-//   when Google's tiles are live, "Stylized Earth — photorealistic tiles
-//   unavailable" when they are not. Never a blank screen, never a fake label.
-// - No telemetry, no phone-home, no network calls except Google's tile
-//   session (minted server-side; the API key never reaches the browser).
-// - Reduced motion: flights jump-cut to the destination, no auto-rotation,
-//   static composition.
+// app/argo/page.jsx — ARGO: one combined 3D world (Merlin,
+// Dec 24 2026). Map tiling is gone. Every city Olympus has built
+// stands on one continuous landmass, blended together by the lands
+// between them, creatures roaming those lands. The Argo carries
+// cargo city to city; space-pirate crews of roster characters raid
+// her on the way. Fight them on your deck or grapple over to
+// theirs — fall and you die, respawn back where you were, and lose
+// 10 souls. No souls? You owe Olympus. Negative balances, funny
+// and friendly, costing nothing real.
 
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { useSceneContextGuard } from '@/components/SceneContextGuard';
-import { OrbitControls, Line } from '@react-three/drei';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import StreetEarth from '@/components/argo/StreetEarth';
-import StreetScene from '@/components/argo/StreetScene';
-import { useVortexTravel } from '@/components/VortexTravel';
-import { getLiquidGold } from '@/lib/argo-street';
-import StylizedGlobe from '@/components/argo/StylizedGlobe';
-import { FLEET, fleetByKey } from '@/components/argo/VehicleArchetypes';
-import TronRider from '@/components/nova/TronRider';
-import ControlsCore from '@/components/world/ControlsCore';
-import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
-import { fx } from '@/lib/fx';
-import { HermesPanelTexture } from '@/components/hermes-ui/HermesUi';
 import {
-  FastForwardIcon, BikeIcon, WingIcon, StepsIcon, PlayIcon, PauseIcon,
-  OrbitIcon, ArrowUpIcon, ArrowDownIcon, RocketIcon, EyeIcon, AnchorIcon,
-} from '@/lib/hermes-icons';
+  ARGO_CITIES, ARGO_CAUSEWAYS, ARGO_CREATURES, FIGHT_LAW,
+  cityByKey, pirateCrewForVoyage, raidOnVoyage,
+  applyFallToSouls, applyCargoPayToSouls, soulDebtLine,
+} from '@/lib/argo/world';
+import { CHARACTERS } from '@/lib/characters/roster';
 
-// HERMES treatment: inline-flex icon+label wrapper for HUD buttons.
-const HIcon = ({ children }) => (
-  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>{children}</span>
-);
-import {
-  DESTINATIONS,
-  HOME_KEY,
-  destinationByKey,
-  hubUnit,
-  angleBetween,
-  easeInOut,
-  flightDuration,
-  flightPosition,
-  parkedPosition,
-  latLonToHub,
-} from '@/lib/argo-flight';
+const SOULS_KEY = 'argo-souls-v1';
+const SEA_WRAP = '/textures/ocean/ocean.jpg';
+const SKY_WRAP = '/textures/battleship/battleship-ocean-skybox.jpg';
+const HULL_WRAP = '/textures/worlds-water-nature/abyssal-voyage-panel.jpg';
 
-const TITLE = 'ARGO — Fleet Command';
-const VEHICLE_SCALE = 2.2;
+function characterName(id) {
+  const c = CHARACTERS.find((x) => x.id === id);
+  return c ? c.name : id;
+}
 
-// Deep-link: /argo?lat=53.55&lon=-113.49&mode=walk&label=Edmonton drops
-// straight into the street world at those coordinates (used by the hub
-// Earth's "street level" button). Client-only read: safe under SSR.
-function readDeepLink() {
-  if (typeof window === 'undefined') return null;
+function loadSouls() {
   try {
-    const q = new URLSearchParams(window.location.search);
-    const lat = Number(q.get('lat'));
-    const lon = Number(q.get('lon'));
-    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
-    if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
-    const mode = q.get('mode');
-    return {
-      lat,
-      lon,
-      label: (q.get('label') || '').slice(0, 60) || 'Dropped pin',
-      mode: mode === 'walk' || mode === 'fly' || mode === 'ride' ? mode : null,
-    };
-  } catch {
-    return null;
+    const raw = window.localStorage.getItem(SOULS_KEY);
+    const n = raw ? JSON.parse(raw).balance : 0;
+    return Number.isFinite(n) ? Math.floor(n) : 0;
+  } catch { return 0; }
+}
+
+function saveSouls(balance) {
+  try { window.localStorage.setItem(SOULS_KEY, JSON.stringify({ balance })); } catch {}
+}
+
+// Mirrored wrap material — the house wrap law.
+function wrapMat(loader, url, tint, rx = 2, ry = 2) {
+  const tex = loader.load(url);
+  tex.wrapS = THREE.MirroredRepeatWrapping;
+  tex.wrapT = THREE.MirroredRepeatWrapping;
+  tex.repeat.set(rx, ry);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({
+    map: tex, emissiveMap: tex, emissive: new THREE.Color(tint),
+    emissiveIntensity: 0.32, roughness: 0.85, metalness: 0.05,
+  });
+}
+
+function nameSprite(text, color = '#ffffff') {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 96;
+  const g = c.getContext('2d');
+  g.font = 'bold 52px system-ui, sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.shadowColor = 'rgba(0,0,0,0.9)'; g.shadowBlur = 10;
+  g.fillStyle = color;
+  g.fillText(text.toUpperCase(), 256, 48);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  sp.scale.set(90, 17, 1);
+  return sp;
+}
+
+// A roster character standing on a deck: wrapped body, their own
+// preview card for a face, name overhead.
+function crewFigure(loader, id, accent) {
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.55, 1.1, 4, 10),
+    wrapMat(loader, HULL_WRAP, accent, 1, 1),
+  );
+  body.position.y = 1.15;
+  group.add(body);
+  const card = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.5, 1.9),
+    new THREE.MeshBasicMaterial({ map: loader.load(`/characters/${id}.png`), transparent: true, side: THREE.DoubleSide }),
+  );
+  card.position.set(0, 1.5, 0.62);
+  group.add(card);
+  const label = nameSprite(characterName(id), accent);
+  label.scale.set(11, 2.1, 1);
+  label.position.y = 3.4;
+  group.add(label);
+  return group;
+}
+
+// Procedural roaming creature, wrapped.
+function creatureFigure(loader, kind, accent) {
+  const group = new THREE.Group();
+  const mat = wrapMat(loader, HULL_WRAP, accent, 2, 1);
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.7, 1.6, 4, 10), mat);
+  body.rotation.z = Math.PI / 2;
+  body.position.y = 1.3;
+  group.add(body);
+  const head = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.5, 8), mat);
+  head.rotation.z = -Math.PI / 2;
+  head.position.set(1.7, 1.7, 0);
+  group.add(head);
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.4, 2.2, 8), mat);
+  tail.rotation.z = Math.PI / 2;
+  tail.position.set(-2, 1.4, 0);
+  group.add(tail);
+  for (const [lx, lz] of [[0.8, 0.45], [0.8, -0.45], [-0.8, 0.45], [-0.8, -0.45]]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 1.3, 6), mat);
+    leg.position.set(lx, 0.65, lz);
+    group.add(leg);
   }
+  if (kind === 'slimer') {
+    body.rotation.z = 0; body.position.y = 2.2;
+    head.visible = false; tail.visible = false;
+  }
+  return group;
 }
 
-// ---------------------------------------------------------------------------
-// 3D pieces (inside the Canvas)
-// ---------------------------------------------------------------------------
-
-function RouteArc({ fromKey, toKey, visible }) {
-  const points = useMemo(() => {
-    if (!fromKey || !toKey) return [];
-    const pts = [];
-    for (let i = 0; i <= 64; i++) {
-      const p = flightPosition(fromKey, toKey, i / 64);
-      if (p) pts.push(new THREE.Vector3(p.x, p.y, p.z));
-    }
-    return pts;
-  }, [fromKey, toKey]);
-  if (!visible || points.length < 2) return null;
-  return <Line points={points} color="#00f2ff" lineWidth={1} transparent opacity={0.45} />;
-}
-
-function SurfaceMarker({ destKey, color }) {
-  const dest = destinationByKey(destKey);
-  const pos = useMemo(() => {
-    if (!dest) return null;
-    return latLonToHub(dest.lat, dest.lon, 60000);
-  }, [dest]);
-  if (!pos) return null;
-  return (
-    <mesh position={[pos.x, pos.y, pos.z]}>
-      <sphereGeometry args={[0.9, 16, 16]} />
-      <meshBasicMaterial color={color} transparent opacity={0.9} />
-    </mesh>
-  );
-}
-
-// Drives the vehicle: great-circle slerp flight, parked hover, follow-cam.
-// Click/tap the parked vehicle to mount — same action as the Launch button.
-function FlightRig({
-  flightRef,
-  atKey,
-  faceKey,
-  followCam,
-  reduced,
-  snapCamRef,
-  onArrived,
-  onProgress,
-  phase,
-  onMount,
-}) {
-  const group = useRef(null);
-  const { camera } = useThree();
-  const scratch = useMemo(
-    () => ({
-      m: new THREE.Matrix4(),
-      pos: new THREE.Vector3(),
-      up: new THREE.Vector3(),
-      vel: new THREE.Vector3(),
-      pa: new THREE.Vector3(),
-      pb: new THREE.Vector3(),
-      zero: new THREE.Vector3(0, 0, 0),
-      look: new THREE.Vector3(),
-      camGoal: new THREE.Vector3(),
-    }),
-    []
-  );
-  const lastHud = useRef(0);
-
-  useFrame((state, dt) => {
-    const g = group.current;
-    if (!g) return;
-    const s = scratch;
-    const f = flightRef.current;
-    const now = performance.now() / 1000;
-
-    let pos3, vel3;
-    if (f.phase === 'flying' && !f.done) {
-      const raw = Math.min(1, (now - f.start) / f.duration);
-      const t = easeInOut(raw);
-      const p = flightPosition(f.fromKey, f.toKey, t);
-      const eps = 0.004;
-      const pa = flightPosition(f.fromKey, f.toKey, Math.min(1, t + eps));
-      const pb = flightPosition(f.fromKey, f.toKey, Math.max(0, t - eps));
-      pos3 = s.pos.set(p.x, p.y, p.z);
-      vel3 = s.vel.set(pa.x - pb.x, pa.y - pb.y, pa.z - pb.z);
-      if (vel3.lengthSq() < 1e-8) vel3.set(p.x, p.y, p.z);
-      vel3.normalize();
-      if (now - lastHud.current > 0.25) {
-        lastHud.current = now;
-        onProgress(raw);
-      }
-      if (raw >= 1) {
-        f.done = true;
-        f.phase = 'arrived';
-        onProgress(1);
-        onArrived(f.toKey);
-      }
-    } else {
-      // Parked: hover above the current dock with a gentle bob (still air
-      // when reduced motion is on).
-      const p = parkedPosition(atKey);
-      pos3 = s.pos.set(p.x, p.y, p.z);
-      s.up.set(p.x, p.y, p.z).normalize();
-      if (!reduced) {
-        const bob = Math.sin(now * 1.3) * 0.5;
-        pos3.addScaledVector(s.up, bob);
-      }
-      const ahead = flightPosition(atKey, faceKey, 0.02);
-      vel3 = s.vel.set(ahead.x - p.x, ahead.y - p.y, ahead.z - p.z);
-      if (vel3.lengthSq() < 1e-8) vel3.set(-p.z, 0, p.x);
-      vel3.normalize();
-    }
-
-    s.up.copy(pos3).normalize();
-    // Nose (+Z) along velocity, belly toward Earth: Matrix4.lookAt puts +Z
-    // on the eye->target axis, so eye = velocity dir, target = origin.
-    s.m.lookAt(vel3, s.zero, s.up);
-    g.position.copy(pos3);
-    g.quaternion.setFromRotationMatrix(s.m);
-
-    if (followCam && !reduced && f.phase !== 'docked-idle') {
-      s.camGoal.copy(pos3).addScaledVector(vel3, -17).addScaledVector(s.up, 7.5);
-      if (snapCamRef && snapCamRef.current) {
-        // Bike/vehicle loads right in front of the user on launch.
-        camera.position.copy(s.camGoal);
-        snapCamRef.current = false;
-      } else {
-        const step = Math.min(1, Math.max(0, (dt || 0.016) * 2.2));
-        camera.position.lerp(s.camGoal, step);
-      }
-      s.look.copy(pos3).addScaledVector(vel3, 14);
-      camera.lookAt(s.look);
-    }
+function landmark(loader, city) {
+  const group = new THREE.Group();
+  const mat = wrapMat(loader, city.wrap, city.accent, 2, 3);
+  const glow = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(city.accent), emissive: new THREE.Color(city.accent),
+    emissiveIntensity: 0.7, roughness: 0.4,
   });
-
-  const vehicleKey = flightRef.current.vehicleKey || 'skiff';
-  const Vehicle = fleetByKey(vehicleKey).Cmp;
-  // Only the two tron bike ports get a mounted rider; the fleet skycraft
-  // have no open cockpits.
-  const isTronBike = vehicleKey === 'wisp' || vehicleKey === 'comet';
-  // The vehicle is clickable only while parked (dock/arrived) — never mid-flight.
-  const parked = phase === 'dock' || phase === 'arrived';
-  const handleVehicleClick = (e) => {
-    if (e.delta > 10) return; // orbit-drag, not a tap
-    if (parked && onMount) onMount();
-  };
-  const showPointer = (e) => {
-    e.stopPropagation();
-    document.body.style.cursor = 'pointer';
-  };
-  const hidePointer = () => {
-    document.body.style.cursor = '';
-  };
-  return (
-    <group ref={group} scale={VEHICLE_SCALE}>
-      <group
-        onClick={parked ? handleVehicleClick : undefined}
-        onPointerOver={parked ? showPointer : undefined}
-        onPointerOut={parked ? hidePointer : undefined}
-      >
-        {/* generous invisible touch target around the vehicle */}
-        {parked && (
-          <mesh>
-            <sphereGeometry args={[3.2, 12, 12]} />
-            <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-          </mesh>
-        )}
-        <Vehicle color={fleetByKey(vehicleKey).color} />
-        {isTronBike && <TronRider bikeKey={vehicleKey} reduced={reduced} />}
-      </group>
-    </group>
-  );
-}
-
-function ArgoScene({
-  flightRef,
-  atKey,
-  faceKey,
-  phase,
-  routeFrom,
-  routeTo,
-  showRoute,
-  followCam,
-  reduced,
-  layer,
-  snapCamRef,
-  onTilesActive,
-  onTilesInactive,
-  onTilesRenderer,
-  onArrived,
-  onProgress,
-  onMount,
-  streetActive,
-  streetLat,
-  streetLon,
-  streetSceneProps,
-}) {
-  return (
-    <>
-      <ambientLight intensity={streetActive ? 0.4 : 0.5} />
-      {!streetActive && <directionalLight position={[90, 45, 70]} intensity={1.6} />}
-      {/* Photorealistic tiles when Google delivers; honest stylized globe otherwise.
-          The stylized globe sits at 54.85 (inside the 55-unit tile globe) so the
-          two never z-fight during handoff. In street mode the SAME tileset is
-          re-rooted to a local meter frame (x = east, y = up, z = south). */}
-      <StreetEarth
-        mode={streetActive ? 'street' : 'globe'}
-        lat={streetLat}
-        lon={streetLon}
-        onActive={onTilesActive}
-        onInactive={onTilesInactive}
-        onRenderer={onTilesRenderer}
-      />
-      {!streetActive && (
-        <>
-          {layer !== 'photorealistic' && <StylizedGlobe />}
-          <RouteArc fromKey={routeFrom} toKey={routeTo} visible={showRoute} />
-          <SurfaceMarker destKey={atKey} color="#34d399" />
-          {routeTo && routeTo !== atKey && <SurfaceMarker destKey={routeTo} color="#00f2ff" />}
-          <FlightRig
-            flightRef={flightRef}
-            atKey={atKey}
-            faceKey={faceKey}
-            followCam={followCam && phase !== 'dock'}
-            reduced={reduced}
-            snapCamRef={snapCamRef}
-            onArrived={onArrived}
-            onProgress={onProgress}
-            phase={phase}
-            onMount={onMount}
-          />
-          {!(followCam && phase !== 'dock') && (
-            <OrbitControls
-              enablePan={false}
-              minDistance={70}
-              maxDistance={320}
-              enableDamping={false}
-            />
-          )}
-        </>
-      )}
-      {streetActive && streetSceneProps && <StreetScene {...streetSceneProps} />}
-    </>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Street-level: descent rig, HUD, joystick
-// ---------------------------------------------------------------------------
-
-const DESCENT_MS = 14000;
-
-// Cinematic orbit-to-street dive. Skippable via the haze overlay; reduced
-// motion jumps straight to the street (handled by the caller).
-function DescentRig({ lat, lon, onDone }) {
-  const { camera } = useThree();
-  const start = useRef(null);
-  const t0 = useRef(0);
-  const done = useRef(false);
-  const target = useMemo(() => {
-    const p = latLonToHub(lat, lon, 2600);
-    return new THREE.Vector3(p.x, p.y, p.z);
-  }, [lat, lon]);
-  const goal = useMemo(() => new THREE.Vector3(), []);
-  const look = useMemo(() => new THREE.Vector3(), []);
-  const cb = useRef(onDone);
-  cb.current = onDone;
-
-  useFrame(() => {
-    if (done.current) return;
-    if (!start.current) {
-      start.current = { pos: camera.position.clone() };
-      t0.current = performance.now();
+  if (city.landmark === 'eiffel') {
+    for (let i = 0; i < 4; i++) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 2.2, 46, 6), mat);
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      leg.position.set(Math.cos(a) * 9, 23, Math.sin(a) * 9);
+      leg.rotation.z = Math.cos(a) * 0.22;
+      leg.rotation.x = -Math.sin(a) * 0.22;
+      group.add(leg);
     }
-    const t = Math.min(1, (performance.now() - t0.current) / DESCENT_MS);
-    // Dive profile: slow majestic start, accelerating plunge, soft settle.
-    const eased = t < 0.45 ? 2.2 * t * t : 1 - Math.pow(-2 * t + 2, 2.4) / 2.4;
-    const dive = Math.pow(eased, 2.6);
-    goal.copy(start.current.pos).lerp(target, dive);
-    // Gentle barrel roll on the way down — cinema, not nausea.
-    const roll = Math.sin(t * Math.PI) * 0.35;
-    camera.position.copy(goal);
-    look.set(0, 0, 0);
-    camera.lookAt(look);
-    camera.rotateZ(roll);
-    if (t >= 1) {
-      done.current = true;
-      cb.current();
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(4, 30, 8), glow);
+    spire.position.y = 58; group.add(spire);
+  } else if (city.landmark === 'liberty') {
+    const robe = new THREE.Mesh(new THREE.ConeGeometry(7, 34, 10), mat);
+    robe.position.y = 17; group.add(robe);
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.4, 18, 6), mat);
+    arm.position.set(7, 38, 0); arm.rotation.z = -0.7; group.add(arm);
+    const torch = new THREE.Mesh(new THREE.SphereGeometry(3.2, 12, 12), glow);
+    torch.position.set(13, 46, 0); group.add(torch);
+  } else if (city.landmark === 'kremlin') {
+    for (let i = 0; i < 5; i++) {
+      const tower = new THREE.Mesh(new THREE.CylinderGeometry(4, 5, 26 + i * 3, 8), mat);
+      tower.position.set((i - 2) * 13, 13 + i * 1.5, (i % 2) * 8 - 4);
+      group.add(tower);
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(5, 12, 10), glow);
+      dome.scale.y = 1.5;
+      dome.position.set((i - 2) * 13, 30 + i * 3, (i % 2) * 8 - 4);
+      group.add(dome);
     }
-  });
-  return null;
+  } else if (city.landmark === 'big-ben') {
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(9, 52, 9), mat);
+    tower.position.y = 26; group.add(tower);
+    const clock = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.4, 1, 20), glow);
+    clock.rotation.x = Math.PI / 2; clock.position.set(0, 44, 4.8); group.add(clock);
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(5, 18, 4), mat);
+    spire.position.y = 61; group.add(spire);
+  } else if (city.landmark === 'babel-tower') {
+    for (let i = 0; i < 6; i++) {
+      const tier = new THREE.Mesh(new THREE.CylinderGeometry(26 - i * 3.6, 28 - i * 3.6, 11, 14), mat);
+      tier.position.y = 5.5 + i * 11; group.add(tier);
+    }
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(3.6, 12, 12), glow);
+    beacon.position.y = 72; group.add(beacon);
+  } else if (city.landmark === 'truman-dome' || city.landmark === 'aegis-dome') {
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(46, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshStandardMaterial({
+        map: loader.load(city.wrap), transparent: true, opacity: 0.5,
+        emissive: new THREE.Color(city.accent), emissiveIntensity: 0.35,
+        side: THREE.DoubleSide, roughness: 0.3,
+      }),
+    );
+    dome.position.y = 2; group.add(dome);
+  } else if (city.landmark === 'hawkins-sign') {
+    for (const dx of [-14, 14]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 20, 6), mat);
+      post.position.set(dx, 10, 0); group.add(post);
+    }
+    const board = new THREE.Mesh(new THREE.BoxGeometry(36, 10, 1.4), mat);
+    board.position.y = 22; group.add(board);
+    const label = nameSprite('Hawkins', '#fca5a5');
+    label.scale.set(34, 6.4, 1); label.position.set(0, 22, 2); group.add(label);
+  } else {
+    for (let i = 0; i < 5; i++) {
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(10, 44 + i * 9, 10), i % 2 ? glow : mat);
+      tower.position.set((i - 2) * 15, 22 + i * 4.5, (i % 3) * 10 - 10);
+      group.add(tower);
+    }
+  }
+  return group;
 }
 
-const hudBtn = {
-  padding: '10px 14px',
-  borderRadius: 12,
-  background: 'rgba(5,8,16,0.85)',
-  border: '1px solid rgba(255,255,255,0.25)',
-  backdropFilter: 'blur(8px)',
-  color: '#f5f2ea',
-  fontSize: 13,
-  fontWeight: 700,
-  letterSpacing: '0.1em',
-  cursor: 'pointer',
-};
-
-function DescentHaze({ onSkip }) {
-  const [t, setT] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => setT((v) => v + 100), 100);
-    return () => clearInterval(id);
-  }, []);
-  const p = Math.min(1, t / DESCENT_MS);
-  const haze = Math.sin(p * Math.PI); // peaks mid-dive
-  return (
-    <>
-      <img
-        src="/images/argo/bg.webp"
-        alt=""
-        aria-hidden="true"
-        draggable={false}
-        style={{ position: 'absolute', inset: 0, zIndex: 29, width: '100%', height: '100%', objectFit: 'cover', opacity: 0.55, pointerEvents: 'none' }}
-      />
-      <div
-        style={{
-          position: 'absolute', inset: 0, zIndex: 30, pointerEvents: 'none',
-          background: `radial-gradient(ellipse at center, rgba(140,190,255,${0.25 + haze * 0.55}) 0%, rgba(255,240,200,${haze * 0.35}) 55%, rgba(10,20,40,${haze * 0.5}) 100%)`,
-        }}
-      />
-      <div style={{ position: 'absolute', bottom: 90, left: '50%', transform: 'translateX(-50%)', zIndex: 31, textAlign: 'center' }}>
-        <div style={{ color: '#ffd700', letterSpacing: '0.3em', fontSize: 13, marginBottom: 10 }}>
-          ENTERING ATMOSPHERE
-        </div>
-        <div style={{ width: 220, height: 3, background: 'rgba(255,255,255,0.15)', borderRadius: 2, margin: '0 auto' }}>
-          <div style={{ width: `${p * 100}%`, height: '100%', background: '#ffd700', borderRadius: 2 }} />
-        </div>
-        <button onClick={onSkip} style={{ ...hudBtn, marginTop: 16 }}>
-          <HIcon><FastForwardIcon size={13} />SKIP DESCENT</HIcon>
-        </button>
-      </div>
-    </>
-  );
+function shipFigure(loader, accent, pirate = false) {
+  const group = new THREE.Group();
+  const hullMat = wrapMat(loader, HULL_WRAP, pirate ? '#7f1d1d' : accent, 3, 1);
+  const hull = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 1.6, 22, 10), hullMat);
+  hull.rotation.z = Math.PI / 2;
+  hull.scale.z = 0.72;
+  hull.position.y = 2;
+  group.add(hull);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(20, 0.7, 6.4), wrapMat(loader, SEA_WRAP, accent, 3, 1));
+  deck.position.y = 4.6;
+  group.add(deck);
+  for (const mx of [-6, 0, 6]) {
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 13, 6), hullMat);
+    mast.position.set(mx, 11, 0);
+    group.add(mast);
+    const sail = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.4, 7),
+      new THREE.MeshStandardMaterial({
+        map: loader.load(pirate ? SKY_WRAP : SEA_WRAP), side: THREE.DoubleSide,
+        emissive: new THREE.Color(pirate ? '#ef4444' : accent), emissiveIntensity: 0.4,
+        transparent: true, opacity: 0.92,
+      }),
+    );
+    sail.position.set(mx, 11.5, 0);
+    sail.rotation.y = Math.PI / 2;
+    group.add(sail);
+  }
+  // Cargo crates — what the pirates are after.
+  for (let i = 0; i < 4; i++) {
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.2, 2.2),
+      wrapMat(loader, pirate ? SKY_WRAP : '/textures/paris/haussmann-facade.jpg', '#fbbf24', 1, 1));
+    crate.position.set(-3 + i * 2.4, 6, i % 2 ? 1.8 : -1.8);
+    group.add(crate);
+  }
+  const lamp = new THREE.PointLight(pirate ? '#ef4444' : accent, 900, 90, 1.8);
+  lamp.position.y = 14;
+  group.add(lamp);
+  return group;
 }
-
-function StreetHud({
-  destName,
-  gold,
-  sessionFinds,
-  mode,
-  onMode,
-  autopilot,
-  onAutopilot,
-  reduced,
-  controlsRef,
-  onExit,
-}) {
-  return (
-    <>
-      <div
-        style={{
-          position: 'absolute', top: 'max(3.5rem, calc(env(safe-area-inset-top) + 3rem))', left: 14, zIndex: 10,
-          display: 'flex', flexDirection: 'column', gap: 8,
-        }}
-      >
-        <div
-          style={{
-            padding: '8px 14px', borderRadius: 12,
-            background: 'rgba(5,8,16,0.85)', border: '1px solid rgba(255,215,0,0.3)',
-            backdropFilter: 'blur(8px)', color: '#f5f2ea', fontSize: 13, letterSpacing: '0.14em',
-          }}
-        >
-          {destName.toUpperCase()}
-        </div>
-        <div
-          style={{
-            padding: '8px 14px', borderRadius: 12,
-            background: 'rgba(5,8,16,0.85)', border: '1px solid rgba(255,215,0,0.3)',
-            backdropFilter: 'blur(8px)', color: '#ffd700', fontSize: 14, fontWeight: 700,
-          }}
-          title="Liquid gold — 1,000 per bar"
-        >
-          ◆ {gold.toLocaleString()}
-          {sessionFinds > 0 && (
-            <span style={{ color: '#f5f2ea', fontWeight: 400, fontSize: 12 }}>
-              {' '}· +{sessionFinds} bar{sessionFinds === 1 ? '' : 's'} this visit
-            </span>
-          )}
-        </div>
-      </div>
-
-      {/* Shared ControlsCore (Skyscraper template, Dec 21 2026):
-          street level is character 3D (walk / ride / fly), so the
-          fixed stick + INFO/REALM/GRAPPLE replace the bespoke drive
-          joystick and the rectangular top-right buttons. The orbit
-          fleet phase above keeps its own vehicle controls. Realm
-          orbs (mode / tour / orbit / rise / sink) ride as REALM
-          children. Autopilot still owns the rig: nonzero stick
-          input is ignored while it flies, release always zeroes. */}
-      <ControlsCore
-        world="argo"
-        accent="#ffd700"
-        onMove={(x, y) => {
-          if (autopilot && (x !== 0 || y !== 0)) return;
-          controlsRef.current.strafe = x;
-          controlsRef.current.thrust = y;
-        }}
-        infoTitle={`${destName.toUpperCase()} — STREET LEVEL`}
-        info={(
-          <>
-            <p style={{ margin: '6px 0' }}>
-              {mode === 'walk' ? 'On foot in the real city.' : mode === 'fly' ? 'Flying the street grid — RISE / SINK live in the REALM orb.' : 'Riding the tron bike — steering follows your look.'}
-            </p>
-            <p style={{ margin: '6px 0' }}>
-              WASD / arrows to move · drag right side to look · ride the gold ring portals to travel.
-              Mode, tour and orbit live inside the REALM orb.
-            </p>
-          </>
-        )}
-      >
-        <OrbButton accent="#ffd700" size={64} ariaLabel="Switch drive mode" onClick={onMode}>
-          {mode === 'ride' ? <BikeIcon size={16} /> : mode === 'fly' ? <WingIcon size={16} /> : <StepsIcon size={16} />}
-          <OrbLabel>{mode === 'ride' ? 'RIDE' : mode === 'fly' ? 'FLY' : 'WALK'}</OrbLabel>
-        </OrbButton>
-        {!reduced && (
-          <OrbButton accent="#ffd700" size={64} active={autopilot} ariaLabel="Toggle autopilot tour" aria-pressed={autopilot} onClick={onAutopilot}>
-            {autopilot ? <PauseIcon size={14} /> : <PlayIcon size={14} />}
-            <OrbLabel>TOUR</OrbLabel>
-          </OrbButton>
-        )}
-        <OrbButton accent="#ffd700" size={64} ariaLabel="Back to orbit" onClick={onExit}>
-          <OrbitIcon size={15} />
-          <OrbLabel>ORBIT</OrbLabel>
-        </OrbButton>
-        {mode === 'fly' && (
-          <>
-            <OrbButton accent="#ffd700" size={64} ariaLabel="Ascend"
-              onPointerDown={() => { controlsRef.current.vertical = 1; }}
-              onPointerUp={() => { controlsRef.current.vertical = 0; }}
-              onPointerLeave={() => { controlsRef.current.vertical = 0; }}
-              onPointerCancel={() => { controlsRef.current.vertical = 0; }}>
-              <ArrowUpIcon size={16} />
-              <OrbLabel>RISE</OrbLabel>
-            </OrbButton>
-            <OrbButton accent="#ffd700" size={64} ariaLabel="Descend"
-              onPointerDown={() => { controlsRef.current.vertical = -1; }}
-              onPointerUp={() => { controlsRef.current.vertical = 0; }}
-              onPointerLeave={() => { controlsRef.current.vertical = 0; }}
-              onPointerCancel={() => { controlsRef.current.vertical = 0; }}>
-              <ArrowDownIcon size={16} />
-              <OrbLabel>SINK</OrbLabel>
-            </OrbButton>
-          </>
-        )}
-      </ControlsCore>
-    </>
-  );
-}
-
-function TilesFailedPanel({ onBack }) {
-  return (
-    <div
-      style={{
-        position: 'absolute', inset: 0, zIndex: 40, display: 'flex',
-        alignItems: 'center', justifyContent: 'center', background: 'rgba(1,2,4,0.85)', padding: 24,
-      }}
-    >
-      <div style={{ textAlign: 'center', maxWidth: 420 }}>
-        <div style={{ color: '#ffd700', fontSize: 20, letterSpacing: '0.2em', marginBottom: 12 }}>
-          STREET VIEW UNAVAILABLE
-        </div>
-        <div style={{ color: 'rgba(245,242,234,0.7)', fontSize: 14, lineHeight: 1.6, marginBottom: 20 }}>
-          The photorealistic street tiles couldn't be reached right now — check
-          your connection and try again. Nothing was faked in their place.
-        </div>
-        <button onClick={onBack} style={hudBtn}><HIcon><OrbitIcon size={13} />BACK TO ORBIT</HIcon></button>
-      </div>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Page
-// ---------------------------------------------------------------------------
 
 export default function ArgoPage() {
-  // Context-loss guard (fleet rollout 2026-10-15): freeze on loss, heal on
-  // restore, recoverable FEED LOST fallback if the context stays gone.
-  const sceneGuard = useSceneContextGuard({ label: 'ARGO' });
-  const [reduced, setReduced] = useState(false);
-  const [layer, setLayer] = useState('loading'); // loading | photorealistic | stylized
-  const [vehicleKey, setVehicleKey] = useState('skiff');
-  const [atKey, setAtKey] = useState(HOME_KEY); // where the vehicle is parked
-  const [targetKey, setTargetKey] = useState('paris'); // selected destination
-  const [phase, setPhase] = useState('dock'); // dock | flying | arrived | descent | street
-  const [followCam, setFollowCam] = useState(true);
-  const [progress, setProgress] = useState(0);
-  // Street-level state.
-  const [tilesRenderer, setTilesRenderer] = useState(null);
-  const [streetMode, setStreetMode] = useState('ride'); // ride | fly | walk
-  const [autopilot, setAutopilot] = useState(false);
-  const [gold, setGold] = useState(0);
-  const [sessionFinds, setSessionFinds] = useState(0);
-  const controlsRef = useRef({ thrust: 0, strafe: 0, vertical: 0, lookDX: 0, lookDY: 0 });
-  const lookDrag = useRef(null);
-  // Walking into a street portal rides the vortex like every other
-  // entry point (Merlin, 2026-10-29).
-  const { travel, overlay: vortexOverlay } = useVortexTravel();
-  // Snap the follow camera on launch so the vehicle loads right in front.
-  const snapCamRef = useRef(false);
-
-  const flightRef = useRef({
-    phase: 'docked-idle',
-    vehicleKey: 'skiff',
-    fromKey: HOME_KEY,
-    toKey: null,
-    start: 0,
-    duration: 0,
-    done: true,
+  const mountRef = useRef(null);
+  const stateRef = useRef(null);
+  const [hud, setHud] = useState({
+    phase: 'docked', at: 'new-york', dest: 'paris', souls: 0,
+    message: 'The Argo rides at New York. Pick a city, then sail.',
+    pirate: null, playerHp: FIGHT_LAW.playerHealth, pirateHp: 0,
+    deck: 'own', showInfo: false,
   });
-  flightRef.current.vehicleKey = vehicleKey;
+
+  const patch = useCallback((p) => setHud((h) => ({ ...h, ...p })), []);
+
+  // Soul fall: device copy always, server ledger when signed in.
+  const recordFall = useCallback(async () => {
+    const res = applyFallToSouls(loadSouls());
+    saveSouls(res.after);
+    patch({ souls: res.after });
+    try {
+      const token = window.localStorage.getItem('olympus-access-token');
+      await fetch('/api/argo/souls', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ action: 'fall', nonce: `${Date.now()}-${Math.random().toString(36).slice(2)}` }),
+      });
+    } catch {}
+    return res;
+  }, [patch]);
+
+  const recordCargoPay = useCallback((multiplier) => {
+    let balance = loadSouls();
+    for (let i = 0; i < multiplier; i++) balance = applyCargoPayToSouls(balance).after;
+    saveSouls(balance);
+    patch({ souls: balance });
+    return balance;
+  }, [patch]);
 
   useEffect(() => {
-    document.title = TITLE;
-    try {
-      const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-      setReduced(!!(mq && mq.matches));
-    } catch {
-      /* motion stays on */
-    }
-  }, []);
+    patch({ souls: loadSouls() });
+    const mount = mountRef.current;
+    if (!mount) return undefined;
+    const loader = new THREE.TextureLoader();
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(mount.clientWidth, mount.clientHeight);
+    mount.appendChild(renderer.domElement);
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.Fog(0x0b1026, 700, 2600);
+    const camera = new THREE.PerspectiveCamera(58, mount.clientWidth / mount.clientHeight, 0.5, 6000);
 
-  const startFlight = useCallback(
-    (toKey) => {
-      if (toKey === atKey) return;
-      // Mounting a tron bike plays the mount FX pair (engine-up sweep + haptics).
-      const vk = flightRef.current.vehicleKey;
-      if (vk === 'wisp' || vk === 'comet') fx.bikeMount();
-      if (reduced) {
-        // Reduced motion: jump-cut, no animation, static composition.
-        flightRef.current = {
-          phase: 'arrived',
-          vehicleKey: flightRef.current.vehicleKey,
-          fromKey: atKey,
-          toKey,
-          start: 0,
-          duration: 0,
-          done: true,
-        };
-        setAtKey(toKey);
-        setPhase('arrived');
-        setProgress(1);
+    // Sky dome + lights with an ambient floor — nothing fully dark.
+    const sky = new THREE.Mesh(
+      new THREE.SphereGeometry(2800, 24, 16),
+      new THREE.MeshBasicMaterial({ map: loader.load(SKY_WRAP), side: THREE.BackSide }),
+    );
+    scene.add(sky);
+    scene.add(new THREE.HemisphereLight(0xbcd7ff, 0x2a1f3d, 1.15));
+    const sun = new THREE.DirectionalLight(0xfff2d9, 2.2);
+    sun.position.set(600, 900, 300);
+    scene.add(sun);
+
+    // Sea around everything, one blended landmass in the middle.
+    const sea = new THREE.Mesh(new THREE.CircleGeometry(2700, 48),
+      wrapMat(loader, SEA_WRAP, '#0e4d64', 40, 40));
+    sea.rotation.x = -Math.PI / 2;
+    sea.position.y = -2.5;
+    scene.add(sea);
+    const land = new THREE.Mesh(new THREE.CircleGeometry(980, 56),
+      wrapMat(loader, '/textures/worlds-cities-places/truman-panel.jpg', '#365314', 26, 26));
+    land.rotation.x = -Math.PI / 2;
+    scene.add(land);
+
+    // Biome blend patches in the lands between cities.
+    const biomeTints = ['#365314', '#713f12', '#164e63', '#4a044e', '#7f1d1d', '#134e4a'];
+    let seed = 7;
+    const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (let i = 0; i < 90; i++) {
+      const a = rand() * Math.PI * 2;
+      const r = 120 + rand() * 800;
+      const patchMesh = new THREE.Mesh(new THREE.CircleGeometry(40 + rand() * 90, 18),
+        wrapMat(loader, SEA_WRAP, biomeTints[i % biomeTints.length], 4, 4));
+      patchMesh.rotation.x = -Math.PI / 2;
+      patchMesh.position.set(Math.cos(a) * r, 0.15 + i * 0.004, Math.sin(a) * r);
+      scene.add(patchMesh);
+    }
+
+    // Causeways blending city into city.
+    for (const [aKey, bKey] of ARGO_CAUSEWAYS) {
+      const a = cityByKey(aKey); const b = cityByKey(bKey);
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      const road = new THREE.Mesh(new THREE.PlaneGeometry(len, 14),
+        wrapMat(loader, '/textures/nyc/nyc-asphalt-crosswalk.jpg', '#fbbf24', 18, 1));
+      road.rotation.x = -Math.PI / 2;
+      road.rotation.z = -Math.atan2(b.z - a.z, b.x - a.x);
+      road.position.set((a.x + b.x) / 2, 0.5, (a.z + b.z) / 2);
+      scene.add(road);
+    }
+
+    // Cities: wrapped building clusters + landmark + name + dock.
+    for (const city of ARGO_CITIES) {
+      const group = new THREE.Group();
+      group.position.set(city.x, 0, city.z);
+      const facade = wrapMat(loader, city.wrap, city.accent, 1.5, 2.5);
+      for (let i = 0; i < 26; i++) {
+        const a = rand() * Math.PI * 2;
+        const r = 34 + rand() * 95;
+        const h = 14 + rand() * 46;
+        const b = new THREE.Mesh(new THREE.BoxGeometry(11 + rand() * 9, h, 11 + rand() * 9), facade);
+        b.position.set(Math.cos(a) * r, h / 2, Math.sin(a) * r);
+        b.rotation.y = rand() * Math.PI;
+        group.add(b);
+      }
+      group.add(landmark(loader, city));
+      const label = nameSprite(city.name, city.accent);
+      label.position.y = 92;
+      group.add(label);
+      const dock = new THREE.Mesh(new THREE.CylinderGeometry(17, 19, 2.4, 20),
+        wrapMat(loader, SEA_WRAP, city.accent, 3, 1));
+      dock.position.set(0, 1, 150);
+      group.add(dock);
+      scene.add(group);
+    }
+
+    // Trees and rocks scattered through the blended lands.
+    const trunkMat = wrapMat(loader, HULL_WRAP, '#713f12', 1, 2);
+    const canopyMat = wrapMat(loader, SEA_WRAP, '#166534', 2, 2);
+    for (let i = 0; i < 220; i++) {
+      const a = rand() * Math.PI * 2;
+      const r = 90 + rand() * 850;
+      const tree = new THREE.Group();
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.8, 5, 6), trunkMat);
+      trunk.position.y = 2.5; tree.add(trunk);
+      const canopy = new THREE.Mesh(new THREE.ConeGeometry(3.4, 9, 8), canopyMat);
+      canopy.position.y = 9; tree.add(canopy);
+      tree.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+      scene.add(tree);
+    }
+
+    // Creatures roaming the lands between cities.
+    const creatures = [];
+    const creatureAccents = { raptor: '#84cc16', demogorgon: '#ef4444', xenomorph: '#a78bfa', 't-rex': '#f59e0b', slimer: '#4ade80' };
+    for (const spec of ARGO_CREATURES) {
+      for (let i = 0; i < spec.count; i++) {
+        const fig = creatureFigure(loader, spec.key, creatureAccents[spec.key]);
+        fig.scale.setScalar(spec.scale);
+        const a = rand() * Math.PI * 2;
+        const r = 160 + rand() * 700;
+        fig.position.set(Math.cos(a) * r, spec.key === 'slimer' ? 7 : 0, Math.sin(a) * r);
+        scene.add(fig);
+        creatures.push({ fig, spec, heading: rand() * Math.PI * 2, turn: 0 });
+      }
+    }
+
+    // The Argo and (when raiding) the pirate ship.
+    const argo = shipFigure(loader, '#fbbf24');
+    scene.add(argo);
+    const pirateShip = shipFigure(loader, '#ef4444', true);
+    pirateShip.visible = false;
+    scene.add(pirateShip);
+    const crewGroup = new THREE.Group();
+    pirateShip.add(crewGroup);
+    const grappleMat = new THREE.LineBasicMaterial({ color: 0xfbbf24 });
+    const grappleGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+    const grappleLine = new THREE.Line(grappleGeo, grappleMat);
+    grappleLine.visible = false;
+    scene.add(grappleLine);
+
+    const S = {
+      phase: 'docked', at: 'new-york', dest: 'paris', voyage: 0,
+      t: 0, from: null, to: null, raidAt: -1, crew: null,
+      playerHp: FIGHT_LAW.playerHealth, pirateHp: 0, deck: 'own',
+      yaw: 0.6, pitch: 0.42, dist: 150, swing: 0,
+    };
+    stateRef.current = S;
+
+    const dockPos = (key) => {
+      const c = cityByKey(key);
+      return new THREE.Vector3(c.x, 3, c.z + 150);
+    };
+    argo.position.copy(dockPos(S.at));
+
+    S.sail = () => {
+      if (S.phase !== 'docked') return;
+      S.from = dockPos(S.at);
+      S.to = dockPos(S.dest);
+      S.t = 0;
+      S.voyage += 1;
+      S.raidAt = raidOnVoyage(S.voyage, Math.random()) ? 0.45 + Math.random() * 0.2 : -1;
+      S.phase = 'sailing';
+      patch({ phase: 'sailing', message: `Under way for ${cityByKey(S.dest).name}. Cargo aboard — watch the sky lanes.` });
+      try { mount.requestFullscreen?.(); } catch {}
+    };
+
+    S.cycleDest = () => {
+      if (S.phase !== 'docked') return;
+      const keys = ARGO_CITIES.map((c) => c.key).filter((k) => k !== S.at);
+      const idx = keys.indexOf(S.dest);
+      S.dest = keys[(idx + 1) % keys.length];
+      patch({ dest: S.dest, message: `Course set for ${cityByKey(S.dest).name}.` });
+    };
+
+    const startRaid = () => {
+      S.phase = 'raid';
+      S.crew = pirateCrewForVoyage(S.voyage);
+      S.pirateHp = FIGHT_LAW.pirateHealth;
+      S.playerHp = FIGHT_LAW.playerHealth;
+      S.deck = 'own';
+      crewGroup.clear();
+      const ids = [S.crew.captain, ...S.crew.crew];
+      ids.forEach((id, i) => {
+        const fig = crewFigure(loader, id, '#fca5a5');
+        fig.position.set(-6 + i * 4, 5, i % 2 ? 1.6 : -1.6);
+        fig.rotation.y = Math.PI / 2;
+        crewGroup.add(fig);
+      });
+      pirateShip.visible = true;
+      grappleLine.visible = true;
+      patch({
+        phase: 'raid', pirate: S.crew, pirateHp: S.pirateHp,
+        playerHp: S.playerHp, deck: 'own',
+        message: `${S.crew.ship} alongside! Captain ${characterName(S.crew.captain)} wants your cargo. Fight here, or grapple over to theirs.`,
+      });
+    };
+
+    const endVoyage = (arrived) => {
+      pirateShip.visible = false;
+      grappleLine.visible = false;
+      S.phase = 'docked';
+      if (arrived) {
+        S.at = S.dest;
+        const keys = ARGO_CITIES.map((c) => c.key).filter((k) => k !== S.at);
+        S.dest = keys[0];
+      }
+      argo.position.copy(dockPos(S.at));
+      patch({ phase: 'docked', at: S.at, dest: S.dest, pirate: null });
+    };
+
+    S.fight = () => {
+      if (S.phase !== 'raid') return;
+      const law = S.deck === 'own' ? FIGHT_LAW.ownDeck : FIGHT_LAW.theirDeck;
+      S.pirateHp -= FIGHT_LAW.playerHit;
+      S.swing = 1;
+      if (S.pirateHp <= 0) {
+        const balance = recordCargoPay(law.payMultiplier);
+        patch({
+          pirateHp: 0,
+          message: `${S.crew.ship} breaks off and runs! Cargo safe. Delivered to ${cityByKey(S.dest).name} — ${soulDebtLine(balance)}.`,
+        });
+        endVoyage(true);
         return;
       }
-      const ang = angleBetween(hubUnitOf(atKey), hubUnitOf(toKey));
-      flightRef.current = {
-        phase: 'flying',
-        vehicleKey: flightRef.current.vehicleKey,
-        fromKey: atKey,
-        toKey,
-        start: performance.now() / 1000,
-        duration: flightDuration(ang),
-        done: false,
-      };
-      setProgress(0);
-      snapCamRef.current = true; // vehicle loads right in front of the user
-      setPhase('flying');
-    },
-    [atKey, reduced]
-  );
-
-  const handleArrived = useCallback((toKey) => {
-    setAtKey(toKey);
-    setPhase('arrived');
-  }, []);
-
-  const handleProgress = useCallback((p) => setProgress(p), []);
-
-  const recall = useCallback(() => {
-    startFlight(HOME_KEY);
-  }, [startFlight]);
-
-  // --- street-level -------------------------------------------------------
-  const streetActive = phase === 'street';
-  const at = destinationByKey(atKey);
-  const bikeKeyForStreet = vehicleKey === 'comet' ? 'comet' : 'wisp';
-
-  useEffect(() => {
-    if (phase === 'street') setGold(getLiquidGold());
-  }, [phase ]);
-
-  // M cycles street drive mode.
-  useEffect(() => {
-    if (phase !== 'street') return;
-    const h = (e) => {
-      if (e.code === 'KeyM') {
-        setStreetMode((m) => (m === 'ride' ? 'fly' : m === 'fly' ? 'walk' : 'ride'));
-        try { fx.menuMove(); } catch { /* audio unavailable */ }
+      S.playerHp -= FIGHT_LAW.pirateHit;
+      const fell = Math.random() < law.fallChancePerHit || S.playerHp <= 0;
+      patch({ pirateHp: S.pirateHp, playerHp: Math.max(0, S.playerHp) });
+      if (fell) {
+        recordFall().then((res) => {
+          patch({
+            message: res.owedToOlympus > 0
+              ? `Over the side you went. You wake back at ${cityByKey(S.at).name}, 10 souls lighter — you owe Olympus ${res.owedToOlympus}. Funny old ledger, costs nothing real.`
+              : `Over the side you went. You wake back at ${cityByKey(S.at).name}, 10 souls lighter. ${soulDebtLine(res.after)}.`,
+          });
+        });
+        endVoyage(false);
+      } else {
+        patch({ message: `${characterName(S.crew.captain)}'s crew presses in — hold the deck!` });
       }
     };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  }, [phase]);
 
-  const beginDescent = useCallback(() => {
-    try { fx.satelliteDrop(); } catch { /* audio unavailable */ }
-    if (reduced) {
-      setPhase('street'); // reduced motion: no cinematic dive
-    } else {
-      setPhase('descent');
-    }
-  }, [reduced]);
+    S.grapple = () => {
+      if (S.phase !== 'raid') return;
+      S.deck = S.deck === 'own' ? 'theirs' : 'own';
+      S.swing = 1;
+      patch({
+        deck: S.deck,
+        message: S.deck === 'theirs'
+          ? 'You swing across on their grapple line — their deck, their cargo, double pay if you win. Mind the fall.'
+          : 'Back across to your own deck. Safer footing here.',
+      });
+    };
 
-  const exitStreet = useCallback(() => {
-    try { fx.menuBack(); } catch { /* audio unavailable */ }
-    setAutopilot(false);
-    setSessionFinds(0);
-    controlsRef.current = { thrust: 0, strafe: 0, vertical: 0, lookDX: 0, lookDY: 0 };
-    setPhase('dock');
-  }, []);
+    // Drag to look around the ship.
+    let dragging = null;
+    const onDown = (e) => { dragging = { x: e.clientX, y: e.clientY }; };
+    const onMove = (e) => {
+      if (!dragging) return;
+      S.yaw -= (e.clientX - dragging.x) * 0.005;
+      S.pitch = Math.min(1.2, Math.max(0.12, S.pitch + (e.clientY - dragging.y) * 0.004));
+      dragging = { x: e.clientX, y: e.clientY };
+    };
+    const onUp = () => { dragging = null; };
+    renderer.domElement.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
 
-  const streetSceneProps = streetActive
-    ? {
-        destKey: atKey,
-        bikeKey: bikeKeyForStreet,
-        tilesRenderer,
-        reduced,
-        controlsRef,
-        mode: streetMode,
-        autopilot,
-        onAutopilotEnd: () => setAutopilot(false),
-        onGold: (total, finds) => {
-          setGold(total);
-          setSessionFinds(finds);
-        },
-        onPortalEnter: (route, name) => travel(route, name),
+    const clock = new THREE.Clock();
+    let raf = 0;
+    const animate = () => {
+      raf = requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const time = clock.elapsedTime;
+
+      for (const c of creatures) {
+        c.turn -= dt;
+        if (c.turn <= 0) { c.heading += (Math.random() - 0.5) * 1.6; c.turn = 2 + Math.random() * 4; }
+        c.fig.position.x += Math.cos(c.heading) * c.spec.speed * dt;
+        c.fig.position.z += Math.sin(c.heading) * c.spec.speed * dt;
+        const r = Math.hypot(c.fig.position.x, c.fig.position.z);
+        if (r > 920) c.heading += Math.PI;
+        c.fig.rotation.y = -c.heading;
+        c.fig.position.y = c.spec.key === 'slimer' ? 7 + Math.sin(time * 2 + c.heading) * 1.4 : Math.abs(Math.sin(time * 6 + c.heading)) * 0.35;
       }
-    : null;
 
-  const target = destinationByKey(targetKey);
-  const faceKey =
-    phase === 'arrived' ? HOME_KEY : targetKey !== atKey ? targetKey : 'paris';
-  const routeFrom = phase === 'flying' ? flightRef.current.fromKey : atKey;
-  const routeTo = phase === 'flying' ? flightRef.current.toKey : targetKey;
-  const showRoute = phase === 'flying' || (phase === 'dock' && targetKey !== atKey);
+      if (S.phase === 'sailing') {
+        S.t += dt / 26;
+        const t = Math.min(S.t, 1);
+        const pos = S.from.clone().lerp(S.to, t);
+        pos.y += Math.sin(t * Math.PI) * 55 + Math.sin(time * 1.4) * 1.2;
+        argo.position.copy(pos);
+        argo.rotation.y = -Math.atan2(S.to.z - S.from.z, S.to.x - S.from.x);
+        argo.rotation.z = Math.sin(time * 1.1) * 0.05;
+        if (S.raidAt > 0 && t >= S.raidAt) { S.raidAt = -1; startRaid(); }
+        else if (t >= 1) {
+          const balance = recordCargoPay(1);
+          patch({ message: `Clear run — cargo delivered to ${cityByKey(S.dest).name}. ${soulDebtLine(balance)}.` });
+          endVoyage(true);
+        }
+      } else if (S.phase === 'raid') {
+        argo.position.y += Math.sin(time * 1.4) * 0.02;
+        const side = new THREE.Vector3(Math.sin(argo.rotation.y), 0, Math.cos(argo.rotation.y));
+        pirateShip.position.copy(argo.position).addScaledVector(side, 26);
+        pirateShip.position.y = argo.position.y + Math.sin(time * 1.7) * 0.8;
+        pirateShip.rotation.y = argo.rotation.y;
+        pirateShip.rotation.z = Math.sin(time * 1.3) * 0.06;
+        const pts = grappleGeo.attributes.position;
+        pts.setXYZ(0, argo.position.x, argo.position.y + 12, argo.position.z);
+        pts.setXYZ(1, pirateShip.position.x, pirateShip.position.y + 12, pirateShip.position.z);
+        pts.needsUpdate = true;
+        crewGroup.children.forEach((fig, i) => {
+          fig.position.y = 5 + Math.abs(Math.sin(time * 5 + i * 1.7)) * (S.swing > 0 ? 1.6 : 0.5);
+          fig.rotation.y = Math.PI / 2 + Math.sin(time * 3 + i) * 0.4;
+        });
+        S.swing = Math.max(0, S.swing - dt * 1.6);
+      } else {
+        argo.position.y = 3 + Math.sin(time * 1.2) * 0.7;
+        argo.rotation.y += dt * 0.05;
+      }
 
-  const layerLabel =
-    layer === 'photorealistic'
-      ? 'Photorealistic · Google'
-      : layer === 'stylized'
-        ? 'Stylized Earth — photorealistic tiles unavailable'
-        : 'Contacting Google tiles…';
+      const focus = argo.position;
+      const camDist = S.phase === 'raid' ? 62 : S.dist;
+      camera.position.set(
+        focus.x + Math.cos(S.yaw) * Math.cos(S.pitch) * camDist,
+        focus.y + Math.sin(S.pitch) * camDist + 8,
+        focus.z + Math.sin(S.yaw) * Math.cos(S.pitch) * camDist,
+      );
+      camera.lookAt(focus.x, focus.y + 6, focus.z);
+      renderer.render(scene, camera);
+    };
+    animate();
+
+    const onResize = () => {
+      camera.aspect = mount.clientWidth / mount.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(mount.clientWidth, mount.clientHeight);
+    };
+    window.addEventListener('resize', onResize);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      renderer.dispose();
+      mount.removeChild(renderer.domElement);
+    };
+  }, [patch, recordCargoPay, recordFall]);
+
+  const orb = (label, onClick, active = false) => (
+    <button
+      key={label}
+      type="button"
+      onClick={onClick}
+      style={{
+        width: 72, height: 72, borderRadius: '50%', border: '2px solid rgba(251,191,36,0.85)',
+        background: active ? 'rgba(251,191,36,0.9)' : 'rgba(8,12,28,0.82)',
+        color: active ? '#1a1205' : '#fde68a', fontWeight: 800, fontSize: 12,
+        letterSpacing: 0.6, cursor: 'pointer', flex: '0 0 auto',
+      }}
+    >
+      {label}
+    </button>
+  );
 
   return (
-    <div
-      className="fixed inset-0 overflow-hidden bg-black text-white select-none"
-      role="application"
-      aria-label="ARGO — Fleet Command over the real Earth"
-    >
-      <Canvas
-        onCreated={sceneGuard.onCreated}
-        className="absolute inset-0"
-        camera={{ position: [0, 62, 148], fov: 45, near: 0.5, far: 3000 }}
-        gl={{ antialias: true, powerPreference: 'high-performance' }}
-        dpr={[1, 2]}
-      >
-        <color attach="background" args={[streetActive ? '#87aed6' : '#010204']} />
-        <ArgoScene
-          flightRef={flightRef}
-          atKey={atKey}
-          faceKey={faceKey}
-          phase={phase}
-          routeFrom={routeFrom}
-          routeTo={routeTo}
-          showRoute={showRoute}
-          followCam={followCam}
-          reduced={reduced}
-          layer={layer}
-          snapCamRef={snapCamRef}
-          onTilesActive={() => setLayer('photorealistic')}
-          onTilesInactive={() => setLayer('stylized')}
-          onTilesRenderer={setTilesRenderer}
-          onArrived={handleArrived}
-          onProgress={handleProgress}
-          onMount={() => startFlight(targetKey)}
-          streetActive={streetActive}
-          streetLat={at ? at.lat : 0}
-          streetLon={at ? at.lon : 0}
-          streetSceneProps={streetSceneProps}
-        />
-        {phase === 'descent' && at && (
-          <DescentRig lat={at.lat} lon={at.lon} onDone={() => setPhase('street')} />
-        )}
-      </Canvas>
-
-      {/* Descent haze + skip */}
-      {phase === 'descent' && <DescentHaze onSkip={() => setPhase('street')} />}
-
-      {/* Street HUD */}
-      {streetActive && layer === 'photorealistic' && at && (
-        <StreetHud
-          destName={at.name}
-          gold={gold}
-          sessionFinds={sessionFinds}
-          mode={streetMode}
-          onMode={() => {
-            setStreetMode((m) => (m === 'ride' ? 'fly' : m === 'fly' ? 'walk' : 'ride'));
-            try { fx.menuMove(); } catch { /* audio unavailable */ }
-          }}
-          autopilot={autopilot}
-          onAutopilot={() => {
-            setAutopilot((a) => !a);
-            try { fx.menuMove(); } catch { /* audio unavailable */ }
-          }}
-          reduced={reduced}
-          controlsRef={controlsRef}
-          onExit={exitStreet}
-        />
-      )}
-
-      {/* Right-side drag-to-look (street, touch + mouse) */}
-      {streetActive && (
-        <div
-          onPointerDown={(e) => {
-            lookDrag.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
-            e.currentTarget.setPointerCapture(e.pointerId);
-          }}
-          onPointerMove={(e) => {
-            const d = lookDrag.current;
-            if (!d || d.id !== e.pointerId) return;
-            controlsRef.current.lookDX = Math.max(-40, Math.min(40, controlsRef.current.lookDX + (e.clientX - d.x) * 0.4));
-            controlsRef.current.lookDY = Math.max(-24, Math.min(24, controlsRef.current.lookDY + (e.clientY - d.y) * 0.4));
-            d.x = e.clientX;
-            d.y = e.clientY;
-          }}
-          onPointerUp={() => {
-            lookDrag.current = null;
-          }}
-          style={{
-            position: 'absolute', right: 0, top: 0, bottom: 0, width: '42%', zIndex: 5, touchAction: 'none',
-          }}
-          aria-hidden
-        />
-      )}
-
-      {/* Street fallback: tiles failed */}
-      {streetActive && layer === 'stylized' && <TilesFailedPanel onBack={exitStreet} />}
-
-      {/* Header — hidden at street level (the street HUD takes over) */}
-      {!streetActive && (
-      <div className="absolute left-[68px] right-[68px] flex items-start justify-between py-2 pointer-events-none" style={{ top: 'max(3.5rem, calc(env(safe-area-inset-top) + 3rem))' }}>
-        <div className="relative overflow-hidden bg-black/80 backdrop-blur-sm px-4 py-3 border-l-2 border-amber-400/80 max-w-full min-w-0">
-          <HermesPanelTexture opacity={0.12} />
-          <div className="text-[10px] sm:text-[11px] tracking-[0.3em] uppercase text-amber-300/90">
-            Fleet Command
-          </div>
-          <h1 className="text-lg sm:text-2xl font-bold tracking-widest mt-0.5">FLEET COMMAND</h1>
-          <div className="text-[11px] sm:text-xs text-neutral-400 mt-1 tracking-wider">
-            {layerLabel}
-          </div>
-          {phase !== 'dock' && (
-            <div className="text-[11px] sm:text-xs text-neutral-400 mt-0.5 tracking-wider">
-              {phase === 'flying' ? (
-                <>
-                  EN ROUTE — <span className="text-cyan-300 font-bold">{Math.round(progress * 100)}%</span>
-                </>
-              ) : (
-                <>
-                  ON STATION —{' '}
-                  <span className="text-emerald-300 font-bold">{at ? at.name : ''}</span>
-                </>
-              )}
-            </div>
-          )}
+    <div style={{ position: 'fixed', inset: 0, background: '#0b1026', overflow: 'hidden' }}>
+      <div ref={mountRef} style={{ position: 'absolute', inset: 0 }} />
+      <div className="left-[68px] right-[68px]" style={{
+        position: 'absolute', top: 10, zIndex: 5, textAlign: 'center',
+        color: '#fde68a', pointerEvents: 'none',
+      }}>
+        <div style={{ fontWeight: 900, letterSpacing: 3, fontSize: 20 }}>ARGO</div>
+        <div style={{ fontSize: 13, color: '#e2e8f0', maxWidth: 640, margin: '2px auto' }}>{hud.message}</div>
+        <div style={{ fontSize: 13, fontWeight: 700 }}>
+          {cityByKey(hud.at).name} → {cityByKey(hud.dest).name}
+          {' · '}{soulDebtLine(hud.souls)}
+          {hud.phase === 'raid' && ` · You ${hud.playerHp} · Pirates ${hud.pirateHp} · ${hud.deck === 'own' ? 'Your deck' : 'Their deck'}`}
         </div>
       </div>
-      )}
-
-      {/* Staging dock */}
-      {phase === 'dock' && (
-        <div className="absolute bottom-0 left-0 right-0 md:left-6 md:right-auto md:top-1/2 md:-translate-y-1/2 md:bottom-auto md:w-[24rem] pointer-events-auto">
-          <div className="relative bg-zinc-950/90 border border-zinc-800 md:rounded-xl backdrop-blur-md p-4 max-h-[52dvh] md:max-h-[82vh] overflow-y-auto pb-[calc(4.5rem+env(safe-area-inset-bottom))]">
-            <HermesPanelTexture opacity={0.06} />
-            <div className="text-[10px] tracking-[0.3em] uppercase text-amber-300/80 mb-2">
-              Staging dock — {at ? at.name : ''}
-            </div>
-
-            <div className="text-[11px] uppercase tracking-widest text-zinc-500 mb-1">Skycraft</div>
-            <div className="grid grid-cols-1 gap-1.5 mb-3" role="radiogroup" aria-label="Choose skycraft">
-              {FLEET.map((v) => (
-                <button
-                  key={v.key}
-                  role="radio"
-                  aria-checked={vehicleKey === v.key}
-                  onClick={() => setVehicleKey(v.key)}
-                  className={`min-h-[44px] flex items-center gap-3 px-3 py-2 rounded-lg border text-left transition-colors ${
-                    vehicleKey === v.key
-                      ? 'border-amber-400/70 bg-amber-400/10'
-                      : 'border-zinc-800 bg-white/5 hover:bg-white/10'
-                  }`}
-                >
-                  <span
-                    className="w-3 h-3 rounded-full shrink-0"
-                    style={{ backgroundColor: v.color }}
-                    aria-hidden="true"
-                  />
-                  <span>
-                    <span className="block text-sm font-bold tracking-wider truncate">{v.name}</span>
-                    <span className="block text-[11px] text-zinc-400">{v.desc}</span>
-                  </span>
-                </button>
-              ))}
-            </div>
-
-            <div className="text-[11px] uppercase tracking-widest text-zinc-500 mb-1">Destination</div>
-            <div className="grid grid-cols-2 gap-1.5 mb-4" role="radiogroup" aria-label="Choose destination">
-              {DESTINATIONS.filter((d) => d.key !== atKey).map((d) => (
-                <button
-                  key={d.key}
-                  role="radio"
-                  aria-checked={targetKey === d.key}
-                  onClick={() => setTargetKey(d.key)}
-                  className={`min-h-[44px] px-3 py-2 rounded-lg border text-left transition-colors ${
-                    targetKey === d.key
-                      ? 'border-cyan-400/70 bg-cyan-400/10'
-                      : 'border-zinc-800 bg-white/5 hover:bg-white/10'
-                  }`}
-                >
-                  <span className="block text-sm font-bold">{d.name}</span>
-                  <span className="block text-[10px] text-zinc-500">{d.note}</span>
-                </button>
-              ))}
-            </div>
-
-            <button
-              onClick={() => startFlight(targetKey)}
-              disabled={!target || targetKey === atKey}
-              className="w-full min-h-[52px] rounded-xl bg-amber-400 text-black text-base font-black tracking-[0.2em] uppercase disabled:opacity-40 disabled:cursor-not-allowed hover:bg-amber-300 transition-colors"
-            >
-              <HIcon><RocketIcon size={16} />Launch — {target ? target.name : ''}</HIcon>
-            </button>
-            {reduced && (
-              <p className="text-[10px] text-zinc-500 mt-2 tracking-wider">
-                Reduced motion on — flights jump straight to the destination.
-              </p>
-            )}
-          </div>
+      {hud.showInfo && (
+        <div style={{
+          position: 'absolute', top: 96, left: '50%', transform: 'translateX(-50%)',
+          zIndex: 6, maxWidth: 560, width: 'calc(100% - 150px)', maxHeight: '55vh', overflowY: 'auto',
+          background: 'rgba(8,12,28,0.92)', border: '1px solid rgba(251,191,36,0.6)',
+          borderRadius: 16, padding: 16, color: '#e2e8f0', fontSize: 14, lineHeight: 1.55,
+        }}>
+          <strong style={{ color: '#fde68a' }}>One world, every city.</strong> New York, Paris,
+          London, Moscow, Babel, Mega City, Truman, Hawkins and Atlantis stand on one
+          landmass, blended together by the lands between them. Creatures roam those lands.
+          Sail cargo city to city — space-pirate crews of familiar faces raid the Argo on
+          the way. Fight on your deck, or grapple over to theirs for double pay. Fall and
+          you die, wake back where you were, and lose 10 souls. No souls left? You owe
+          Olympus — the ledger goes negative, funny and friendly, costing nothing real.
+          Delivered cargo pays souls back so any debt can be sailed off.
         </div>
       )}
-
-      {/* In-flight / on-station bar */}
-      {(phase === 'flying' || phase === 'arrived') && (
-        <div className="absolute bottom-0 left-0 right-0 flex justify-center pointer-events-none px-4">
-          <div className="relative pointer-events-auto bg-zinc-950/90 border border-zinc-800 rounded-t-xl md:rounded-xl backdrop-blur-md px-4 pt-3 pb-[calc(4.5rem+env(safe-area-inset-bottom))] w-full max-w-xl">
-            <HermesPanelTexture opacity={0.06} />
-            {phase === 'flying' && (
-              <div
-                className="h-1.5 bg-white/10 rounded overflow-hidden mb-3"
-                role="progressbar"
-                aria-valuenow={Math.round(progress * 100)}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-label="Flight progress"
-              >
-                <div
-                  className="h-full bg-gradient-to-r from-cyan-400 to-amber-300 rounded"
-                  style={{ width: `${progress * 100}%` }}
-                />
-              </div>
-            )}
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex rounded-lg overflow-hidden border border-zinc-800" role="group" aria-label="Camera">
-                <button
-                  onClick={() => setFollowCam(true)}
-                  aria-pressed={followCam}
-                  className={`min-h-[44px] px-4 text-xs font-bold tracking-widest uppercase ${
-                    followCam ? 'bg-cyan-400/20 text-cyan-300' : 'text-zinc-400 hover:bg-white/5'
-                  }`}
-                >
-                  <HIcon><EyeIcon size={13} />Follow</HIcon>
-                </button>
-                <button
-                  onClick={() => setFollowCam(false)}
-                  aria-pressed={!followCam}
-                  className={`min-h-[44px] px-4 text-xs font-bold tracking-widest uppercase ${
-                    !followCam ? 'bg-cyan-400/20 text-cyan-300' : 'text-zinc-400 hover:bg-white/5'
-                  }`}
-                >
-                  <HIcon><EyeIcon size={13} />Free</HIcon>
-                </button>
-              </div>
-              {atKey !== HOME_KEY && (
-                <button
-                  onClick={recall}
-                  disabled={phase === 'flying'}
-                  className="min-h-[44px] px-4 rounded-lg border border-amber-400/50 text-amber-300 text-xs font-bold tracking-widest uppercase disabled:opacity-40 hover:bg-amber-400/10 transition-colors"
-                >
-                  <HIcon><AnchorIcon size={13} />Recall to Edmonton</HIcon>
-                </button>
-              )}
-              {phase === 'arrived' && layer === 'photorealistic' && (
-                <button
-                  onClick={beginDescent}
-                  className="min-h-[44px] px-4 rounded-lg bg-amber-400 text-black text-xs font-black tracking-widest uppercase hover:bg-amber-300 transition-colors"
-                >
-                  <HIcon><ArrowDownIcon size={13} />Street level</HIcon>
-                </button>
-              )}
-              <button
-                onClick={() => setPhase('dock')}
-                disabled={phase === 'flying'}
-                className="min-h-[44px] px-4 rounded-lg border border-zinc-700 text-zinc-300 text-xs font-bold tracking-widest uppercase disabled:opacity-40 hover:bg-white/5 transition-colors ml-auto"
-              >
-                <HIcon><AnchorIcon size={13} />Dock</HIcon>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Bottom clearance so content always clears Safari's browser bar */}
-      <div aria-hidden="true" className="absolute bottom-0 left-0 right-0 h-[env(safe-area-inset-bottom)] pointer-events-none" />
-      {vortexOverlay}
+      <div className="flex flex-wrap items-center gap-2" style={{
+        position: 'absolute', bottom: 14, left: 0, right: 0, zIndex: 5,
+        display: 'flex', justifyContent: 'center', padding: '0 76px',
+      }}>
+        {orb('CITY', () => stateRef.current?.cycleDest())}
+        {orb('SAIL', () => stateRef.current?.sail(), hud.phase === 'sailing')}
+        {orb('FIGHT', () => stateRef.current?.fight(), hud.phase === 'raid')}
+        {orb('GRAPPLE', () => stateRef.current?.grapple(), hud.deck === 'theirs')}
+        {orb('INFO', () => patch({ showInfo: !hud.showInfo }))}
+      </div>
     </div>
   );
-}
-
-function hubUnitOf(key) {
-  const d = destinationByKey(key);
-  if (!d) return { x: 1, y: 0, z: 0 };
-  return hubUnit(d.lat, d.lon);
 }
