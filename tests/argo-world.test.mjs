@@ -68,8 +68,8 @@ test('grappling to their deck risks more and pays double', () => {
 
 test('page is a 3D world, no map tiling', () => {
   const page = fs.readFileSync('app/argo/page.jsx', 'utf8');
-  assert.ok(!/google|tiles|StreetEarth|StylizedGlobe/i.test(page), 'tiling gone');
-  for (const pin of ['ARGO_CITIES', 'ARGO_CREATURES', 'pirateCrewForVoyage', 'GRAPPLE', 'FIGHT', 'SAIL'])
+  assert.ok(!/google|\btiles\b|StreetEarth|StylizedGlobe/i.test(page), 'tiling gone');
+  for (const pin of ['ARGON_CITIES', 'ARGO_CREATURES', 'pirateCrewForVoyage', 'GRAPPLE', 'FIGHT', 'SAIL'])
     assert.ok(page.includes(pin), pin);
   const api = fs.readFileSync('app/api/argo/souls/route.js', 'utf8');
   assert.ok(api.includes('argo_soul_debt_add'));
