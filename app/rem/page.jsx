@@ -176,6 +176,13 @@ function Selector({ onSelect }) {
           <h1 style={{ fontSize: 'clamp(2rem, 6vw, 3.2rem)', letterSpacing: 6, margin: '10px 0',
             color: '#f0f', textShadow: '0 0 24px #f0f' }}>Dream Journey</h1>
           <p style={{ color: '#9fc', letterSpacing: 2 }}>CHOOSE A PROVINCE OR TERRITORY</p>
+          <a href="/rem/master-world" aria-label="Open the Master World"
+            style={{ display: 'inline-flex', width: 76, height: 76, borderRadius: '50%',
+              border: '2px solid #2dd4bf', color: '#ccfbf1', textDecoration: 'none',
+              alignItems: 'center', justifyContent: 'center', textAlign: 'center',
+              fontSize: 10, fontWeight: 800, letterSpacing: 1, marginTop: 14,
+              background: 'radial-gradient(circle at 35% 30%, rgba(45,212,191,0.5), rgba(3,3,16,0.92) 72%)' }}>
+            MASTER WORLD</a>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 20 }}>
           {PROVINCES.map((p) => (
