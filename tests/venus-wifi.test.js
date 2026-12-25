@@ -7,6 +7,7 @@
 // no network, no database.
 import { readFileSync } from 'fs';
 import { createHash } from 'node:crypto';
+import { readDeviceConnection, connectionKindWords, speedWords, delayWords, AUTO_SCAN_MS } from '../lib/venus-wifi/device-scan.js';
 import {
   haversineKm,
   bearingDeg,
@@ -46,12 +47,13 @@ const NOW = Date.parse('2026-10-15T12:00:00.000Z');
 const iso = (ms) => new Date(ms).toISOString();
 
 // ---------- console heritage (kept from the original module) ----------
-t('renders the system core header', /SYSTEM_CORE_v3/.test(page));
-t('has waypoint search and scan', /ENTER VECTOR/.test(page) && /Scan/.test(page));
-t('has voice input', /Voice input/.test(page));
-t('has GPS position lock', /Engage GPS \/ Position Lock/.test(page));
-t('has waypoint vault with save', /WAYPOINT VAULT/.test(page) && /Waypoint name/.test(page));
-t('supports route locking', /ROUTE LOCKED/.test(page));
+t('renders the plain Venus Wi-Fi title', /<h1>Venus Wi-Fi<\/h1>/.test(page));
+t('has plain search', /Search saved places and free Wi-Fi/.test(page));
+t('has voice search', /Search by voice/.test(page));
+t('has plain location toggle', /Turn on location/.test(page) && /Turn off location/.test(page));
+t('has saved places with save', /Your saved places/.test(page) && /Name this place/.test(page));
+t('supports route setting in plain words', /Route set/.test(page));
+t('no slash wording in visible copy', !/Engage GPS \/|SYSTEM_CORE|ENTER VECTOR|WAYPOINT VAULT|LOG FREE WIFI|FREE WIFI NEAR YOU/.test(page));
 t('tactical radar is a local canvas', /getContext\('2d'\)/.test(page) && /radar rings|sweep/.test(page));
 t('waypoints persist locally', /venus-waypoints/.test(page));
 t('position is watched live, not one-shot', /watchPosition/.test(page));
@@ -62,17 +64,17 @@ t('page fetches the snapshot endpoint', page.includes('/api/venus-wifi/snapshot'
 t('page fetches nearby spots endpoint', page.includes('/api/venus-wifi/spots?lat='));
 t('page posts contributions to the spots endpoint', /fetch\('\/api\/venus-wifi\/spots', \{\s*method: 'POST'/.test(page));
 t('page confirms via the confirm endpoint', page.includes('/confirm'));
-t('download list call to action present', /Download the WiFi list|Download the latest WiFi list/.test(page));
+t('download list call to action present', /Download the Wi-Fi list|Download the latest Wi-Fi list/.test(page));
 t('download replaces only after checksum verification', /verifySnapshot/.test(page) && /crypto\.subtle/.test(page) && /snapshotCanonicalString/.test(page));
-t('a failed checksum keeps the old list', /YOUR OLD LIST IS KEPT/.test(page));
+t('a failed checksum keeps the old list', /Your old list is kept/.test(page));
 t('monthly refresh prompt exists', /over a month old/.test(page) && /snapshotIsStale/.test(page));
-t('contribute section present with free+open confirmation', /LOG FREE WIFI HERE/.test(page) && /free and needs no password/.test(page));
-t('contribution explains location is taken only when logging', /only taken when you log a spot/.test(page));
-t('location-declined state degrades honestly', /Location is off, so new spots can't be placed/.test(page));
+t('contribute section present with free confirmation', /Add free Wi-Fi here/.test(page) && /free and needs no password/.test(page));
+t('contribution explains location is taken only when adding', /only taken when you add a spot/.test(page));
+t('location-declined state degrades honestly', /Location is off, so new spots cannot be placed/.test(page));
 t('still-here confirm button present', /Still here/.test(page));
-t('proximity banner present', /FREE WIFI NEARBY/.test(page));
+t('proximity banner present in plain words', /Free Wi-Fi nearby/.test(page));
 t('proximity honesty: alerts only while page is open', /while this page is open/.test(page));
-t('guidance mode with big arrow + bearing text', /vw-arrow/.test(page) && /Bearing/.test(page));
+t('guidance mode with big arrow and plain heading text', /vw-arrow/.test(page) && /Head /.test(page));
 t('guidance uses device orientation where available', /deviceorientation/.test(page) && /webkitCompassHeading/.test(page));
 t('12-month drop-off explained on the page', /12 months drop off the map/.test(page));
 t('offline viewing stated plainly', /works with no connection/.test(page));
@@ -239,6 +241,41 @@ t('empty snapshot falls back to generatedAt as version', (() => {
 t('snapshotIsStale: fresh copy is not stale', !snapshotIsStale(iso(NOW), NOW));
 t('snapshotIsStale: 31-day-old copy is stale', snapshotIsStale(iso(NOW - 31 * 86400000), NOW));
 t('snapshotIsStale: missing copy is stale', snapshotIsStale(null, NOW));
+
+// ---------- device auto-scan (Merlin Dec 24 2026) ----------
+t('auto-scan interval is 20 seconds', AUTO_SCAN_MS === 20000);
+t('page auto-scans on open, on a timer, and on connection change',
+  /autoScanRef\.current\(\)/.test(page) && /setInterval/.test(page) && /AUTO_SCAN_MS/.test(page)
+  && /addEventListener\('online'/.test(page) && /addEventListener\('offline'/.test(page)
+  && /visibilitychange/.test(page));
+t('page auto-starts location when the master toggle allows', /startGPS\(true\)/.test(page));
+t('device section in plain words', /Your device right now/.test(page) && /checks on its own every 20 seconds/.test(page));
+t('honest limit stated: phones do not share nearby network names',
+  /do not share the names of nearby Wi-Fi networks/.test(readFileSync('lib/venus-wifi/device-scan.js','utf8')));
+t('scan: wifi connection named in plain words', (() => {
+  const r = readDeviceConnection({ onLine: true, connection: { type: 'wifi', downlink: 25, rtt: 40 } });
+  return r.online && r.kind === 'Wi-Fi' && r.speed === 'fast right now' && r.canNameNetworks === false
+    && r.lines[0].includes('online through Wi-Fi');
+})());
+t('scan: mobile data named', readDeviceConnection({ onLine: true, connection: { type: 'cellular' } }).kind === 'mobile data');
+t('scan: unnamed connection said honestly', (() => {
+  const r = readDeviceConnection({ onLine: true });
+  return r.kind === null && r.lines[0].includes('does not tell web pages');
+})());
+t('scan: offline said plainly with saved list note', (() => {
+  const r = readDeviceConnection({ onLine: false });
+  return !r.online && r.lines[0].includes('offline') && r.lines[1].includes('still works');
+})());
+t('scan: data saver noted', readDeviceConnection({ onLine: true, connection: { saveData: true } }).dataSaver === true);
+t('kind words cover wired and none', connectionKindWords('ethernet') === 'a wired connection' && connectionKindWords('none') === 'no connection' && connectionKindWords('bogus') === null);
+t('speed and delay words', speedWords(0.2) === 'very slow right now' && speedWords(100) === 'very fast right now' && speedWords(0) === null
+  && delayWords(30) === 'answers quickly' && delayWords(900) === 'answers very slowly' && delayWords(null) === null);
+
+// ---------- graphic wraps ----------
+for (const w of ['venus-wifi-hero','venus-wifi-letter','venus-wifi-orbs','venus-wifi-panel']) {
+  t('wrap worn on the page: ' + w, page.includes('/textures/worlds-solar-planets/' + w + '.jpg'));
+}
+t('title and headings wear the letter wrap', /background-clip: text/.test(page));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
