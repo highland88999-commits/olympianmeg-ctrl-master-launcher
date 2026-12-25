@@ -119,14 +119,90 @@ export function createFlight() {
     lightYears: 0,
     steerX: 0,
     steerY: 0,
+    // Movement is the evolution fuel: forward flight plus steering.
+    // It only grows while the ship actually moves, never while paused.
+    movement: 0,
   };
 }
 
-export function stepFlight(flight, dt) {
+export function stepFlight(flight, dt, steerX = 0, steerY = 0) {
   const w = flight.overdrive ? OVERDRIVE_WARP : flight.warp;
   flight.lightYears += lightYearsPerSecond(w) * dt;
+  const steerMag = Math.min(1, Math.hypot(steerX || 0, steerY || 0));
+  flight.movement = (flight.movement || 0)
+    + (speedForWarp(w) + steerMag * 1.5) * Math.max(0, dt);
   // steering eases back to center when released
   flight.steerX *= Math.max(0, 1 - dt * 2.2);
   flight.steerY *= Math.max(0, 1 - dt * 2.2);
   return w;
+}
+
+/**
+ * Evolution law (Merlin Dec 25 2026: "make it evolve as they move").
+ * The universe grows through six forms as movement accumulates.
+ * Thresholds are builder-derived pacing, Merlin to ratify: at warp 5
+ * the first change lands in well under a minute, steering and
+ * overdrive evolve faster, and the final form is a long flight away.
+ * Progress inside a stage is continuous, so the scene is always
+ * visibly becoming the next form instead of jumping between looks.
+ */
+export const EVOLUTION_STAGES = [
+  { name: "Starfield", at: 0 },
+  { name: "Nebula Bloom", at: 45 },
+  { name: "Spiral Galaxies", at: 120 },
+  { name: "Ring Worlds", at: 240 },
+  { name: "Black Hole Heart", at: 420 },
+  { name: "Infinity Bloom", at: 700 },
+];
+
+export function evolutionForMovement(movement) {
+  const m = Math.max(0, movement || 0);
+  let index = 0;
+  for (let i = 0; i < EVOLUTION_STAGES.length; i++) {
+    if (m >= EVOLUTION_STAGES[i].at) index = i;
+  }
+  const stage = EVOLUTION_STAGES[index];
+  const next = EVOLUTION_STAGES[index + 1] || null;
+  const progress = next
+    ? Math.max(0, Math.min(1, (m - stage.at) / (next.at - stage.at)))
+    : 1;
+  return {
+    index,
+    stage,
+    next,
+    progress,
+    // Continuous 0..5 growth the renderer interpolates with.
+    intensity: index + progress,
+    final: !next,
+  };
+}
+
+/** Recording law: clips run at most 30 seconds, then stop themselves. */
+export const MAX_RECORD_SECONDS = 30;
+
+/** First supported MediaRecorder mime wins; mp4 first so iPhone files
+ *  play everywhere, webm elsewhere. Returns "" when none are supported. */
+export function pickRecordingMime(isSupported) {
+  const candidates = [
+    "video/mp4;codecs=avc1",
+    "video/mp4",
+    "video/webm;codecs=vp9,opus",
+    "video/webm;codecs=vp8,opus",
+    "video/webm",
+  ];
+  for (const c of candidates) {
+    try { if (isSupported(c)) return c; } catch (_) { /* keep looking */ }
+  }
+  return "";
+}
+
+export function recordingExtension(mime) {
+  return mime && mime.indexOf("mp4") !== -1 ? "mp4" : "webm";
+}
+
+/** infinity-drive-20261225-022243-12s.mp4 style file name. */
+export function recordingFilename(date, mime, seconds) {
+  const p = (n) => String(n).padStart(2, "0");
+  const stamp = `${date.getFullYear()}${p(date.getMonth() + 1)}${p(date.getDate())}-${p(date.getHours())}${p(date.getMinutes())}${p(date.getSeconds())}`;
+  return `infinity-drive-${stamp}-${Math.max(1, Math.round(seconds || 1))}s.${recordingExtension(mime)}`;
 }
