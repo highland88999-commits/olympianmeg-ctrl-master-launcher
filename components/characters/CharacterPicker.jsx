@@ -167,7 +167,7 @@ export default function CharacterPicker({ surface, onPick, accent = '#ffffff', s
                 <img src={displayEmb.preview} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
               ) : <span aria-hidden="true" style={{ fontSize: 20 }}>✦</span>}
             </span>
-            <span style={{ fontSize: 8, fontWeight: 700, letterSpacing: 0, color: accent, textShadow: '1px 1px 0 #000', whiteSpace: 'normal', textAlign: 'center', maxWidth: 76, overflowWrap: 'anywhere', lineHeight: 1.1 }}>
+            <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: 1, color: accent, textShadow: '1px 1px 0 #000', whiteSpace: 'nowrap' }}>
               {displayEmb ? displayEmb.name : 'CHARACTER'}
             </span>
           </>
@@ -183,7 +183,7 @@ export default function CharacterPicker({ surface, onPick, accent = '#ffffff', s
               <span style={{ fontWeight: 700, letterSpacing: 1, color: accent }}>CHARACTER</span>
             )}
             <span style={{
-              whiteSpace: 'normal', overflowWrap: 'anywhere',
+              whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
               flex: '1 1 auto', minWidth: 0, textAlign: 'left',
             }}>
               {displayEmb ? displayEmb.name : 'Native figure'}
@@ -251,6 +251,32 @@ export default function CharacterPicker({ surface, onPick, accent = '#ffffff', s
               </span>
             </span>
           </button>
+
+          {displayEmb && displayEmb.agent && (
+            <div style={{
+              marginBottom: 10, padding: '9px 10px', borderRadius: 8,
+              background: 'rgba(255,255,255,0.04)',
+              border: '1px solid rgba(255,255,255,0.12)', color: '#fff',
+            }}>
+              <span style={{ display: 'block', fontSize: 12, fontStyle: 'italic', lineHeight: 1.35 }}>
+                {displayEmb.agent.silent ? displayEmb.agent.cue : `\u201c${displayEmb.agent.greet}\u201d`}
+              </span>
+              <span style={{ display: 'block', fontSize: 11, color: 'rgba(255,255,255,0.65)', marginTop: 5 }}>
+                {displayEmb.name} {'\u00b7'} {displayEmb.agent.voice}
+                {displayEmb.agent.silent ? ' \u00b7 never speaks' : ` \u00b7 humor ${Math.round(displayEmb.agent.humor * 100)}%`}
+              </span>
+              <span style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
+                {displayEmb.agent.skills.map((sk) => (
+                  <span key={sk.name} style={{
+                    fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 999,
+                    border: `1px solid ${border}`, color: accent, whiteSpace: 'nowrap',
+                  }}>
+                    {sk.name} {'\u2605'.repeat(sk.level)}
+                  </span>
+                ))}
+              </span>
+            </div>
+          )}
 
           <div style={{
             display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6,

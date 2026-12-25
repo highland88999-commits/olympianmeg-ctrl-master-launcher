@@ -19,6 +19,7 @@ import {
 } from '../../lib/kombat/specials.js';
 import { resolvePose } from '../../lib/kombat/pose-state.js';
 import { temperamentFor, composeAiProfile, bloodlust } from '../../lib/kombat/temperament.js';
+import { agentLine } from '../../lib/characters/agent-personality.js';
 import { applyFloorClamp, solveFloorY } from '../../lib/kombat/floor.js';
 import { duelFraming } from '../../lib/kombat/framing.js';
 import { buildArena } from './arenas.js';
@@ -627,7 +628,7 @@ export function createKombatEngine(canvas, config) {
       H('onAnnounce', 'K.O.!', '');
     } else {
       phase = 'roundEnd'; phaseT = 2.3;
-      H('onAnnounce', 'K.O.!', `${winner.data.name} takes the round`);
+      H('onAnnounce', 'K.O.!', agentLine(winner.id, 'win', winner.rounds) || `${winner.data.name} takes the round`);
     }
   }
 
@@ -695,8 +696,8 @@ export function createKombatEngine(canvas, config) {
     phase = 'done';
     const flawless = winner.rounds === ROUNDS_TO_WIN && loser.rounds === 0;
     if (fatality) H('onAnnounce', 'FATALITY!', winner.data.fatality.name);
-    else if (flawless) { H('onAnnounce', 'FLAWLESS VICTORY', ''); sfx.announce(); }
-    else { H('onAnnounce', `${winner.data.name.toUpperCase()} WINS`, ''); sfx.announce(); }
+    else if (flawless) { H('onAnnounce', 'FLAWLESS VICTORY', agentLine(winner.id, 'win', 1) || ''); sfx.announce(); }
+    else { H('onAnnounce', `${winner.data.name.toUpperCase()} WINS`, agentLine(winner.id, 'win', 0) || ''); sfx.announce(); }
     H('onMatchEnd', {
       winnerId: winner.id, winnerName: winner.data.name,
       isPlayer: winner.isPlayer, flawless, fatality,
@@ -1018,7 +1019,7 @@ export function createKombatEngine(canvas, config) {
     } else if (phase === 'intro') {
       if (!announcedFight && phaseT <= 0.9) {
         announcedFight = true;
-        H('onAnnounce', 'FIGHT!', '');
+        H('onAnnounce', 'FIGHT!', agentLine(cpu.id, 'taunt', round) || '');
         sfx.announce();
       }
       if (phaseT <= 0) { phase = 'fight'; sendHud(true); }
