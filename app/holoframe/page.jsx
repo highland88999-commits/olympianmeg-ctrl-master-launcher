@@ -1,13 +1,17 @@
 'use client';
 /* HOLOFRAME — many monitors, multitask without losing your place.
    Each monitor hosts a tool: native shell, or the tool's real route.
-   Maximize one full screen, minimize to the dock, restore exact state
-   (monitors stay mounted; minimized ones are hidden, never destroyed). */
+   Maximize one in the stage, expand one full screen with full
+   control and no capability restrictions (tiny minimize orb at
+   the top-centre edge brings it back), minimize to the dock,
+   restore exact state (monitors stay mounted; minimized ones
+   are hidden, never destroyed). */
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import shellEngine from '../terminal/engine.js';
 import registry from '@/lib/tools/registry.js';
 import { wrapPlate, wrapText, wrapOrb } from '@/lib/holoframe/wraps.js';
+import { IFRAME_ALLOW, tinyMinimizeStyle, requestFrameFullscreen, exitFrameFullscreen } from '@/lib/holoframe/fullscreen.js';
 import ElevatorCarousel from '@/components/holoframe/ElevatorCarousel.jsx';
 import { supabase } from '@/lib/supabase';
 const { MONITOR_TOOLS, MAX_MONITORS, MODES, makeMonitor, addMonitor, removeMonitor,
@@ -27,6 +31,11 @@ const CSS = `
 .hf-stage{flex:1;min-height:0;display:flex;flex-direction:column;gap:14px;padding:14px;overflow-y:auto}
 .hf-monitor{border:2px solid rgba(34,211,238,.55);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;min-height:420px;flex:1}
 .hf-monitor.max{min-height:0}
+.hf-monitor.fs{position:fixed;inset:0;z-index:9999;border:0;border-radius:0;min-height:0;height:100dvh;background:#030712}
+.hf-monitor.fs .hf-mhead{display:none}
+.hf-monitor:fullscreen{border:0;border-radius:0;background:#030712}
+.hf-monitor:fullscreen .hf-mhead{display:none}
+.hf-tinymin:active,.hf-tinymin:hover{opacity:1!important}
 .hf-mhead{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.16);flex-wrap:wrap}
 .hf-mname{font-weight:800;letter-spacing:.1em;text-transform:uppercase;font-size:.85rem;margin-right:auto}
 .hf-mbody{flex:1;min-height:0;position:relative}
@@ -94,6 +103,9 @@ export default function HoloframePage() {
   const [pickingId, setPickingId] = useState(null);
   const [ready, setReady] = useState(false);
   const [ownerPortal, setOwnerPortal] = useState(false);
+  const [fsId, setFsId] = useState(null);
+  const frameRefs = useRef({});
+  const nativeFsRef = useRef(false);
   // Merlin's extra Ares portal: ask the server, which checks
   // the Supabase session itself. No session, no portal.
   useEffect(() => {
@@ -109,6 +121,20 @@ export default function HoloframePage() {
       } catch (e) { /* portal stays hidden */ }
     }).catch(() => { /* signed out */ });
     return () => { live = false; };
+  }, []);
+  useEffect(() => {
+    const onFsChange = () => {
+      if (nativeFsRef.current && !document.fullscreenElement && !document.webkitFullscreenElement) {
+        nativeFsRef.current = false;
+        setFsId(null);
+      }
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      document.removeEventListener('webkitfullscreenchange', onFsChange);
+    };
   }, []);
   useEffect(() => {
     try {
@@ -136,6 +162,21 @@ export default function HoloframePage() {
   const add = () => { const next = addMonitor(monitors, 'elevator'); setMonitors(next); const m = next[next.length - 1]; if (m) { setActiveId(m.id); setPickingId(null); } };
   const pickRoute = (m, route, name) => { setMonitors(setMonitorRoute(monitors, m.id, route, name)); setPickingId(null); setActiveId(m.id); };
   const pickTool = (m, key) => { setMonitors(setMonitorTool(monitors, m.id, key)); setPickingId(null); setActiveId(m.id); };
+  // Expand one frame full screen: true browser full screen where
+  // the device allows it, full-viewport overlay everywhere (that
+  // overlay is the whole story on iPhone). The program inside
+  // keeps full control — its iframe carries every capability.
+  const enterFullscreen = (m) => {
+    setPickingId(null); setActiveId(m.id);
+    requestFrameFullscreen(frameRefs.current[m.id])
+      .then((ok) => { nativeFsRef.current = ok; });
+    setFsId(m.id);
+  };
+  const exitFullscreen = () => {
+    nativeFsRef.current = false;
+    setFsId(null);
+    exitFrameFullscreen(document);
+  };
   return (
     <div className="hf-root" style={wrapPlate('star-plate', 0.42)}><style>{CSS}</style>
       <header className="hf-head" style={wrapPlate('hero-plate')}>
@@ -156,8 +197,9 @@ export default function HoloframePage() {
           const tool = toolOf(m);
           const shown = visibleIds.has(m.id);
           return (
-            <section key={m.id} className={'hf-monitor' + (maxId === m.id ? ' max' : '')}
-              style={{ display: shown ? 'flex' : 'none', ...wrapPlate(maxId === m.id ? 'max-plate' : 'frame-plate', 0.8), borderColor: ACCENTS[i % ACCENTS.length] }}
+            <section key={m.id} ref={(el) => { if (el) frameRefs.current[m.id] = el; else delete frameRefs.current[m.id]; }}
+              className={'hf-monitor' + (maxId === m.id ? ' max' : '') + (fsId === m.id ? ' fs' : '')}
+              style={{ display: (shown || fsId === m.id) ? 'flex' : 'none', ...wrapPlate(maxId === m.id ? 'max-plate' : 'frame-plate', 0.8), borderColor: ACCENTS[i % ACCENTS.length] }}
               aria-label={'Frame ' + (i + 1) + ' ' + nameOf(m)}>
               <div className="hf-mhead" style={wrapPlate('frame-plate')}>
                 <span className="hf-mname" style={wrapText('letter-wrap', ACCENTS[i % ACCENTS.length] + '59')}>
@@ -167,13 +209,14 @@ export default function HoloframePage() {
                 {maxId === m.id
                   ? <Orb label="Shrink" glyph="⤡" onClick={() => setMaxId(null)} />
                   : <Orb label="Max" glyph="⤢" onClick={() => { setMaxId(m.id); setActiveId(m.id); }} />}
-                <Orb label="Min" glyph="—" onClick={() => { setMonitors(setMinimized(monitors, m.id, true)); if (maxId === m.id) setMaxId(null); }} />
+                <Orb label="Full" glyph="⛶" onClick={() => enterFullscreen(m)} />
+                <Orb label="Min" glyph="—" onClick={() => { setMonitors(setMinimized(monitors, m.id, true)); if (maxId === m.id) setMaxId(null); if (fsId === m.id) exitFullscreen(); }} />
                 <Orb label="Remove" glyph="×" disabled={monitors.length <= 1}
-                  onClick={() => { setMonitors(removeMonitor(monitors, m.id)); if (maxId === m.id) setMaxId(null); }} />
+                  onClick={() => { setMonitors(removeMonitor(monitors, m.id)); if (maxId === m.id) setMaxId(null); if (fsId === m.id) exitFullscreen(); }} />
               </div>
               <div className="hf-mbody">
                 {m.route
-                  ? <iframe title={nameOf(m)} src={m.route} />
+                  ? <iframe title={nameOf(m)} src={m.route} allow={IFRAME_ALLOW} allowFullScreen />
                   : tool.key === 'shell'
                     ? <MiniShell index={i} accent={ACCENTS[i % ACCENTS.length]} />
                     : tool.key === 'elevator'
@@ -181,7 +224,7 @@ export default function HoloframePage() {
                           ownerPortal={ownerPortal}
                           onPickRoute={(route, name) => pickRoute(m, route, name)}
                           onPickTool={(key) => pickTool(m, key)} />
-                      : <iframe title={tool.name} src={tool.route} />}
+                      : <iframe title={tool.name} src={tool.route} allow={IFRAME_ALLOW} allowFullScreen />}
                 {pickingId === m.id && (
                   <div className="hf-picker" style={wrapPlate('picker-plate')}>
                     <ElevatorCarousel tools={MONITOR_TOOLS.filter((t) => t.key !== 'elevator')}
@@ -191,6 +234,12 @@ export default function HoloframePage() {
                   </div>
                 )}
               </div>
+              {fsId === m.id && (
+                <button type="button" className="hf-tinymin"
+                  style={{ ...wrapOrb(), ...tinyMinimizeStyle() }}
+                  onClick={exitFullscreen}
+                  aria-label="Minimize full screen frame" title="Minimize">⤡</button>
+              )}
             </section>
           );
         })}
