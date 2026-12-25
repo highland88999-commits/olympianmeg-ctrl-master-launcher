@@ -172,3 +172,27 @@ test('directory overlaps: portal to body, planet fits phone height', () => {
   assert.ok(src.includes('33dvh') && !src.includes('46dvh'));
   assert.ok(src.includes('paddingLeft: 76'), 'header clear of CLOSE orb');
 });
+
+test('directory planet is 3D hub-held: glowing rotating sphere, wrapped word', () => {
+  const src = fs.readFileSync(new URL('../app/skyscraper/components/FloorDirectory.jsx', import.meta.url), 'utf8');
+  // Real 3D space like /hub, not a flat image disc.
+  assert.ok(src.includes('@react-three/fiber') && src.includes('<Canvas'));
+  assert.ok(src.includes('sphereGeometry'), 'planet is a sphere');
+  assert.ok(!src.includes("backgroundImage: `url(${planet.planet})`, backgroundSize: 'cover',\n                  backgroundPosition: 'center',\n                  boxShadow"), 'flat disc gone');
+  // Glows with itself: surface is map AND emissive map at
+  // the hub intensity, plus the hub glow shell + ring.
+  assert.ok(src.includes('emissiveMap={texture'));
+  assert.ok(src.includes('PLANET_SURFACE_EMISSIVE_INTENSITY'));
+  assert.ok(src.includes('OMEGA_GLOW_SCALE') && src.includes('AdditiveBlending'));
+  assert.ok(src.includes('torusGeometry') && src.includes('OMEGA_RING_RATIO'));
+  // Rotates on its axis, frame-rate independent.
+  assert.ok(src.includes('spin.rotation.y +='));
+  // God-name letters filled with that planet's own wrap.
+  assert.ok(src.includes("WebkitBackgroundClip: 'text'"));
+  assert.ok(src.includes('backgroundImage: `url(${planet.planet})`'));
+  // Carousel controls untouched (Merlin: perfect): swipe
+  // rolls, still tap rides, PREV/NEXT orbs stay.
+  assert.ok(src.includes('classifyGesture'));
+  assert.ok(src.includes('>PREV</OrbLabel>') && src.includes('>NEXT</OrbLabel>'));
+  assert.ok(src.includes('gestureEnd(e.changedTouches[0].clientX, e.changedTouches[0].clientY, true)'));
+});

@@ -11,16 +11,113 @@
    holding a program; every program also keeps a direct GO
    so nothing becomes unreachable. Ground, Eternal Flame
    99 and Miles' Planet 100 stay as special destinations.
-   The planet wears the exact /hub surface
-   (god-planet-<god>.jpg) with the hub accent ring ratio
-   and glow; plain circle orbs only, nothing overlaps. */
-import React, { useEffect, useRef, useState } from 'react';
+   The planet is held in a real 3D space like /hub holds
+   them (Merlin Dec 25 2026): a sphere wearing the exact
+   /hub surface (god-planet-<god>.jpg) as map AND emissive
+   map so it glows with itself, the hub glow shell and
+   accent ring, rotating on its axis. The god-name letters
+   are filled with that planet's own wrap. Carousel
+   controls unchanged — Merlin: "perfect". Plain circle
+   orbs only, nothing overlaps. */
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import * as THREE from 'three';
+import { Canvas, useFrame } from '@react-three/fiber';
+import { PLANET_SURFACE_EMISSIVE_INTENSITY } from '@/lib/ships/glow';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import {
-  DIRECTORY_PLANETS, DIRECTORY_SPECIALS, OMEGA_RING_RATIO,
-  carouselIndexForGod, classifyGesture, rollCarousel, searchPrograms,
+  DIRECTORY_PLANETS, DIRECTORY_SPECIALS, OMEGA_GLOW_SCALE,
+  OMEGA_RING_RATIO, carouselIndexForGod, classifyGesture,
+  rollCarousel, searchPrograms,
 } from '@/lib/skyscraper/floor-directory';
+
+// One god planet held in 3D, the /hub way (GodOrbitRings
+// HubSatellite): sphere with the god surface as map and
+// emissive map (the graphic glows with itself), additive
+// glow shell at the hub 1.04 scale in the god accent,
+// equatorial accent ring at the hub ratio — and it
+// ROTATES on its axis so the wrap travels around the hull.
+// Radius 1; camera frames hull + ring with clear margin.
+function DirectoryPlanetMesh({ planet }) {
+  const spinRef = useRef(null);
+  const [texture, setTexture] = useState(null);
+  useEffect(() => {
+    let live = true;
+    let loaded = null;
+    new THREE.TextureLoader().load(planet.planet, (tex) => {
+      // Mirrored in every edge (wrap law); sRGB so the
+      // surface reads as painted, not washed.
+      tex.wrapS = THREE.MirroredRepeatWrapping;
+      tex.wrapT = THREE.MirroredRepeatWrapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      loaded = tex;
+      if (live) setTexture(tex);
+      else tex.dispose();
+    });
+    return () => { live = false; if (loaded) loaded.dispose(); };
+  }, [planet.planet]);
+  const shellUniforms = useMemo(
+    () => ({ glowColor: { value: new THREE.Color(planet.accent) } }),
+    [planet.accent]);
+  useFrame((_, delta) => {
+    const spin = spinRef.current;
+    // Steady rotation, frame-rate independent; a full turn
+    // takes about 26 seconds — alive, never a blur.
+    if (spin) spin.rotation.y += Math.min(delta, 0.05) * 0.24;
+  });
+  return (
+    <group rotation={[0.12, 0, -0.14]}>
+      <group ref={spinRef}>
+        <mesh>
+          <sphereGeometry args={[1, 48, 32]} />
+          <meshStandardMaterial
+            key={texture ? planet.planet : 'loading'}
+            map={texture || undefined}
+            emissiveMap={texture || undefined}
+            emissive="#ffffff"
+            emissiveIntensity={texture ? PLANET_SURFACE_EMISSIVE_INTENSITY : 0}
+            color={texture ? '#ffffff' : planet.accent}
+            roughness={0.6} metalness={0.05} fog={false}
+          />
+        </mesh>
+      </group>
+      {/* Hub glow shell — the light inside, god accent. */}
+      <mesh scale={[OMEGA_GLOW_SCALE, OMEGA_GLOW_SCALE, OMEGA_GLOW_SCALE]}>
+        <sphereGeometry args={[1, 48, 48]} />
+        <shaderMaterial
+          blending={THREE.AdditiveBlending}
+          side={THREE.BackSide}
+          transparent
+          depthWrite={false}
+          uniforms={shellUniforms}
+          vertexShader={`
+            varying vec3 vNormalWorld;
+            void main() {
+              vNormalWorld = normalize((modelMatrix * vec4(normal, 0.0)).xyz);
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+          `}
+          fragmentShader={`
+            uniform vec3 glowColor;
+            varying vec3 vNormalWorld;
+            void main() {
+              vec3 cameraDir = normalize(cameraPosition - vNormalWorld);
+              float intensity = pow(0.6 - dot(normalize(vNormalWorld), cameraDir), 2.0);
+              vec3 atmosphere = glowColor * intensity;
+              gl_FragColor = vec4(atmosphere, 1.0) * (intensity * 1.5);
+            }
+          `}
+        />
+      </mesh>
+      {/* Equatorial accent ring at the hub ratio. */}
+      <mesh rotation-x={Math.PI / 2}>
+        <torusGeometry args={[OMEGA_RING_RATIO, 0.035, 8, 96]} />
+        <meshBasicMaterial color={planet.accent} fog={false} transparent opacity={0.92} />
+      </mesh>
+    </group>
+  );
+}
 
 export default function FloorDirectory({
   initialGod = null, onRidePlanet, onRideFloor, onClose,
@@ -178,16 +275,11 @@ export default function FloorDirectory({
             <OrbButton fn="orbit" accent={planet.accent} size={52} ariaLabel="Previous planet" onClick={() => roll(-1)}>
               <OrbLabel>PREV</OrbLabel>
             </OrbButton>
-            {/* Exactly one planet visible, centred. The ring
-                wears the hub ratio; the glow is the god accent. */}
+            {/* Exactly one planet visible, centred — held in
+                a real 3D space like /hub: glowing sphere,
+                glow shell, accent ring, rotating. The tap
+                target and gesture law are unchanged. */}
             <div style={{ position: 'relative', width: planetSize, height: planetSize, flex: 'none' }}>
-              <div aria-hidden="true" style={{
-                position: 'absolute', left: '50%', top: '50%',
-                width: `${OMEGA_RING_RATIO * 100}%`, height: '26%',
-                transform: 'translate(-50%, -50%)', borderRadius: '50%',
-                border: `3px solid ${planet.accent}`, opacity: 0.9,
-                boxShadow: `0 0 18px ${planet.accent}`, pointerEvents: 'none',
-              }} />
               <button type="button"
                 aria-label={`${planet.god} planet — ride the elevator there`}
                 onTouchStart={(e) => { e.stopPropagation(); gestureStart(e.touches[0].clientX, e.touches[0].clientY); }}
@@ -196,16 +288,32 @@ export default function FloorDirectory({
                 onMouseUp={(e) => { e.stopPropagation(); gestureEnd(e.clientX, e.clientY, true); }}
                 style={{
                   position: 'absolute', inset: 0, borderRadius: '50%', cursor: 'pointer',
-                  border: `3px solid ${planet.accent}`, padding: 0,
-                  backgroundImage: `url(${planet.planet})`, backgroundSize: 'cover',
-                  backgroundPosition: 'center',
-                  boxShadow: `0 0 54px ${planet.accent}, inset 0 0 34px rgba(0,0,0,.45)`,
-                }} />
+                  border: 'none', padding: 0, background: 'transparent',
+                  filter: `drop-shadow(0 0 26px ${planet.accent})`,
+                }}>
+                <Canvas
+                  dpr={[1, 2]}
+                  gl={{ alpha: true, antialias: true, powerPreference: 'low-power' }}
+                  camera={{ position: [0, 0.35, 3.6], fov: 42, near: 0.1, far: 20 }}
+                  style={{ pointerEvents: 'none' }}
+                >
+                  <ambientLight intensity={0.85} />
+                  <directionalLight position={[3, 2, 4]} intensity={1.6} />
+                  <pointLight position={[-3, -1, 2]} intensity={12} color={planet.accent} />
+                  <DirectoryPlanetMesh planet={planet} />
+                </Canvas>
+              </button>
             </div>
+            {/* The word wears the planet: letters filled with
+                this planet's own wrap, accent glow behind. */}
             <div style={{
               fontWeight: 900, letterSpacing: '.22em', textTransform: 'uppercase',
-              fontSize: 'clamp(20px, 6vw, 30px)', textAlign: 'center',
-              textShadow: `0 0 16px ${planet.accent}`,
+              fontSize: 'clamp(22px, 7vw, 34px)', textAlign: 'center',
+              backgroundImage: `url(${planet.planet})`,
+              backgroundSize: 'cover', backgroundPosition: 'center',
+              WebkitBackgroundClip: 'text', backgroundClip: 'text',
+              color: 'transparent', WebkitTextFillColor: 'transparent',
+              filter: `drop-shadow(0 0 10px ${planet.accent}) drop-shadow(0 2px 3px rgba(0,0,0,.8))`,
             }}>
               {planet.god}
             </div>
