@@ -3,13 +3,16 @@
 // ASTRA — cockpit shooter. A fictional deep-space patrol run: hold the lane,
 // burn drones with cannon and seeker missiles, hyper-burst out of trouble.
 // Presented as pure science fiction. All visuals are procedural canvas 2D.
-// Zero network calls.
+// The global leaderboard (lib/astra/leaderboard.js) is the one network
+// surface besides achievements; offline it falls back to an honest
+// on-device board.
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AresBackdrop, AresButton, AresIcon, ARES } from "@/components/ares/ares-chrome";
 import { supabase } from "@/lib/supabase";
 import { grantAchievement } from "@/lib/achievements/award";
 import AchievementBanner from "@/components/achievements/AchievementBanner";
+import { fetchLeaderboard, submitScore, getSavedName, saveName } from "@/lib/astra/leaderboard";
 import {
   FIELD,
   PLAYER_CFG,
@@ -21,6 +24,75 @@ import {
 } from "./astra.js";
 
 const TAU = Math.PI * 2;
+
+function LeaderboardPanel({ board }) {
+  return (
+    <div
+      style={{
+        marginTop: 22,
+        width: "100%",
+        maxWidth: 380,
+        padding: "14px 16px",
+        background: "rgba(2,8,16,0.55)",
+        border: "1px solid rgba(53,224,255,0.35)",
+        borderRadius: 10,
+        textAlign: "left",
+      }}
+    >
+      <div style={{ color: "#9ff0ff", fontSize: 13, letterSpacing: 3 }}>
+        GLOBAL LEADERBOARD
+      </div>
+      <div style={{ marginTop: 4, color: "#6f8299", fontSize: 11, lineHeight: 1.6 }}>
+        {board.offline
+          ? "On this device for now — the global board is not connected yet."
+          : "Every pilot, one lane. Most drones downed wins."}
+      </div>
+      {board.entries.length === 0 ? (
+        <div style={{ marginTop: 10, color: "#8f9bb3", fontSize: 13 }}>
+          No scores yet. Be the first pilot on the board.
+        </div>
+      ) : (
+        <ol style={{ margin: "10px 0 0", padding: 0, listStyle: "none" }}>
+          {board.entries.map((e, i) => (
+            <li
+              key={i}
+              style={{
+                display: "flex",
+                alignItems: "baseline",
+                gap: 10,
+                fontSize: 14,
+                padding: "3px 0",
+              }}
+            >
+              <span style={{ width: 24, flexShrink: 0, color: "#ffd98a", fontWeight: 700 }}>
+                {i + 1}
+              </span>
+              <span
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                  color: "#eaf7ff",
+                  fontWeight: 700,
+                }}
+              >
+                {e.username}
+              </span>
+              <span style={{ flexShrink: 0, color: "#6f8299", fontSize: 11, letterSpacing: 1 }}>
+                LVL {e.level}
+              </span>
+              <span style={{ flexShrink: 0, color: "#9ff0ff", fontWeight: 700 }}>
+                {Number(e.score).toLocaleString("en-US")} kills
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
 
 export default function Astra() {
   const canvasRef = useRef(null);
@@ -36,6 +108,26 @@ export default function Astra() {
   const [endStats, setEndStats] = useState(null);
   const [best, setBest] = useState(0);
   const reducedRef = useRef(false);
+  const [board, setBoard] = useState({ source: "local", entries: [], offline: true });
+  const [name, setName] = useState("");
+  const [submitState, setSubmitState] = useState("idle"); // idle | saving | global | queued
+  const submittedRef = useRef(false);
+
+  const refreshBoard = useCallback(async () => {
+    const res = await fetchLeaderboard(10);
+    setBoard(res);
+  }, []);
+
+  const submitRun = useCallback(async () => {
+    if (submittedRef.current || !endStats) return;
+    submittedRef.current = true;
+    const clean = (name || "Pilot").trim().slice(0, 24) || "Pilot";
+    saveName(clean);
+    setSubmitState("saving");
+    const res = await submitScore({ username: clean, score: endStats.kills, level: endStats.level });
+    setSubmitState(res.source === "global" ? "global" : "queued");
+    refreshBoard();
+  }, [name, endStats, refreshBoard]);
 
   const [celebrateKey, setCelebrateKey] = useState(null); // achievement celebration
   const killAwardedRef = useRef(false);
@@ -63,11 +155,13 @@ export default function Astra() {
     try {
       setBest(Number(localStorage.getItem("astra-best") || 0));
     } catch (e) {}
+    setName(getSavedName());
+    refreshBoard();
     reducedRef.current =
       typeof window !== "undefined" &&
       window.matchMedia &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  }, []);
+  }, [refreshBoard]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -116,6 +210,7 @@ export default function Astra() {
     window.addEventListener("resize", resize);
 
     const onKey = (down) => (e) => {
+      if (e.target && e.target.tagName === "INPUT") return;
       const k = e.key.toLowerCase();
       if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(k))
         e.preventDefault();
@@ -497,6 +592,8 @@ export default function Astra() {
   const start = () => {
     battleRef.current = createBattle((Date.now() % 100000) | 0);
     killAwardedRef.current = false;
+    submittedRef.current = false;
+    setSubmitState("idle");
     inputRef.current = { dx: 0, dy: 0, cannon: false, seeker: false, hyper: false };
     setScreen("play");
   };
@@ -731,6 +828,7 @@ export default function Astra() {
               BEST {best} KILLS
             </div>
           )}
+          <LeaderboardPanel board={board} />
           </div>
         </div>
       )}
@@ -789,6 +887,56 @@ export default function Astra() {
               Best {Math.max(best, endStats.kills)} kills
             </span>
           </div>
+          <div
+            style={{
+              marginTop: 22,
+              display: "flex",
+              gap: 10,
+              alignItems: "center",
+              justifyContent: "center",
+              flexWrap: "wrap",
+            }}
+          >
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value.slice(0, 24))}
+              placeholder="Pilot name"
+              maxLength={24}
+              aria-label="Your pilot name for the leaderboard"
+              style={{
+                padding: "10px 12px",
+                borderRadius: 8,
+                border: "1px solid rgba(53,224,255,0.45)",
+                background: "rgba(2,8,16,0.7)",
+                color: "#eaf7ff",
+                fontFamily: "inherit",
+                fontSize: 14,
+                letterSpacing: 1,
+                textAlign: "center",
+              }}
+            />
+            <AresButton
+              icon="rocket"
+              tone="gold"
+              onClick={submitRun}
+              disabled={submitState === "saving" || submitState === "global" || submitState === "queued"}
+            >
+              {submitState === "saving"
+                ? "Saving…"
+                : submitState === "global"
+                  ? "Saved to the board"
+                  : submitState === "queued"
+                    ? "Saved on this device"
+                    : "Save score"}
+            </AresButton>
+          </div>
+          {submitState === "queued" && (
+            <div style={{ marginTop: 8, color: "#6f8299", fontSize: 12 }}>
+              The global board is not connected yet — your run is kept on this
+              device and will be sent when it answers.
+            </div>
+          )}
+          <LeaderboardPanel board={board} />
           <AresButton icon="rotate" tone="gold" onClick={start} style={{ marginTop: 26 }}>
             FLY AGAIN
           </AresButton>
