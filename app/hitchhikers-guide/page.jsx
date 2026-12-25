@@ -4,8 +4,10 @@
 // objects (Marble up to Star) into the singularity; hold the button to
 // cycle the launch ladder. The Dart Interceptor — green #00ff88,
 // fastest thing in the sky — patrols the field and deflects bodies
-// into safe orbits before the hole takes them. three.js 3D view over
-// pure orbital physics, zero network calls.
+// into safe orbits before the hole takes them. The Reverse orb flips
+// gravity: the hole pushes everything out and consumes nothing until
+// gravity is restored. three.js 3D view over pure orbital physics,
+// zero network calls.
 "use client";
 
 import { useEffect, useRef, useState } from 'react';
@@ -16,6 +18,7 @@ import {
   stepWorld,
   tierForHoldTime,
   chargeFill,
+  toggleGravity,
   HOLD_THRESHOLD_MS,
 } from './singularity.js';
 import { createHoleScene } from './hole3d.js';
@@ -87,9 +90,11 @@ export default function HitchhikersGuidePage() {
   const [holding, setHolding] = useState(false);
   const [counts, setCounts] = useState({ launched: 0, consumed: 0, rescued: 0 });
   const [intercepting, setIntercepting] = useState(true);
+  const [gravityReversed, setGravityReversed] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
   const pressRef = useRef({ active: false, start: 0 });
   const interceptingRef = useRef(true);
+  const gravityReversedRef = useRef(false);
 
   const tier = TIERS[lockedTier];
 
@@ -115,6 +120,8 @@ export default function HitchhikersGuidePage() {
       const h = canvas.clientHeight;
       hole3d.resize(w, h);
       worldRef.current = createWorld(w, h);
+      // a resize rebuilds the world; reversed gravity survives it
+      worldRef.current.gravitySign = gravityReversedRef.current ? -1 : 1;
       shipRef.current = createInterceptor(w, h);
       shipRef.current.active = interceptingRef.current;
     }
@@ -213,6 +220,13 @@ export default function HitchhikersGuidePage() {
     });
   }
 
+  function toggleReverseGravity() {
+    const world = worldRef.current;
+    const sign = world ? toggleGravity(world) : gravityReversedRef.current ? 1 : -1;
+    gravityReversedRef.current = sign < 0;
+    setGravityReversed(sign < 0);
+  }
+
   return (
     <div
       className="relative w-full h-[100dvh] bg-black text-cyan-100 overflow-hidden select-none"
@@ -250,8 +264,17 @@ export default function HitchhikersGuidePage() {
           <div className="text-[10px] tracking-[0.25em] uppercase mt-0.5" style={{ color: INTERCEPTOR_GREEN }}>
             {intercepting ? 'Dart Interceptor on patrol' : 'Interceptor standing down'}
           </div>
+          <div
+            className="text-[10px] tracking-[0.25em] uppercase mt-0.5"
+            style={{ color: gravityReversed ? '#b388ff' : '#9fd8e8' }}
+          >
+            {gravityReversed
+              ? 'Gravity reversed — the hole pushes out'
+              : 'Gravity normal — the hole pulls in'}
+          </div>
         </div>
 
+        <div className="flex flex-col items-center gap-2">
         <div className="flex items-end justify-center gap-3">
           <label
             className="rounded-full font-bold tracking-widest uppercase active:scale-95 cursor-pointer flex flex-col items-center justify-center"
@@ -292,7 +315,19 @@ export default function HitchhikersGuidePage() {
             active={intercepting}
             onClick={toggleInterceptor}
           />
-          <Orb label="Clear" accent="#66e0ff" onClick={clearField} />
+        </div>
+        <div className="flex items-center justify-center gap-3">
+          <Orb
+            label="Reverse"
+            accent="#b388ff"
+            size={68}
+            active={gravityReversed}
+            onClick={toggleReverseGravity}
+          >
+            <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>&#8645;</span>
+          </Orb>
+          <Orb label="Clear" accent="#66e0ff" size={68} onClick={clearField} />
+        </div>
         </div>
 
         <div

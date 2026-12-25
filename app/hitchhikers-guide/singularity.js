@@ -1,10 +1,18 @@
 // singularity.js — pure logic for the Hitchhiker's Guide singularity toy.
 // A black hole sits at the center of a 2D field. Launched objects fall toward
 // it on simple gravity and are consumed when they reach the event horizon.
+// Reverse gravity (Merlin, Dec 25 2026) flips the sign: the hole pushes
+// everything away instead of pulling it in, and nothing is consumed while
+// reversed — bodies at the horizon are flung back out.
 // No DOM, no network. All randomness is injected via an rng function so tests
 // can use a deterministic seed.
 
 export const GRAVITY = 150;
+// Reversed gravity pushes harder than normal gravity pulls, or the
+// flip would barely read: the pull is tuned soft for stable orbits,
+// the push has to visibly fling the field back out. Builder-derived,
+// Merlin to ratify.
+export const REVERSE_GRAVITY_MULTIPLIER = 30;
 export const HOLD_THRESHOLD_MS = 300; // hold longer than this to cycle tiers
 export const CYCLE_MS = 700; // how long each tier stays locked while cycling
 
@@ -40,7 +48,18 @@ export function createWorld(width, height) {
     flashes: [], // {x, y, age} impact flashes rendered by the view layer
     consumed: 0,
     launched: 0,
+    gravitySign: 1, // +1 pulls in (normal), -1 pushes out (reversed)
   };
+}
+
+// Flip gravity between pull-in and push-out. Returns the new sign.
+export function toggleGravity(world) {
+  world.gravitySign = world.gravitySign < 0 ? 1 : -1;
+  return world.gravitySign;
+}
+
+export function gravityReversed(world) {
+  return !!world && world.gravitySign < 0;
 }
 
 // rng: () => number in [0, 1). Defaults to Math.random.
@@ -78,6 +97,7 @@ export function stepWorld(world, dt) {
   // Clamp huge frame gaps so a backgrounded tab does not teleport bodies.
   const step = Math.min(dt, 0.05);
   let consumed = 0;
+  const sign = gravityReversed(world) ? -1 : 1;
   const { x: hx, y: hy, r: hr } = world.hole;
 
   for (let i = world.bodies.length - 1; i >= 0; i -= 1) {
@@ -87,7 +107,9 @@ export function stepWorld(world, dt) {
     const distSq = dx * dx + dy * dy;
     const dist = Math.sqrt(distSq) || 1;
 
-    if (dist < hr + b.radius * 0.5) {
+    // Reversed gravity consumes nothing: the horizon spits bodies
+    // back out on the repulsion below instead of swallowing them.
+    if (sign > 0 && dist < hr + b.radius * 0.5) {
       world.bodies.splice(i, 1);
       world.flashes.push({ x: b.x, y: b.y, age: 0, color: b.color });
       world.consumed += 1;
@@ -95,7 +117,7 @@ export function stepWorld(world, dt) {
       continue;
     }
 
-    const force = GRAVITY / (distSq * 0.01 + 1);
+    const force = (sign * GRAVITY * (sign < 0 ? REVERSE_GRAVITY_MULTIPLIER : 1)) / (distSq * 0.01 + 1);
     b.vx += (dx / dist) * force * step;
     b.vy += (dy / dist) * force * step;
     // Soft speed cap keeps orbits stable and the view readable.

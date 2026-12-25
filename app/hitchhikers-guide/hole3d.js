@@ -624,6 +624,15 @@ export function createHoleScene(canvas, opts = {}) {
       trailHistory.length = 0;
     }
     sync._ship = ship || null;
+    // Reverse gravity reads on the hole itself: violet light and
+    // glow while it pushes out, cyan while it pulls in.
+    const reversed = world.gravitySign < 0;
+    sync._gravitySign = reversed ? -1 : 1;
+    holeLight.color.set(reversed ? 0xb388ff : 0x66e0ff);
+    const glow = holeGroup.userData.glow;
+    if (glow) glow.material.color.set(reversed ? 0xb388ff : 0x7fd8ff);
+    const disk = holeGroup.userData.disk;
+    if (disk) disk.material.emissive.set(reversed ? 0xc9a8ff : 0xffffff);
   }
 
   const _m4 = new THREE.Matrix4();
@@ -632,11 +641,13 @@ export function createHoleScene(canvas, opts = {}) {
   function render(dt) {
     if (contextGuard.isLost()) return; // frozen while the context is gone
     elapsed += dt;
+    const gravitySign = sync._gravitySign || 1;
     const flow = holeGroup.userData.flow;
     if (flow && !reducedMotion) {
       for (let i = 0; i < ACCRETION_COUNT; i++) {
         const p = flow.userData.parts[i];
-        p.a += p.w * dt;
+        // accretion flow orbits backwards while gravity is reversed
+        p.a += gravitySign * p.w * dt;
         _m4.makeTranslation(Math.cos(p.a) * p.r, 0, Math.sin(p.a) * p.r);
         flow.setMatrixAt(i, _m4);
       }
@@ -644,7 +655,7 @@ export function createHoleScene(canvas, opts = {}) {
     }
     // the disk itself turns, slowly, in its own plane
     const disk = holeGroup.userData.disk;
-    if (disk && !reducedMotion) disk.rotation.z += dt * 0.12;
+    if (disk && !reducedMotion) disk.rotation.z += gravitySign * dt * 0.12;
     // the glow breathes gently with the disk
     const glow = holeGroup.userData.glow;
     if (glow && !reducedMotion) glow.material.opacity = 0.45 + Math.sin(elapsed * 1.4) * 0.1;
@@ -657,8 +668,11 @@ export function createHoleScene(canvas, opts = {}) {
       streakLines.material.opacity = 0.3 + warp * 0.55;
       for (let i = 0; i < WARP_STREAK_COUNT; i++) {
         const s = streaks[i];
-        s.r += s.speed * (0.35 + warp * 1.9) * dt;
+        // streaks rush outward normally, stream back inward while
+        // gravity is reversed — the whole field runs backwards
+        s.r += gravitySign * s.speed * (0.35 + warp * 1.9) * dt;
         if (s.r > 58) s.r = 5 + Math.random() * 6;
+        if (s.r < 5) s.r = 52 + Math.random() * 6;
         const len = 0.7 + warp * 2.6;
         const a = s.dir.clone().multiplyScalar(s.r);
         const b = s.dir.clone().multiplyScalar(s.r + len);

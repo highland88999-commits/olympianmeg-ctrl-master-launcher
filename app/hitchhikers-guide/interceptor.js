@@ -35,6 +35,9 @@ export function createInterceptor(width, height) {
 // The body in most danger: closest to the horizon relative to its
 // size, skipping bodies already rescued into a safe orbit.
 export function pickTarget(world) {
+  // Reverse gravity: nothing is falling in, so nothing needs
+  // intercepting — the Dart just patrols until gravity is restored.
+  if (world.gravitySign < 0) return null;
   let best = null;
   let bestScore = Infinity;
   for (const b of world.bodies) {
@@ -77,7 +80,9 @@ export function stepInterceptor(world, ship, dt) {
   const step = Math.min(dt, 0.05);
   if (ship.cooldown > 0) ship.cooldown -= step;
 
-  // Drop a stale lock (body consumed or already rescued).
+  // Drop a stale lock (body consumed or already rescued), and
+  // stand down the moment gravity reverses.
+  if (world.gravitySign < 0) ship.target = null;
   if (ship.target && !world.bodies.includes(ship.target)) ship.target = null;
   if (ship.target && ship.target.rescued) ship.target = null;
   if (!ship.target && ship.cooldown <= 0) ship.target = pickTarget(world);
