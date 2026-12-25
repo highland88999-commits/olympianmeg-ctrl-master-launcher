@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase';
 import { grantAchievement } from '@/lib/achievements/award';
 import AchievementBanner from '@/components/achievements/AchievementBanner';
 import { createLevel, step, resizeLevel } from './game';
+import { fetchLeaderboard, submitScore, getSavedName, saveName } from '@/lib/dk-hero/leaderboard';
 import { makeStars, drawScene } from './render';
 
 const STEP = 1 / 60;
@@ -31,6 +32,33 @@ function Icon({ name, size = 22, className = '' }) {
 
 const DK_BG = '/images/dk-hero/bg.webp';
 
+function LeaderboardPanel({ board }) {
+  return (
+    <div className="mt-5 w-full max-w-sm rounded-xl border border-amber-400/40 bg-black/70 px-4 py-3 text-left">
+      <p className="text-sm font-black uppercase tracking-widest text-amber-300">Global leaderboard</p>
+      <p className="mt-1 text-xs text-zinc-400">
+        {board.offline
+          ? 'On this device for now — the global board is not connected yet.'
+          : 'Every hero, one tower. Highest score wins.'}
+      </p>
+      {board.entries.length === 0 ? (
+        <p className="mt-2 text-sm text-zinc-400">No scores yet. Be the first hero on the board.</p>
+      ) : (
+        <ol className="mt-2 space-y-1">
+          {board.entries.map((e, i) => (
+            <li key={i} className="flex items-baseline gap-2 text-sm">
+              <span className="w-6 shrink-0 font-black text-amber-300">{i + 1}</span>
+              <span className="min-w-0 flex-1 truncate font-bold text-white">{e.username}</span>
+              <span className="shrink-0 text-xs uppercase tracking-wider text-zinc-400">Lv {e.level}</span>
+              <span className="shrink-0 font-black text-cyan-200">{Number(e.score).toLocaleString('en-US')}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
 export default function DKHeroPage() {
   const canvasRef = useRef(null);
   const wrapRef = useRef(null);
@@ -43,6 +71,31 @@ export default function DKHeroPage() {
 
   const [screen, setScreen] = useState('title'); // title | playing | gameover
   const [hud, setHud] = useState({ score: 0, lives: 3, levelNum: 1 });
+  const [board, setBoard] = useState({ source: 'local', entries: [], offline: true });
+  const [name, setName] = useState('');
+  const [submitState, setSubmitState] = useState('idle'); // idle | saving | global | queued
+  const submittedRef = useRef(false);
+
+  const refreshBoard = useCallback(async () => {
+    const res = await fetchLeaderboard(10);
+    setBoard(res);
+  }, []);
+
+  useEffect(() => {
+    setName(getSavedName());
+    refreshBoard();
+  }, [refreshBoard]);
+
+  const submitRun = useCallback(async () => {
+    if (submittedRef.current) return;
+    submittedRef.current = true;
+    const clean = (name || 'Hero').trim().slice(0, 24) || 'Hero';
+    saveName(clean);
+    setSubmitState('saving');
+    const res = await submitScore({ username: clean, score: hud.score, level: hud.levelNum });
+    setSubmitState(res.source === 'global' ? 'global' : 'queued');
+    refreshBoard();
+  }, [name, hud.score, hud.levelNum, refreshBoard]);
 
   const [celebrateKey, setCelebrateKey] = useState(null); // achievement celebration
   const deathsThisLevelRef = useRef(0);
@@ -117,6 +170,8 @@ export default function DKHeroPage() {
     accRef.current = 0;
     lastHudRef.current = { score: -1, lives: -1, levelNum: -1, status: '' };
     inputRef.current = { left: false, right: false, up: false, down: false, jump: false };
+    submittedRef.current = false;
+    setSubmitState('idle');
     setPaused(false);
     setScreen('playing');
     syncHud();
@@ -203,6 +258,7 @@ export default function DKHeroPage() {
       ArrowDown: 'down', KeyS: 'down',
     };
     const onKeyDown = (e) => {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
       if (keymap[e.code]) {
         inputRef.current[keymap[e.code]] = true;
         e.preventDefault();
@@ -212,6 +268,7 @@ export default function DKHeroPage() {
       }
     };
     const onKeyUp = (e) => {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
       if (keymap[e.code]) {
         inputRef.current[keymap[e.code]] = false;
         e.preventDefault();
@@ -282,7 +339,7 @@ export default function DKHeroPage() {
 
       {/* Title screen */}
       {screen === 'title' && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/60 px-6 text-center">
+        <div className="absolute inset-0 flex flex-col items-center overflow-y-auto bg-black/60 px-6 py-10 text-center" style={{ touchAction: 'auto' }}>
           <h1 className="text-4xl font-black tracking-widest text-amber-300 uppercase drop-shadow-[0_0_12px_rgba(251,191,36,0.5)]">
             Arcade Climber
           </h1>
@@ -300,6 +357,7 @@ export default function DKHeroPage() {
             <Icon name="play" size={22} />
             {reducedMotion ? 'Tap to play' : 'Play'}
           </button>
+          <LeaderboardPanel board={board} />
         </div>
       )}
 
@@ -319,9 +377,28 @@ export default function DKHeroPage() {
 
       {/* Game over */}
       {screen === 'gameover' && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/70 px-6 text-center">
+        <div className="absolute inset-0 flex flex-col items-center overflow-y-auto bg-black/70 px-6 py-10 text-center" style={{ touchAction: 'auto' }}>
           <p className="text-3xl font-black text-red-400 uppercase tracking-widest">Game over</p>
-          <p className="mt-3 text-zinc-300">Final score: <span className="text-white font-bold">{hud.score}</span></p>
+          <p className="mt-3 text-zinc-300">Final score: <span className="text-white font-bold">{hud.score}</span> · Level <span className="text-white font-bold">{hud.levelNum}</span></p>
+          <div className="mt-4 flex w-full max-w-sm items-stretch gap-2">
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value.slice(0, 24))}
+              placeholder="Your hero name"
+              maxLength={24}
+              aria-label="Your hero name for the leaderboard"
+              className="min-w-0 flex-1 rounded-xl border border-cyan-400/40 bg-zinc-900/90 px-4 py-3 text-white placeholder:text-zinc-500"
+            />
+            <button
+              onClick={submitRun}
+              disabled={submitState === 'saving' || submitState === 'global' || submitState === 'queued'}
+              className="shrink-0 rounded-xl bg-cyan-400 px-4 py-3 font-black uppercase tracking-wider text-black disabled:opacity-50"
+            >
+              {submitState === 'saving' ? 'Saving' : submitState === 'idle' ? 'Save score' : 'Saved'}
+            </button>
+          </div>
+          {submitState === 'global' && <p className="mt-2 text-sm text-cyan-200">On the global board.</p>}
+          {submitState === 'queued' && <p className="mt-2 text-sm text-amber-200">Saved on this device — it joins the global board when it connects.</p>}
           <button
             onClick={startGame}
             className="mt-6 min-w-[44px] min-h-[44px] px-8 py-3 rounded-xl bg-amber-400 text-black text-lg font-black uppercase tracking-widest hover:bg-amber-300 flex items-center gap-3"
@@ -329,6 +406,7 @@ export default function DKHeroPage() {
             <Icon name="replay" size={22} />
             Play again
           </button>
+          <LeaderboardPanel board={board} />
         </div>
       )}
 
