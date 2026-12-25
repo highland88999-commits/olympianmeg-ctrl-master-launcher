@@ -12,10 +12,18 @@
 // directional + a cyan point light at the hole itself.
 //
 // createHoleScene(canvas, { reducedMotion }) ->
-//   { sync(world, slabImage), render(dt), resize(w,h), dispose() }
+//   { sync(world, slabImage, interceptor), render(dt), resize(w,h), dispose() }
+//
+// Interceptor evolution (Merlin, Dec 25 2026): the Dart Interceptor
+// — green #00ff88, fastest thing in the sky — flies the field as a
+// real 3D hull with engine glow and a light trail, and the star
+// field streaks radially past the camera like Merlin's footage,
+// hardest while the Dart is at full dive. Data Slabs render as
+// slabs, not spheres.
 
 import * as THREE from 'three';
 import { TIERS } from './singularity.js';
+import { INTERCEPTOR_GREEN, warpIntensity } from './interceptor.js';
 import { guardCanvasContext } from '../../lib/scene-context-guard.js';
 import { materialForPlanet } from '../../lib/planet-cgi/textures.js';
 
@@ -23,6 +31,8 @@ export const WORLD_SCALE = 0.022; // world px -> scene units
 export const PLANE_TILT = -Math.PI / 3; // orbital plane tilt about the X axis
 export const ACCRETION_COUNT = 56;
 export const FLASH_TTL = 0.6; // matches singularity.js flash aging
+export const WARP_STREAK_COUNT = 240; // radial speed lines
+export const TRAIL_POINTS = 42; // interceptor light-trail length
 
 // World (px) -> scene position inside the tilted orbital group.
 export function bodyScenePos(x, y, w, h) {
@@ -361,11 +371,129 @@ export function createHoleScene(canvas, opts = {}) {
     holeGroup.userData.flow = flow;
   }
 
+  // --- warp streaks: radial speed lines streaming past the camera,
+  // the look of Merlin's footage. Each streak is a short line segment
+  // on a shell around the hole, stretched along its radial direction;
+  // render() rushes them outward and recycles them, faster and
+  // brighter as warpIntensity rises with the Interceptor's speed. ---
+  const streakGeo = new THREE.BufferGeometry();
+  const streakPos = new Float32Array(WARP_STREAK_COUNT * 6);
+  const streakCol = new Float32Array(WARP_STREAK_COUNT * 6);
+  const streaks = [];
+  {
+    const palette = [
+      new THREE.Color(0xffffff),
+      new THREE.Color(INTERCEPTOR_GREEN),
+      new THREE.Color(0x66e0ff),
+      new THREE.Color(0xff4dff),
+    ];
+    for (let i = 0; i < WARP_STREAK_COUNT; i++) {
+      const th = Math.random() * Math.PI * 2;
+      const ph = Math.acos(2 * Math.random() - 1);
+      const dir = new THREE.Vector3(
+        Math.sin(ph) * Math.cos(th), Math.cos(ph) * 0.55, Math.sin(ph) * Math.sin(th)
+      ).normalize();
+      streaks.push({ dir, r: 6 + Math.random() * 46, speed: 14 + Math.random() * 26 });
+      const c = palette[i % palette.length];
+      streakCol.set([c.r, c.g, c.b, c.r * 0.15, c.g * 0.15, c.b * 0.15], i * 6);
+    }
+  }
+  streakGeo.setAttribute('position', new THREE.BufferAttribute(streakPos, 3));
+  streakGeo.setAttribute('color', new THREE.BufferAttribute(streakCol, 3));
+  const streakLines = new THREE.LineSegments(
+    streakGeo,
+    new THREE.LineBasicMaterial({
+      vertexColors: true, transparent: true, opacity: 0.55,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    })
+  );
+  scene.add(streakLines);
+
+  // --- the Dart Interceptor hull: sleek dart fuselage, swept wings,
+  // glass canopy, interceptor-green trim and engine glow, every
+  // surface lit (standard materials, emissive trim — no flat unlit).
+  const dart = new THREE.Group();
+  {
+    const hullMat = new THREE.MeshStandardMaterial({
+      color: 0xdfe8f2, roughness: 0.32, metalness: 0.72,
+      emissive: new THREE.Color(INTERCEPTOR_GREEN), emissiveIntensity: 0.14,
+    });
+    const trimMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(INTERCEPTOR_GREEN),
+      emissive: new THREE.Color(INTERCEPTOR_GREEN), emissiveIntensity: 2.2,
+      roughness: 0.4,
+    });
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0x0a2a33, roughness: 0.12, metalness: 0.4,
+      emissive: 0x00ffcc, emissiveIntensity: 0.35,
+    });
+    // fuselage: long tapered dart, nose +X (heading axis)
+    const fuselage = new THREE.Mesh(new THREE.ConeGeometry(0.34, 2.5, 14), hullMat);
+    fuselage.rotation.z = -Math.PI / 2;
+    dart.add(fuselage);
+    const spine = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.16, 0.3), hullMat);
+    spine.position.x = -0.55;
+    dart.add(spine);
+    // canopy
+    const canopy = new THREE.Mesh(
+      new THREE.SphereGeometry(0.3, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), glassMat);
+    canopy.position.set(0.28, 0.14, 0);
+    canopy.scale.set(1.5, 0.8, 0.9);
+    dart.add(canopy);
+    // swept wings with green tips
+    for (const side of [-1, 1]) {
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.07, 1.25), hullMat);
+      wing.position.set(-0.72, -0.04, side * 0.72);
+      wing.rotation.y = side * 0.62;
+      dart.add(wing);
+      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.16), trimMat);
+      tip.position.set(-1.12, -0.02, side * 1.28);
+      tip.rotation.y = side * 0.62;
+      dart.add(tip);
+    }
+    // green spine stripe + engine ring
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.06, 0.1), trimMat);
+    stripe.position.set(-0.1, 0.2, 0);
+    dart.add(stripe);
+    const engine = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.07, 10, 24), trimMat);
+    engine.position.x = -1.42;
+    engine.rotation.y = Math.PI / 2;
+    dart.add(engine);
+    const engineGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glowTexture, color: new THREE.Color(INTERCEPTOR_GREEN),
+      transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false,
+    }));
+    engineGlow.position.x = -1.62;
+    engineGlow.scale.setScalar(1.5);
+    dart.add(engineGlow);
+    dart.userData.engineGlow = engineGlow;
+  }
+  dart.visible = false;
+  group.add(dart);
+
+  // light trail behind the Dart: fading green ribbon of past positions
+  const trailGeo = new THREE.BufferGeometry();
+  const trailPos = new Float32Array(TRAIL_POINTS * 3);
+  trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3));
+  const trail = new THREE.Line(
+    trailGeo,
+    new THREE.LineBasicMaterial({
+      color: new THREE.Color(INTERCEPTOR_GREEN), transparent: true, opacity: 0.75,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    })
+  );
+  trail.visible = false;
+  group.add(trail);
+  const trailHistory = [];
+
   // --- launched bodies: pooled spheres, lit rock-textured materials ---
   // House planet-cgi maps, tinted per tier colour: debris reads as lit
   // rock instead of flat coloured balls. Shared materials (userData.shared)
   // are never disposed here — the planet-cgi cache owns them.
   const bodyGeo = new THREE.SphereGeometry(1, 14, 10);
+  // Data Slabs are slabs: a wide thin box wearing the injected image
+  // on every face, like the giant slabs in Merlin's footage.
+  const slabGeo = new THREE.BoxGeometry(1.7, 0.22, 1.15);
   const matCache = new Map();
   let slabTexture = null;
   function bodyMaterial(color, useSlab) {
@@ -425,7 +553,7 @@ export function createHoleScene(canvas, opts = {}) {
 
   const slabTierIndex = TIERS.length - 1;
 
-  function sync(world, slabImage) {
+  function sync(world, slabImage, interceptor) {
     ensureHole(world.width, world.height);
     if (slabImage && slabImage !== sync._slabImg) {
       sync._slabImg = slabImage;
@@ -444,12 +572,17 @@ export function createHoleScene(canvas, opts = {}) {
     for (let i = 0; i < world.bodies.length; i++) {
       const b = world.bodies[i];
       const m = bodyMesh(i);
-      const useSlab = b.tierIndex === slabTierIndex && !!slabTexture;
+      const isSlab = b.tierIndex === slabTierIndex;
+      const useSlab = isSlab && !!slabTexture;
       const want = bodyMaterial(b.color, useSlab);
       if (m.material !== want) m.material = want;
+      const wantGeo = isSlab ? slabGeo : bodyGeo;
+      if (m.geometry !== wantGeo) m.geometry = wantGeo;
       const [px, , pz] = bodyScenePos(b.x, b.y, world.width, world.height);
       m.position.set(px, 0, pz);
       m.scale.setScalar(Math.max(0.06, b.radius * WORLD_SCALE));
+      // bodies tumble on their spin; slabs cartwheel slowly
+      m.rotation.set(b.angle * 0.6, b.angle, b.angle * 0.35);
       m.visible = true;
     }
     for (let i = world.bodies.length; i < bodyPool.length; i++) bodyPool[i].visible = false;
@@ -468,6 +601,29 @@ export function createHoleScene(canvas, opts = {}) {
       m.visible = true;
     }
     for (let i = world.flashes.length; i < flashPool.length; i++) flashPool[i].visible = false;
+
+    // the Dart itself: position in the orbital plane, nose on heading,
+    // banked into its turn, engine glow breathing with speed
+    const ship = interceptor;
+    dart.visible = !!(ship && ship.active);
+    trail.visible = dart.visible;
+    if (dart.visible) {
+      const [px, , pz] = bodyScenePos(ship.x, ship.y, world.width, world.height);
+      dart.position.set(px, 0.55, pz);
+      dart.rotation.set(0, -ship.heading, 0.28);
+      const glow = dart.userData.engineGlow;
+      if (glow) glow.scale.setScalar(1.1 + warpIntensity(ship) * 1.3);
+      trailHistory.unshift([px, 0.55, pz]);
+      if (trailHistory.length > TRAIL_POINTS) trailHistory.pop();
+      for (let i = 0; i < TRAIL_POINTS; i++) {
+        const h = trailHistory[Math.min(i, trailHistory.length - 1)] || [px, 0.55, pz];
+        trailPos.set(h, i * 3);
+      }
+      trailGeo.attributes.position.needsUpdate = true;
+    } else if (trailHistory.length) {
+      trailHistory.length = 0;
+    }
+    sync._ship = ship || null;
   }
 
   const _m4 = new THREE.Matrix4();
@@ -495,6 +651,20 @@ export function createHoleScene(canvas, opts = {}) {
     if (!reducedMotion) {
       camAngle += dt * 0.05; // slow cinematic drift
       placeCamera();
+      // warp streaks rush outward; the Interceptor at full dive
+      // stretches and brightens the whole field
+      const warp = warpIntensity(sync._ship);
+      streakLines.material.opacity = 0.3 + warp * 0.55;
+      for (let i = 0; i < WARP_STREAK_COUNT; i++) {
+        const s = streaks[i];
+        s.r += s.speed * (0.35 + warp * 1.9) * dt;
+        if (s.r > 58) s.r = 5 + Math.random() * 6;
+        const len = 0.7 + warp * 2.6;
+        const a = s.dir.clone().multiplyScalar(s.r);
+        const b = s.dir.clone().multiplyScalar(s.r + len);
+        streakPos.set([a.x, a.y, a.z, b.x, b.y, b.z], i * 6);
+      }
+      streakGeo.attributes.position.needsUpdate = true;
     }
     renderer.render(scene, camera);
   }
@@ -511,12 +681,14 @@ export function createHoleScene(canvas, opts = {}) {
     contextGuard.dispose();
     scene.traverse((obj) => {
       if (obj.isMesh || obj.isPoints || obj.isSprite) {
-        if (obj.geometry && obj.geometry !== bodyGeo && obj.geometry !== flashGeo) obj.geometry.dispose();
+        if (obj.geometry && obj.geometry !== bodyGeo && obj.geometry !== slabGeo
+          && obj.geometry !== flashGeo) obj.geometry.dispose();
         // shared planet-cgi materials belong to their cache — never dispose
         if (obj.material && !obj.material.userData?.shared) obj.material.dispose();
       }
     });
     bodyGeo.dispose();
+    slabGeo.dispose();
     flashGeo.dispose();
     for (const m of matCache.values()) {
       if (!m.userData?.shared) m.dispose();

@@ -1,7 +1,11 @@
-// Hitchhiker's Guide — a black-hole multiverse toy.
-// Port of highland88999-commits/Hitchhikers-Guide-to-the-Vortex. Tap to launch
-// objects (Marble up to Star) into the singularity; hold the button to cycle
-// the launch ladder. three.js 3D view over pure orbital physics, zero network calls.
+// Hitchhiker's Guide — a black-hole multiverse toy, evolved to match
+// the Interceptor (Merlin, Dec 25 2026). Port of
+// highland88999-commits/Hitchhikers-Guide-to-the-Vortex. Tap to launch
+// objects (Marble up to Star) into the singularity; hold the button to
+// cycle the launch ladder. The Dart Interceptor — green #00ff88,
+// fastest thing in the sky — patrols the field and deflects bodies
+// into safe orbits before the hole takes them. three.js 3D view over
+// pure orbital physics, zero network calls.
 "use client";
 
 import { useEffect, useRef, useState } from 'react';
@@ -15,38 +19,77 @@ import {
   HOLD_THRESHOLD_MS,
 } from './singularity.js';
 import { createHoleScene } from './hole3d.js';
+import {
+  INTERCEPTOR_GREEN,
+  INTERCEPTOR_TAGLINE,
+  createInterceptor,
+  stepInterceptor,
+} from './interceptor.js';
 
-const BTN =
-  'min-h-[44px] px-4 py-3 rounded font-bold tracking-widest text-xs uppercase transition-colors inline-flex items-center justify-center gap-2';
+// Catalog wraps (Dec 20 pack), mirrored in every edge: background
+// plate behind the scene, letter wrap filling the title, orb faces
+// on every control, panel wrap on the readout plate.
+const WRAP = {
+  background: '/textures/worlds-seasonal-play/hitchhikers-guide-background.jpg',
+  letter: '/textures/worlds-seasonal-play/hitchhikers-guide-letter.jpg',
+  orbs: '/textures/worlds-seasonal-play/hitchhikers-guide-orbs.jpg',
+  panel: '/textures/worlds-seasonal-play/hitchhikers-guide-panel.jpg',
+};
+const wrapPlate = (file, tint) => ({
+  backgroundImage: `linear-gradient(rgba(2,6,12,${tint}),rgba(2,6,12,${tint})),url(${file})`,
+  backgroundSize: 'cover',
+  backgroundPosition: 'center',
+});
+const wrapText = (file) => ({
+  backgroundImage: `url(${file})`,
+  backgroundSize: 'cover',
+  backgroundPosition: 'center',
+  WebkitBackgroundClip: 'text',
+  backgroundClip: 'text',
+  color: 'transparent',
+});
 
-/* ATHENA interior treatment: inline SVG glyph set for the two text buttons
-   (the Tap/Hold interaction circle stays plain — it IS the instrument). */
-function HhGlyph({ size = 14, children }) {
+// Plain circle orbs only (orb law): every control is a circle
+// wearing the orb-face wrap, label inside, accent ring.
+function Orb({ label, accent, size = 76, active = false, onClick, children, style }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
-      stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-      strokeLinejoin="round" aria-hidden="true" style={{ flex: 'none' }}>
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      aria-pressed={active || undefined}
+      className="rounded-full font-bold tracking-widest uppercase active:scale-95 touch-none flex flex-col items-center justify-center gap-0.5"
+      style={{
+        width: size,
+        height: size,
+        flex: 'none',
+        border: `2px solid ${accent}`,
+        color: accent,
+        fontSize: size >= 90 ? 13 : 10,
+        boxShadow: active ? `0 0 22px ${accent}` : `0 0 10px rgba(0,0,0,0.6)`,
+        ...wrapPlate(WRAP.orbs, active ? 0.35 : 0.62),
+        ...style,
+      }}
+    >
       {children}
-    </svg>
+      <span>{label}</span>
+    </button>
   );
 }
-const GlyphUpload = () => (
-  <HhGlyph><path d="M12 16V4 M6.5 9.5 L12 4 L17.5 9.5" /><path d="M4 16.5 V20 h16 v-3.5" /></HhGlyph>
-);
-const GlyphEraser = () => (
-  <HhGlyph><path d="M5 15.5 L12.5 8 l5 5 -7.5 7.5 H7.5 Z" /><path d="M13 19.5 h8" /></HhGlyph>
-);
 
 export default function HitchhikersGuidePage() {
   const canvasRef = useRef(null);
   const worldRef = useRef(null);
+  const shipRef = useRef(null);
   const slabImageRef = useRef(null); // uploaded image drawn on the Data Slab tier
   const [lockedTier, setLockedTier] = useState(0);
   const [charge, setCharge] = useState(0);
   const [holding, setHolding] = useState(false);
-  const [counts, setCounts] = useState({ launched: 0, consumed: 0 });
+  const [counts, setCounts] = useState({ launched: 0, consumed: 0, rescued: 0 });
+  const [intercepting, setIntercepting] = useState(true);
   const [reducedMotion, setReducedMotion] = useState(false);
   const pressRef = useRef({ active: false, start: 0 });
+  const interceptingRef = useRef(true);
 
   const tier = TIERS[lockedTier];
 
@@ -58,9 +101,8 @@ export default function HitchhikersGuidePage() {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  // Canvas setup + animation loop.
-  // 3D scene setup + frame loop. Physics stays pure in singularity.js;
-  // the view layer is now the tilted 3D orbital plane in hole3d.js.
+  // 3D scene setup + frame loop. Physics stays pure in
+  // singularity.js + interceptor.js; the view is hole3d.js.
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -73,6 +115,8 @@ export default function HitchhikersGuidePage() {
       const h = canvas.clientHeight;
       hole3d.resize(w, h);
       worldRef.current = createWorld(w, h);
+      shipRef.current = createInterceptor(w, h);
+      shipRef.current.active = interceptingRef.current;
     }
     resize();
     window.addEventListener('resize', resize);
@@ -84,13 +128,19 @@ export default function HitchhikersGuidePage() {
       const world = worldRef.current;
       if (!world) return;
       stepWorld(world, reducedMotion ? 0 : dt);
-      hole3d.sync(world, slabImageRef.current);
+      const ship = shipRef.current;
+      if (ship) {
+        ship.active = interceptingRef.current;
+        stepInterceptor(world, ship, reducedMotion ? 0 : dt);
+      }
+      hole3d.sync(world, slabImageRef.current, ship);
       hole3d.render(reducedMotion ? 0 : dt);
 
+      const rescued = ship ? ship.rescued : 0;
       setCounts((c) =>
-        c.launched === world.launched && c.consumed === world.consumed
+        c.launched === world.launched && c.consumed === world.consumed && c.rescued === rescued
           ? c
-          : { launched: world.launched, consumed: world.consumed }
+          : { launched: world.launched, consumed: world.consumed, rescued }
       );
     }
     raf = requestAnimationFrame(frame);
@@ -101,7 +151,7 @@ export default function HitchhikersGuidePage() {
     };
   }, [reducedMotion]);
 
-  // Hold-to-cycle + tap-to-launch on the big button.
+  // Hold-to-cycle + tap-to-launch on the big orb.
   function onPressStart(e) {
     if (e.cancelable) e.preventDefault();
     pressRef.current = { active: true, start: performance.now() };
@@ -153,63 +203,108 @@ export default function HitchhikersGuidePage() {
       worldRef.current.bodies = [];
       worldRef.current.flashes = [];
     }
+    if (shipRef.current) shipRef.current.target = null;
+  }
+
+  function toggleInterceptor() {
+    setIntercepting((v) => {
+      interceptingRef.current = !v;
+      return !v;
+    });
   }
 
   return (
-    <div className="relative w-full h-[100dvh] bg-black text-cyan-100 overflow-hidden select-none">
+    <div
+      className="relative w-full h-[100dvh] bg-black text-cyan-100 overflow-hidden select-none"
+      style={wrapPlate(WRAP.background, 0.72)}
+    >
       <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" aria-label="Black hole simulation" />
 
-      <div className="absolute top-0 left-0 right-0 pt-8 pb-4 text-center pointer-events-none">
-        <h1 className="text-xl md:text-2xl font-bold tracking-[0.3em] uppercase text-white">
+      <div className="absolute top-0 left-0 right-0 pt-8 pb-4 px-20 text-center pointer-events-none">
+        <h1
+          className="text-xl md:text-2xl font-bold tracking-[0.3em] uppercase"
+          style={{ ...wrapText(WRAP.letter), filter: 'drop-shadow(0 0 12px rgba(0,255,136,0.45))' }}
+        >
           A Hitchhiker&rsquo;s Guide
         </h1>
-        <p className="text-xs tracking-[0.4em] uppercase text-cyan-400 mt-1">to the multiverse</p>
+        <p className="text-xs tracking-[0.4em] uppercase mt-1" style={{ color: INTERCEPTOR_GREEN }}>
+          to the multiverse
+        </p>
+        <p className="text-[10px] tracking-[0.25em] uppercase text-zinc-300 mt-1">
+          {INTERCEPTOR_TAGLINE}
+        </p>
       </div>
 
-      <div className="absolute bottom-0 left-0 right-0 pb-[max(2rem,env(safe-area-inset-bottom))] flex flex-col items-center gap-3 px-4">
-        <div className="text-center">
+      <div className="absolute bottom-0 left-0 right-0 pb-[max(1.5rem,env(safe-area-inset-bottom))] flex flex-col items-center gap-3 px-4">
+        <div
+          className="text-center rounded-2xl px-5 py-2"
+          style={{ ...wrapPlate(WRAP.panel, 0.55), border: `1px solid ${INTERCEPTOR_GREEN}55` }}
+        >
           <div className="text-lg font-bold tracking-[0.25em] uppercase" style={{ color: tier.color }}>
             Locked: {tier.name}
           </div>
-          <div className="text-[11px] text-zinc-400 tracking-widest uppercase mt-1">
+          <div className="text-[11px] text-zinc-200 tracking-widest uppercase mt-1">
             Tap to launch &middot; hold to cycle &middot; {counts.launched} launched, {counts.consumed} consumed
+            {counts.rescued > 0 ? `, ${counts.rescued} intercepted` : ''}
+          </div>
+          <div className="text-[10px] tracking-[0.25em] uppercase mt-0.5" style={{ color: INTERCEPTOR_GREEN }}>
+            {intercepting ? 'Dart Interceptor on patrol' : 'Interceptor standing down'}
           </div>
         </div>
 
-        <div className="flex items-center justify-center gap-3 flex-wrap">
-          <label className={`${BTN} border border-fuchsia-500 text-fuchsia-400 bg-fuchsia-500/10 cursor-pointer hover:bg-fuchsia-500 hover:text-black`}>
-            <GlyphUpload />
-            <span>Inject media</span>
+        <div className="flex items-end justify-center gap-3">
+          <label
+            className="rounded-full font-bold tracking-widest uppercase active:scale-95 cursor-pointer flex flex-col items-center justify-center"
+            style={{
+              width: 76, height: 76, flex: 'none', fontSize: 10,
+              border: '2px solid #ff4dff', color: '#ff8dff',
+              ...wrapPlate(WRAP.orbs, 0.62),
+            }}
+          >
+            <span>Inject</span>
+            <span>media</span>
             <input type="file" accept="image/*" className="hidden" onChange={onPickMedia} />
           </label>
+
           <button
             type="button"
-            className="w-24 h-24 rounded-full border-2 bg-cyan-950/70 font-bold text-sm tracking-widest uppercase active:scale-95 touch-none"
-            style={{ borderColor: tier.color, color: tier.color }}
+            aria-label="Tap to launch, hold to cycle"
+            className="rounded-full font-bold tracking-widest uppercase active:scale-95 touch-none flex flex-col items-center justify-center"
+            style={{
+              width: 104, height: 104, flex: 'none', fontSize: 13,
+              border: `2px solid ${tier.color}`, color: tier.color,
+              boxShadow: `0 0 18px ${tier.color}66`,
+              ...wrapPlate(WRAP.orbs, 0.5),
+            }}
             onPointerDown={onPressStart}
             onPointerUp={onPressEnd}
             onPointerLeave={onPressEnd}
             onPointerCancel={onPressEnd}
             onContextMenu={(e) => e.preventDefault()}
           >
-            Tap / Hold
+            <span>Tap /</span>
+            <span>Hold</span>
           </button>
-          <button
-            type="button"
-            className={`${BTN} border border-cyan-500 text-cyan-300 bg-cyan-500/10 hover:bg-cyan-500 hover:text-black`}
-            onClick={clearField}
-          >
-            <GlyphEraser />
-            <span>Clear field</span>
-          </button>
+
+          <Orb
+            label="Intercept"
+            accent={INTERCEPTOR_GREEN}
+            active={intercepting}
+            onClick={toggleInterceptor}
+          />
+          <Orb label="Clear" accent="#66e0ff" onClick={clearField} />
         </div>
 
         <div
-          className="w-64 max-w-full h-1.5 rounded bg-cyan-950 border border-cyan-800 overflow-hidden transition-opacity"
-          style={{ opacity: holding ? 1 : 0 }}
+          className="w-64 max-w-full h-1.5 rounded-full border overflow-hidden transition-opacity"
+          style={{
+            opacity: holding ? 1 : 0,
+            borderColor: INTERCEPTOR_GREEN,
+            background: 'rgba(0,20,12,0.8)',
+          }}
           aria-hidden={!holding}
         >
-          <div className="h-full bg-cyan-400" style={{ width: `${charge * 100}%` }} />
+          <div className="h-full" style={{ width: `${charge * 100}%`, background: INTERCEPTOR_GREEN }} />
         </div>
       </div>
     </div>
