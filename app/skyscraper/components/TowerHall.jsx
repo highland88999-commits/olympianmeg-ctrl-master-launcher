@@ -5,7 +5,11 @@ import { Text, useTexture, Sparkles } from '@react-three/drei';
 import EternalFlame from './EternalFlame';
 import SignText from './SignText';
 import { Billboard } from '@react-three/drei';
-import { hallTheme, hallPortals } from '@/lib/skyscraper/tower-halls';
+import { hallTheme } from '@/lib/skyscraper/tower-halls';
+import {
+    omegaLayout, chosenPlanetPortal, OMEGA_PLANET_RADIUS,
+    OMEGA_RING_RATIO, OMEGA_GLOW_SCALE,
+} from '@/lib/skyscraper/floor-directory';
 import { isRealmFloor, sectionLayout, realmTitle, realmDescription } from '@/lib/skyscraper/realm-floors';
 import { isUnderConstruction } from '@/lib/skyscraper/tower-directory';
 import AdPanel from './AdPanel';
@@ -17,9 +21,68 @@ import { FLOOR_BAND_PANEL, floorBandSurfaceId } from '@/lib/billboards/ad-surfac
 // suite wrap — mirrored repeat. Signage glowing wrapped banner
 // behind name letters. Portal frames = rooms + domain doors,
 // portal-out to existing routes, never embed worlds.
+// Omega floors (Merlin Dec 25 2026): the 24 god planets
+// as in /hub form an OMEGA along the front-wall edges seen
+// exiting the elevator; stepping out, exactly ONE portal
+// stands ahead — to the directory-chosen god planet — and
+// no portal on the lobby side of the elevator. The chosen
+// god rides in sessionStorage from the directory; direct
+// floor arrival defaults to the floor's god section.
+function OmegaPlanets({ floorNum }) {
+    const planets = useMemo(() => omegaLayout(), []);
+    const chosen = useMemo(() => {
+        let god = null;
+        try { god = window.sessionStorage.getItem('olympus-chosen-god'); } catch { /* private */ }
+        return chosenPlanetPortal(god, floorNum);
+    }, [floorNum]);
+    const textures = useTexture(planets.map((p) => p.planet));
+    return (
+        <group>
+            {planets.map((p, i) => (
+                <group key={p.god} position={[p.x, p.y, p.z]}>
+                    <mesh>
+                        <sphereGeometry args={[OMEGA_PLANET_RADIUS, 32, 24]} />
+                        <meshBasicMaterial map={textures[i]} fog={false} />
+                    </mesh>
+                    {/* hub glow shell + equatorial accent ring,
+                        same ratios as /hub, scaled to the hall */}
+                    <mesh scale={[OMEGA_GLOW_SCALE, OMEGA_GLOW_SCALE, OMEGA_GLOW_SCALE]}>
+                        <sphereGeometry args={[OMEGA_PLANET_RADIUS, 32, 24]} />
+                        <meshBasicMaterial color={p.accent} transparent opacity={0.14}
+                            blending={THREE.AdditiveBlending} depthWrite={false} fog={false} />
+                    </mesh>
+                    <mesh rotation-x={Math.PI / 2}>
+                        <torusGeometry args={[OMEGA_PLANET_RADIUS * OMEGA_RING_RATIO, 0.055, 8, 48]} />
+                        <meshBasicMaterial color={p.accent} fog={false} />
+                    </mesh>
+                    <SignText billboard position={[0, OMEGA_PLANET_RADIUS + 0.85, 0]}
+                        fontSize={0.52} maxWidth={6} color={p.accent}>
+                        {p.god.toUpperCase()}
+                    </SignText>
+                </group>
+            ))}
+            {/* The ONE portal: directory-chosen planet, centred
+                ahead of the elevator exit. No lobby-side portal. */}
+            <group position={[chosen.position.x, 0, chosen.position.z]}
+                onPointerDown={(e) => { e.stopPropagation(); window.location.assign(chosen.route); }}>
+                <mesh position={[0, chosen.position.y, 0]}>
+                    <torusGeometry args={[3.6, 0.2, 10, 40]} />
+                    <meshBasicMaterial color={chosen.accent} transparent opacity={0.95} fog={false} />
+                </mesh>
+                <mesh position={[0, chosen.position.y, -0.1]}>
+                    <circleGeometry args={[3.4, 36]} />
+                    <meshBasicMaterial color={chosen.accent} transparent opacity={0.28} fog={false} />
+                </mesh>
+                <SignText position={[0, 8.4, 0]} fontSize={0.85} maxWidth={10} color={chosen.accent}>
+                    {chosen.label}
+                </SignText>
+            </group>
+        </group>
+    );
+}
+
 export default function TowerHall({ floorNum, onFlameActivate = null, flameRiseT = 0 }) {
     const t = hallTheme(floorNum);
-    const portals = hallPortals(floorNum);
     // One floor per realm, divided into god planet sections
     // (Merlin Dec 23 2026): realm floors render 24 god wedges.
     const realm = isRealmFloor(floorNum);
@@ -141,45 +204,9 @@ export default function TowerHall({ floorNum, onFlameActivate = null, flameRiseT
                     <SignText billboard position={[s.sign[0], 6.4, s.sign[1]]} fontSize={0.72} maxWidth={7.5} color={s.accent}>
                         {`${s.god.toUpperCase()}${s.count ? ` · ${s.count}` : ''}`}
                     </SignText>
-                    {s.portals.slice(0, 5).map((r) => (
-                        <group key={r.route} position={[r.x, 0, r.z]}
-                            onPointerDown={(e) => { e.stopPropagation(); window.location.assign(r.route); }}>
-                            <mesh position={[0, 3.2, 0]}>
-                                <torusGeometry args={[2.2, 0.16, 10, 36]} />
-                                <meshBasicMaterial color={s.sun.color} transparent opacity={0.9} />
-                            </mesh>
-                            <mesh position={[0, 3.2, -0.1]}>
-                                <circleGeometry args={[2.05, 32]} />
-                                <meshBasicMaterial map={centre} transparent opacity={0.5} />
-                            </mesh>
-                            <SignText billboard position={[0, 6.1, 0]} fontSize={0.62} maxWidth={7}>
-                                {r.name.toUpperCase()}
-                            </SignText>
-                        </group>
-                    ))}
                 </group>
             ))}
-            {!realm && portals.map((r, i) => {
-                const x = -22 + (i % 6) * 8.8;
-                const z = -14 + Math.floor(i / 6) * 12;
-                const centrePortal = i === 0; // every floor: centre portal ahead of elevator rear door
-                return (
-                    <group key={r.route} position={[centrePortal ? 0 : x, 0, centrePortal ? -20 : z]}
-                        onPointerDown={(e) => { e.stopPropagation(); window.location.assign(r.route); }}>
-                        <mesh position={[0, 3.6, 0]}>
-                            <torusGeometry args={[centrePortal ? 3.6 : 2.6, 0.2, 10, 40]} />
-                            <meshBasicMaterial color={t.accent} transparent opacity={0.9} />
-                        </mesh>
-                        <mesh position={[0, 3.6, -0.1]}>
-                            <circleGeometry args={[centrePortal ? 3.4 : 2.45, 36]} />
-                            <meshBasicMaterial map={centre} transparent opacity={0.5} />
-                        </mesh>
-                        <SignText position={[0, centrePortal ? 8.4 : 7.2, 0]} fontSize={0.85} maxWidth={8.4}>
-                            {r.name.toUpperCase()}
-                        </SignText>
-                    </group>
-                );
-            })}
+            <OmegaPlanets floorNum={floorNum} />
             {/* guide NPC — tap for guidance line */}
             <group position={[14, 0, 8]} onPointerDown={(e) => { e.stopPropagation(); setGuideSays((v) => !v); }}>
                 <mesh position={[0, 1.5, 0]}><capsuleGeometry args={[0.55, 1.5, 6, 14]} />

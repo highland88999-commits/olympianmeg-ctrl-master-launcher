@@ -80,7 +80,12 @@ test('wiring: elevator states run before Floor 4 yield; menu has GROUND+cancel',
   assert.ok(nexus.includes('elevatorArrivalPose(currentFloor)'));
   assert.ok(nexus.includes('PULL_TIMEOUT_MS'));
   const menu = read('app/skyscraper/components/FloorMenu.jsx');
-  assert.ok(menu.includes('searchDestinations'));
+  // Main elevator Dec 25 2026: menu is the floor directory
+  // carousel; program search lives inside it.
+  assert.ok(menu.includes('FloorDirectory'));
+  const directory = read('app/skyscraper/components/FloorDirectory.jsx');
+  assert.ok(directory.includes('searchPrograms'));
+  assert.ok(directory.includes('FLOOR DIRECTORY'));
   assert.ok(menu.includes("setAnimState('PUSHING_OUT')"), 'cancel exits menu');
   const loader = read('app/skyscraper/components/FloorLoader.jsx');
   assert.ok(loader.includes('currentFloor === 4'), 'Floor 4 DOM game not rendered in Canvas');

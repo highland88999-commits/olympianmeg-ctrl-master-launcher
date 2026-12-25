@@ -146,6 +146,29 @@ export default function OmegaTower() {
         saveAccountSync(ELEVATOR_MEMORY_ACCOUNT_KEY, mem);
     }, [currentFloor]);
     const [animState, setAnimState] = useState('FREE_ROAM');
+    // Main elevator (Merlin Dec 25 2026): the directory-chosen
+    // god planet. Tapping the centred planet in the FLOOR
+    // DIRECTORY rides the elevator to that planet, arriving
+    // centre of its platform (god-realm spawn). The choice is
+    // remembered for the floor's single omega portal.
+    const [chosenGod, setChosenGod] = useState(() => {
+        try { return window.sessionStorage.getItem('olympus-chosen-god'); } catch { return null; }
+    });
+    const [pendingPlanet, setPendingPlanet] = useState(null);
+    const pendingRideTimerRef = useRef(null);
+    const finishPlanetRide = (planet) => {
+        if (pendingRideTimerRef.current) clearTimeout(pendingRideTimerRef.current);
+        pendingRideTimerRef.current = null;
+        window.location.assign(planet.realmRoute);
+    };
+    const rideToPlanet = (planet) => {
+        setChosenGod(planet.god);
+        try { window.sessionStorage.setItem('olympus-chosen-god', planet.god); } catch { /* private */ }
+        setPendingPlanet(planet);
+        setAnimState('ELEVATOR_MOVING');
+        if (pendingRideTimerRef.current) clearTimeout(pendingRideTimerRef.current);
+        pendingRideTimerRef.current = setTimeout(() => finishPlanetRide(planet), 2200);
+    };
     const [controlMode, setControlMode] = useState('LOOK');
 
     const [portalUrl, setPortalUrl] = useState(null);
@@ -684,8 +707,11 @@ export default function OmegaTower() {
             <Script type="module" src="/skyscraper/model-viewer.min.js" strategy="lazyOnload" />
             
             <Telemetry />
-            <FloorMenu animState={animState} setAnimState={setAnimState} currentFloor={currentFloor} setCurrentFloor={setCurrentFloor} />
-            <TowerDirectory currentFloor={currentFloor} setCurrentFloor={setCurrentFloor} setAnimState={setAnimState} />
+            <FloorMenu animState={animState} setAnimState={setAnimState} currentFloor={currentFloor} setCurrentFloor={setCurrentFloor}
+                chosenGod={chosenGod} pendingPlanet={pendingPlanet} onRidePlanet={rideToPlanet}
+                onSkipRide={() => { if (pendingPlanet) finishPlanetRide(pendingPlanet); }} />
+            <TowerDirectory currentFloor={currentFloor} setCurrentFloor={setCurrentFloor} setAnimState={setAnimState}
+                chosenGod={chosenGod} onRidePlanet={rideToPlanet} />
 
 
             {showRespawnPrompt && (
