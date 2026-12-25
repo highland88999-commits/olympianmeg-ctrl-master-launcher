@@ -7,7 +7,7 @@
 export const dynamic = 'force-dynamic';
 
 import { apiGuard } from '@/lib/api-guard';
-import { getServiceClient, requireUser, PUBLIC_SPOT_COLUMNS } from '@/lib/venus-wifi/server';
+import { getServiceClient, requireUser, PUBLIC_SPOT_COLUMNS, PUBLIC_SPOT_COLUMNS_LEGACY, isMissingAccuracyColumn } from '@/lib/venus-wifi/server';
 import { publicSpot } from '@/lib/venus-wifi/spots';
 
 export const POST = apiGuard(async function POST(req, ctx) {
@@ -34,27 +34,43 @@ export const POST = apiGuard(async function POST(req, ctx) {
     return Response.json({ ok: false, error: 'Missing spot id.' }, { status: 400 });
   }
 
-  const { data: row, error: readErr } = await admin
+  let { data: row, error: readErr } = await admin
     .from('venus_wifi_spots')
     .select(PUBLIC_SPOT_COLUMNS)
     .eq('id', id)
     .maybeSingle();
+  if (readErr && isMissingAccuracyColumn(readErr)) {
+    ({ data: row, error: readErr } = await admin
+      .from('venus_wifi_spots')
+      .select(PUBLIC_SPOT_COLUMNS_LEGACY)
+      .eq('id', id)
+      .maybeSingle());
+  }
   if (readErr) throw new Error('Could not load that spot.');
   if (!row) {
     return Response.json({ ok: false, error: 'That spot is no longer on the map.' }, { status: 404 });
   }
 
   const nowIso = new Date().toISOString();
-  const { data, error } = await admin
+  const patch = {
+    confirmations: (row.confirmations ?? 1) + 1,
+    last_confirmed: nowIso,
+    updated_at: nowIso,
+  };
+  let { data, error } = await admin
     .from('venus_wifi_spots')
-    .update({
-      confirmations: (row.confirmations ?? 1) + 1,
-      last_confirmed: nowIso,
-      updated_at: nowIso,
-    })
+    .update(patch)
     .eq('id', id)
     .select(PUBLIC_SPOT_COLUMNS)
     .single();
+  if (error && isMissingAccuracyColumn(error)) {
+    ({ data, error } = await admin
+      .from('venus_wifi_spots')
+      .update(patch)
+      .eq('id', id)
+      .select(PUBLIC_SPOT_COLUMNS_LEGACY)
+      .single());
+  }
   if (error) throw new Error('Could not confirm that spot.');
   return Response.json({ ok: true, spot: publicSpot(data) });
 });

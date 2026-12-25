@@ -9,6 +9,11 @@ import { readFileSync } from 'fs';
 import { createHash } from 'node:crypto';
 import { readDeviceConnection, connectionKindWords, speedWords, delayWords, AUTO_SCAN_MS } from '../lib/venus-wifi/device-scan.js';
 import {
+  formatCoordinates, gpsAccuracyWords, walkingEtaWords, turnWords, guidanceBand,
+  MAP_ZOOMS, DEFAULT_ZOOM_INDEX, clampZoomIndex, fitZoomIndex, scaleBar, gridStepKm,
+  mapsDirectionsUrl,
+} from '../lib/venus-wifi/guidance.js';
+import {
   haversineKm,
   bearingDeg,
   compassPoint,
@@ -276,6 +281,65 @@ for (const w of ['venus-wifi-hero','venus-wifi-letter','venus-wifi-orbs','venus-
   t('wrap worn on the page: ' + w, page.includes('/textures/worlds-solar-planets/' + w + '.jpg'));
 }
 t('title and headings wear the letter wrap', /background-clip: text/.test(page));
+
+// ---------- professional GPS, maps, guidance (Dec 24 2026) ----------
+t('coordinates read like a person reads them',
+  formatCoordinates(53.95015, -113.11161) === '53.95015° N, 113.11161° W'
+  && formatCoordinates(-33.86, 151.21) === '33.86000° S, 151.21000° E'
+  && formatCoordinates(null, null) === 'place unknown');
+t('gps accuracy graded in plain words',
+  gpsAccuracyWords(5).startsWith('Excellent GPS') && gpsAccuracyWords(20).startsWith('Good GPS')
+  && gpsAccuracyWords(60).startsWith('Fair GPS') && gpsAccuracyWords(400).startsWith('Weak GPS')
+  && gpsAccuracyWords(null) === null && gpsAccuracyWords(0) === null);
+t('walking time in plain words',
+  walkingEtaWords(0.01) === 'You are here'
+  && walkingEtaWords(0.5) === 'About 6 minutes on foot'
+  && walkingEtaWords(5) === 'About 1 hour on foot'
+  && walkingEtaWords(7.5) === 'About 1 hour 30 minutes on foot');
+t('turn words cover the circle',
+  turnWords(0) === 'Straight ahead' && turnWords(45) === 'Slightly to your right'
+  && turnWords(90) === 'To your right' && turnWords(180) === 'Behind you'
+  && turnWords(270) === 'To your left' && turnWords(315) === 'Slightly to your left');
+t('guidance bands by distance',
+  guidanceBand(0.02) === 'arrived' && guidanceBand(0.08) === 'very-close'
+  && guidanceBand(0.3) === 'close' && guidanceBand(2) === 'walking');
+t('map zooms clamp and fit',
+  MAP_ZOOMS[DEFAULT_ZOOM_INDEX] === 900 && clampZoomIndex(99) === MAP_ZOOMS.length - 1
+  && clampZoomIndex(-3) === 0 && fitZoomIndex(0.1) > fitZoomIndex(3));
+t('scale bar is a true round distance',
+  (() => { const b = scaleBar(900); return Math.abs(b.px - b.km * 900) < 0.01 && b.px <= 130 && /m|km/.test(b.label); })());
+t('grid step keeps lines readable', gridStepKm(900) * 900 >= 60 && gridStepKm(60) >= 1);
+t('maps directions link carries coordinates',
+  mapsDirectionsUrl(53.95, -113.11).includes('destination=53.95,-113.11'));
+t('accuracy accepted, wild values dropped',
+  validateSpotInput({ ssid: 'Lib', lat: 1, lng: 2, openFree: true, accuracyM: 8.44 }).value.accuracyM === 8.4
+  && validateSpotInput({ ssid: 'Lib', lat: 1, lng: 2, openFree: true, accuracyM: 99999 }).value.accuracyM === null
+  && validateSpotInput({ ssid: 'Lib', lat: 1, lng: 2, openFree: true }).value.accuracyM === null);
+t('public spot carries accuracy, never contributor',
+  (() => { const s = publicSpot({ id: 'x', ssid: 'Lib', lat: 1, lng: 2, accuracy_m: 12, contributor_id: 'secret' });
+    return s.accuracyM === 12 && !('contributor_id' in s) && !('contributorId' in s); })());
+t('page: professional gps fix captured', /accuracy: p\.coords\.accuracy/.test(page) && /enableHighAccuracy: true/.test(page));
+t('page: zoom orbs, fit, tap a pin to guide', /vw-maptools/.test(page) && /onMapTap/.test(page) && /Zoom in/.test(page));
+t('page: map has north arrow, scale bar, grid labels, accuracy circle',
+  /north arrow/.test(page) && /scaleBar\(scale\)/.test(page) && /gridStepKm/.test(page) && /accPx/.test(page));
+t('page: guidance turn words, walking time, arrival, maps link',
+  /turnWords\(guideData\.rel\)/.test(page) && /walkingEtaWords/.test(page)
+  && /You have arrived/.test(page) && /Open in Maps/.test(page));
+t('page: coordinates shown for spots and logging',
+  /formatCoordinates\(s\.lat, s\.lng\)/.test(page) && /Logged at/.test(page) && /accuracyM: pos\.accuracy/.test(page));
+t('page: shared map connection said honestly',
+  /Shared map connected/.test(page) && /Shared map not reached right now/.test(page));
+t('route: accuracy stored with column fallback',
+  /writeSpotWithAccuracyFallback/.test(spotsRoute) && /accuracy_m: value\.accuracyM/.test(spotsRoute));
+t('server: reads fall back before the sql runs',
+  /PUBLIC_SPOT_COLUMNS_LEGACY/.test(serverLib) && /isMissingAccuracyColumn/.test(serverLib)
+  && !/contributor_id/.test(serverLib.split('PUBLIC_SPOT_COLUMNS =')[1].split(';')[0]));
+t('sql staged idempotent with accuracy, indexes, rls',
+  (() => { const sql = readFileSync('supabase/venus-wifi-spots.sql', 'utf8');
+    return /create table if not exists public\.venus_wifi_spots/.test(sql)
+      && /add column if not exists accuracy_m/.test(sql)
+      && /enable row level security/.test(sql)
+      && /venus_wifi_spots_lat_lng_idx/.test(sql); })());
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

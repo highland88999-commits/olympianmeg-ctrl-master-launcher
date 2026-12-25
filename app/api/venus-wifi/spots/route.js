@@ -16,6 +16,7 @@ import {
   requireUser,
   fetchLiveSpots,
   fetchMergeCandidates,
+  writeSpotWithAccuracyFallback,
 } from '@/lib/venus-wifi/server';
 import {
   validateSpotInput,
@@ -99,32 +100,41 @@ export const POST = apiGuard(async function POST(req) {
       updated_at: nowIso,
     };
     if (!existing.note && value.note) patch.note = value.note;
-    const { data, error } = await admin
-      .from('venus_wifi_spots')
-      .update(patch)
-      .eq('id', existing.id)
-      .select('id, ssid, open_free, lat, lng, note, confirmations, first_seen, last_confirmed, updated_at')
-      .single();
+    // A sharper GPS fix improves the spot's recorded accuracy.
+    const sharper =
+      value.accuracyM != null &&
+      (existing.accuracy_m == null || value.accuracyM < Number(existing.accuracy_m));
+    const { data, error } = await writeSpotWithAccuracyFallback((columns, withAccuracy) =>
+      admin
+        .from('venus_wifi_spots')
+        .update(withAccuracy && sharper ? { ...patch, accuracy_m: value.accuracyM } : patch)
+        .eq('id', existing.id)
+        .select(columns)
+        .single()
+    );
     if (error) throw new Error('Could not update that spot.');
     return Response.json({ ok: true, merged: true, spot: publicSpot(data) });
   }
 
-  const { data, error } = await admin
-    .from('venus_wifi_spots')
-    .insert({
-      ssid: value.ssid,
-      open_free: true,
-      lat: value.lat,
-      lng: value.lng,
-      note: value.note,
-      source: value.source,
-      contributor_id: user.id,
-      confirmations: 1,
-      first_seen: nowIso,
-      last_confirmed: nowIso,
-    })
-    .select('id, ssid, open_free, lat, lng, note, confirmations, first_seen, last_confirmed, updated_at')
-    .single();
+  const row = {
+    ssid: value.ssid,
+    open_free: true,
+    lat: value.lat,
+    lng: value.lng,
+    note: value.note,
+    source: value.source,
+    contributor_id: user.id,
+    confirmations: 1,
+    first_seen: nowIso,
+    last_confirmed: nowIso,
+  };
+  const { data, error } = await writeSpotWithAccuracyFallback((columns, withAccuracy) =>
+    admin
+      .from('venus_wifi_spots')
+      .insert(withAccuracy && value.accuracyM != null ? { ...row, accuracy_m: value.accuracyM } : row)
+      .select(columns)
+      .single()
+  );
   if (error) throw new Error('Could not save that spot.');
   return Response.json({ ok: true, merged: false, spot: publicSpot(data) }, { status: 201 });
 });

@@ -18,6 +18,20 @@ import {
   DEFAULT_RADIUS_KM,
 } from '@/lib/venus-wifi/spots';
 import { readDeviceConnection, AUTO_SCAN_MS } from '@/lib/venus-wifi/device-scan';
+import {
+  formatCoordinates,
+  gpsAccuracyWords,
+  walkingEtaWords,
+  turnWords,
+  guidanceBand,
+  MAP_ZOOMS,
+  DEFAULT_ZOOM_INDEX,
+  clampZoomIndex,
+  fitZoomIndex,
+  scaleBar,
+  gridStepKm,
+  mapsDirectionsUrl,
+} from '@/lib/venus-wifi/guidance';
 
 const CSS = `
 .vw-root { min-height: 100dvh; display: flex; flex-direction: column; color: #fff;
@@ -116,6 +130,18 @@ const CSS = `
 .vw-guide .vw-gdist { font-size: 2.2rem; font-weight: 700; color: #fff; }
 .vw-guide .vw-gname { color: #00f2ff; letter-spacing: 1px; }
 .vw-guide .vw-gbear { color: #9fd8e8; font-size: 0.9rem; }
+.vw-maptools { position: absolute; right: 10px; top: 10px; z-index: 62;
+  display: flex; flex-direction: column; gap: 8px; }
+.vw-maptools button { width: 48px; height: 48px; border-radius: 50%;
+  background: linear-gradient(rgba(6,10,24,.72), rgba(6,10,24,.72)), url(/textures/worlds-solar-planets/venus-wifi-orbs.jpg);
+  background-size: auto, 160px; border: 1px solid #00f2ff; color: #aef7ff;
+  font-family: inherit; font-size: 1.15rem; font-weight: 700; cursor: pointer; }
+.vw-maptools button.vw-fit { font-size: 0.62rem; letter-spacing: 0.5px; }
+.vw-guide .vw-geta { color: #b6ffb0; font-size: 1rem; }
+.vw-guide .vw-gturn { color: #fff; font-size: 1.25rem; font-weight: 700; }
+.vw-guide .vw-gcoords { color: #9fd8e8; font-size: 0.8rem; }
+.vw-guide a.vw-btn { text-decoration: none; display: inline-flex; align-items: center; }
+.vw-conn { color: #b6ffb0; }
 .vw-toast { background: linear-gradient(rgba(6,10,24,.25), rgba(6,10,24,.25)), url(/textures/worlds-solar-planets/venus-wifi-orbs.jpg);
   background-size: auto, 160px; position: fixed; bottom: calc(5rem + 16px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 70;
   background: rgba(0,243,255,0.92); color: #000; font-weight: 700; padding: 10px 18px;
@@ -187,7 +213,11 @@ export default function VenusWifiPage() {
   const [logging, setLogging] = useState(false);
   const [device, setDevice] = useState(null); // auto-scan of this device
   const [lastChecked, setLastChecked] = useState(null);
+  const [zoomIdx, setZoomIdx] = useState(DEFAULT_ZOOM_INDEX);
+  const [connected, setConnected] = useState(null); // shared map reachable
   const posRef = useRef(null);
+  const pinsRef = useRef([]); // projected spot pins for tap-to-guide
+  const arrivedRef = useRef(''); // guide target already announced
 
   // Merged collective spots, deduped: live rows (with ids) win over the
   // snapshot's copies of the same network.
@@ -202,8 +232,8 @@ export default function VenusWifiPage() {
     return [...seen.values()];
   })();
 
-  const stateRef = useRef({ pos, waypoints, dest, route, spots: [], guide });
-  stateRef.current = { pos, waypoints, dest, route, spots: allSpots, guide };
+  const stateRef = useRef({ pos, waypoints, dest, route, spots: [], guide, zoomIdx, heading });
+  stateRef.current = { pos, waypoints, dest, route, spots: allSpots, guide, zoomIdx, heading };
   posRef.current = pos;
 
   const speak = (text) => {
@@ -292,10 +322,13 @@ export default function VenusWifiPage() {
     if (!p || !navigator.onLine) return;
     try {
       const res = await fetch('/api/venus-wifi/spots?lat=' + p.lat + '&lng=' + p.lng + '&radiusKm=' + DEFAULT_RADIUS_KM, { cache: 'no-store' });
-      if (!res.ok) return;
+      if (!res.ok) { setConnected(false); return; }
       const data = await res.json();
-      if (data?.ok && Array.isArray(data.spots)) setLiveSpots(data.spots);
-    } catch { /* offline or not connected yet — snapshot carries us */ }
+      if (data?.ok && Array.isArray(data.spots)) {
+        setLiveSpots(data.spots);
+        setConnected(true);
+      } else setConnected(false);
+    } catch { setConnected(false); /* offline: the downloaded list carries us */ }
   };
 
   // Auto-scan (Merlin, Dec 24 2026): the page checks this device on
@@ -421,7 +454,7 @@ export default function VenusWifiPage() {
           : 'rgba(150,150,200,' + (a * 0.6).toFixed(2) + ')';
         ctx.fillRect(st.x * w, st.y * h, st.s, st.s);
       }
-      const { pos: p, waypoints: wps, dest: d, route: r, spots, guide: g } = stateRef.current;
+      const { pos: p, waypoints: wps, dest: d, route: r, spots, guide: g, zoomIdx: zi, heading: hd } = stateRef.current;
       const cx = w / 2, cy = h / 2;
       // radar rings
       ctx.strokeStyle = 'rgba(0,243,255,0.25)';
@@ -443,7 +476,56 @@ export default function VenusWifiPage() {
       ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(sa) * maxR, cy + Math.sin(sa) * maxR); ctx.stroke();
 
       const center = p || { lat: 0, lon: 0 };
-      const scale = 900; // px per km — local tactical view
+      const scale = MAP_ZOOMS[clampZoomIndex(zi)]; // px per km, zoom orbs
+      // true map grid with coordinate labels at the edges
+      const stepKm = gridStepKm(scale);
+      const kmPerDegLat = 110.57;
+      const kmPerDegLng = 111.32 * Math.cos((center.lat * Math.PI) / 180);
+      ctx.strokeStyle = 'rgba(0,243,255,0.10)';
+      ctx.lineWidth = 1;
+      ctx.fillStyle = 'rgba(159,216,232,0.75)';
+      ctx.font = '10px Courier New, monospace';
+      const latStep = stepKm / kmPerDegLat;
+      const firstLat = Math.ceil((center.lat - (h / 2 / scale) / kmPerDegLat) / latStep) * latStep;
+      for (let la = firstLat; la <= center.lat + (h / 2 / scale) / kmPerDegLat; la += latStep) {
+        const [, y] = project({ lat: la, lon: center.lon }, center, scale);
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+        ctx.fillText(Math.abs(la).toFixed(3) + (la >= 0 ? ' N' : ' S'), 6, y - 3);
+      }
+      const lngStep = stepKm / Math.max(1, kmPerDegLng);
+      const firstLng = Math.ceil((center.lon - (w / 2 / scale) / Math.max(1, kmPerDegLng)) / lngStep) * lngStep;
+      for (let lo = firstLng; lo <= center.lon + (w / 2 / scale) / Math.max(1, kmPerDegLng); lo += lngStep) {
+        const [x] = project({ lat: center.lat, lon: lo }, center, scale);
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+        ctx.fillText(Math.abs(lo).toFixed(3) + (lo >= 0 ? ' E' : ' W'), x + 3, h - 6);
+      }
+      // north arrow
+      ctx.save();
+      ctx.translate(w - 84, 34);
+      ctx.fillStyle = '#aef7ff';
+      ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(6, 8); ctx.lineTo(0, 3); ctx.lineTo(-6, 8); ctx.closePath(); ctx.fill();
+      ctx.font = 'bold 12px Courier New, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('N', 0, 24);
+      ctx.restore();
+      ctx.textAlign = 'left';
+      // true scale bar
+      const bar = scaleBar(scale);
+      const barX = w - 16 - bar.px;
+      const barY = h - 18;
+      ctx.fillStyle = 'rgba(7,7,15,0.75)';
+      ctx.fillRect(barX - 6, barY - 16, bar.px + 12, 24);
+      ctx.strokeStyle = '#aef7ff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(barX, barY - 4); ctx.lineTo(barX, barY);
+      ctx.lineTo(barX + bar.px, barY); ctx.lineTo(barX + bar.px, barY - 4);
+      ctx.stroke();
+      ctx.fillStyle = '#aef7ff';
+      ctx.font = '11px Courier New, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(bar.label, barX + bar.px / 2, barY - 7);
+      ctx.textAlign = 'left';
       // route
       if (r && p) {
         const [x2, y2] = project(r.to, center, scale);
@@ -453,7 +535,21 @@ export default function VenusWifiPage() {
         ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x2, y2); ctx.stroke();
         ctx.setLineDash([]);
       }
+      // guidance line to the chosen hotspot
+      if (g && p) {
+        const [gx, gy] = project({ lat: g.lat, lon: g.lng }, center, scale);
+        ctx.strokeStyle = '#ff0055';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([12, 7]);
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(gx, gy); ctx.stroke();
+        ctx.setLineDash([]);
+        const gKm = havKm(p, g);
+        ctx.fillStyle = '#ff7aa8';
+        ctx.font = 'bold 12px Courier New, monospace';
+        ctx.fillText(formatDistance(gKm), (cx + gx) / 2 + 8, (cy + gy) / 2 - 6);
+      }
       // collective free-WiFi spots (diamonds)
+      const pins = [];
       for (const s of spots || []) {
         const pt = { lat: s.lat, lon: s.lng };
         const [x, y] = project(pt, center, scale);
@@ -468,8 +564,11 @@ export default function VenusWifiPage() {
         ctx.restore();
         ctx.fillStyle = isGuide ? '#ff0055' : '#b6ffb0';
         ctx.font = '11px Courier New, monospace';
-        ctx.fillText(String(s.ssid).slice(0, 16), x + 12, y + 4);
+        const distLabel = p ? '  ' + formatDistance(havKm(p, pt)) : '';
+        ctx.fillText(String(s.ssid).slice(0, 16) + distLabel, x + 12, y + 4);
+        pins.push({ x, y, spot: s });
       }
+      pinsRef.current = pins;
       // waypoints
       for (const wp of wps) {
         const [x, y] = project(wp, center, scale);
@@ -483,6 +582,22 @@ export default function VenusWifiPage() {
       }
       // user marker
       if (p) {
+        if (p.accuracy) {
+          const accPx = Math.max(10, (p.accuracy / 1000) * scale);
+          ctx.fillStyle = 'rgba(57,255,20,0.10)';
+          ctx.strokeStyle = 'rgba(57,255,20,0.45)';
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.arc(cx, cy, accPx, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        }
+        const faceDeg = hd != null ? hd : p.heading;
+        if (faceDeg != null && Number.isFinite(faceDeg)) {
+          const a = ((faceDeg - 90) * Math.PI) / 180;
+          ctx.fillStyle = 'rgba(57,255,20,0.28)';
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.arc(cx, cy, 44, a - 0.42, a + 0.42);
+          ctx.closePath(); ctx.fill();
+        }
         ctx.fillStyle = '#39ff14';
         ctx.beginPath(); ctx.arc(cx, cy, 7, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = 'rgba(57,255,20,0.5)';
@@ -530,7 +645,15 @@ export default function VenusWifiPage() {
     if (!auto) { flash('Finding your location…'); speak('Finding your location.'); }
     watchId.current = navigator.geolocation.watchPosition(
       (p) => {
-        const fix = { lat: p.coords.latitude, lon: p.coords.longitude };
+        const fix = {
+          lat: p.coords.latitude,
+          lon: p.coords.longitude,
+          accuracy: p.coords.accuracy ?? null,
+          altitude: p.coords.altitude ?? null,
+          speed: p.coords.speed ?? null,
+          heading: p.coords.heading ?? null,
+          at: p.timestamp || Date.now(),
+        };
         if (!hadFixRef.current) {
           hadFixRef.current = true;
           fetchNearby({ lat: fix.lat, lng: fix.lon });
@@ -546,7 +669,7 @@ export default function VenusWifiPage() {
         else if (!auto) flash('Could not find your location');
         if (!auto) speak('Could not find your location.');
       },
-      { enableHighAccuracy: true }
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 }
     );
   };
 
@@ -559,6 +682,11 @@ export default function VenusWifiPage() {
       }
     } catch { /* compass stays text-only; bearing still shown */ }
     setGuide(target);
+    arrivedRef.current = '';
+    if (posRef.current) {
+      const km = havKm(posRef.current, target);
+      setZoomIdx(fitZoomIndex(km));
+    }
     if (!gpsOn) flash('Turn on location to start guidance');
     else flash('Guiding you to ' + target.name);
     speak('Guiding to ' + target.name + '.');
@@ -621,11 +749,14 @@ export default function VenusWifiPage() {
           openFree: true,
           note: logNote.trim() || undefined,
           source: 'manual',
+          accuracyM: pos.accuracy ?? undefined,
         }),
       });
       const data = await res.json().catch(() => null);
       if (res.ok && data?.ok) {
-        flash(data.merged ? 'Already on the map. Your confirmation counts.' : 'Spot added to the map. Thank you.');
+        flash(data.merged
+          ? 'Already on the shared map. Your confirmation counts.'
+          : 'Logged on the shared map at ' + formatCoordinates(pos.lat, pos.lon) + '. Thank you.');
         speak(data.merged ? 'Already mapped. Your confirmation counts.' : 'Spot added to the map.');
         setLogSsid('');
         setLogNote('');
@@ -689,6 +820,33 @@ export default function VenusWifiPage() {
     if (dest && dest.id === id) { setDest(null); setRoute(null); }
   };
 
+  // Arrival: announce once when guidance reaches the hotspot.
+  useEffect(() => {
+    if (!guide || !pos) return;
+    const km = havKm(pos, guide);
+    const key = guide.name + '|' + guide.lat + '|' + guide.lng;
+    if (guidanceBand(km) === 'arrived' && arrivedRef.current !== key) {
+      arrivedRef.current = key;
+      flash('You are here. Look for ' + guide.name + ' in your Wi-Fi list.');
+      speak('You have arrived. Look for ' + guide.name + ' in your Wi-Fi list.');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guide, pos]);
+
+  // Tap a pin on the map to guide to that hotspot.
+  const onMapTap = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    let best = null;
+    let bestD = 36;
+    for (const pin of pinsRef.current) {
+      const d = Math.hypot(pin.x - x, pin.y - y);
+      if (d < bestD) { bestD = d; best = pin; }
+    }
+    if (best) startGuide({ name: best.spot.ssid, lat: best.spot.lat, lng: best.spot.lng });
+  };
+
   // ----- derived display data -----
   const origin = pos ? { lat: pos.lat, lng: pos.lon } : null;
   const nearSpots = origin
@@ -696,6 +854,13 @@ export default function VenusWifiPage() {
     : withDistances(allSpots, null).sort((a, b) => String(a.ssid).localeCompare(String(b.ssid)));
   const nearest = origin && nearSpots.length ? nearSpots[0] : null;
   const showProximity = nearest && nearest.distanceKm <= 0.25 && !(guide && guide.name === nearest.ssid);
+
+  const fitMap = () => {
+    if (guide && pos) setZoomIdx(fitZoomIndex(havKm(pos, guide)));
+    else if (nearest) setZoomIdx(fitZoomIndex(nearest.distanceKm));
+    else setZoomIdx(DEFAULT_ZOOM_INDEX);
+  };
+
 
   const guideData = (() => {
     if (!guide) return null;
@@ -708,11 +873,13 @@ export default function VenusWifiPage() {
 
   const readout = () => {
     if (!pos) return ['Location is off', 'Turn it on to see free Wi-Fi near you'];
-    const lines = [
-      'Latitude ' + pos.lat.toFixed(5),
-      'Longitude ' + pos.lon.toFixed(5),
-      'Location is on',
-    ];
+    const lines = [formatCoordinates(pos.lat, pos.lon)];
+    const acc = gpsAccuracyWords(pos.accuracy);
+    if (acc) lines.push(acc);
+    if (pos.speed != null && pos.speed > 0.5) {
+      lines.push('Moving at ' + Math.round(pos.speed * 3.6) + ' km an hour' +
+        (pos.heading != null ? ', heading ' + compassPoint(pos.heading) : ''));
+    } else lines.push('Location is on');
     if (guideData && guideData.distanceKm != null) {
       lines.push('Guiding to ' + String(guideData.name).slice(0, 22));
       lines.push(formatDistance(guideData.distanceKm) + ' away, heading ' + compassPoint(guideData.bearing));
@@ -782,7 +949,12 @@ export default function VenusWifiPage() {
       )}
 
       <div className="vw-mapwrap">
-        <canvas ref={canvasRef} aria-label="Map of free Wi-Fi and saved places around you" />
+        <canvas ref={canvasRef} onClick={onMapTap} aria-label="Map of free Wi-Fi and saved places around you. Tap a spot to get guidance." />
+        <div className="vw-maptools" aria-label="Map zoom">
+          <button onClick={() => setZoomIdx((i) => clampZoomIndex(i + 1))} aria-label="Zoom in">+</button>
+          <button onClick={() => setZoomIdx((i) => clampZoomIndex(i - 1))} aria-label="Zoom out">−</button>
+          <button className="vw-fit" onClick={fitMap} aria-label="Fit the map to your target">FIT</button>
+        </div>
         <div className="vw-readout" aria-live="polite">
           {readout().map((l, i) => <div key={i}>{l}</div>)}
           {route && <button className="vw-btn pink" style={{ marginTop: 8 }} onClick={clearRoute}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><EraseIcon size={14} />Clear route</span></button>}
@@ -797,10 +969,16 @@ export default function VenusWifiPage() {
             <>
               <div className="vw-arrow" style={{ transform: 'rotate(' + guideData.rel.toFixed(0) + 'deg)' }} aria-hidden="true">▲</div>
               <div className="vw-gdist">{formatDistance(guideData.distanceKm)}</div>
+              <div className="vw-gturn">{heading != null ? turnWords(guideData.rel) : 'Head ' + compassPoint(guideData.bearing)}</div>
+              <div className="vw-geta">{walkingEtaWords(guideData.distanceKm)}</div>
               <div className="vw-gbear">
                 Head {compassPoint(guideData.bearing)}, about {guideData.bearing.toFixed(0)} degrees on a compass.
                 {heading == null ? ' The arrow points from north. Allow compass access and it will turn with you.' : ' The arrow turns with you.'}
               </div>
+              <div className="vw-gcoords">{formatCoordinates(guideData.lat, guideData.lng)}</div>
+              <a className="vw-btn" href={mapsDirectionsUrl(guideData.lat, guideData.lng)} target="_blank" rel="noreferrer">
+                Open in Maps
+              </a>
             </>
           ) : (
             <div className="vw-gbear">Turn on location above to see how far this spot is and which way to walk. It is on your downloaded list, so this works with no connection.</div>
@@ -816,6 +994,16 @@ export default function VenusWifiPage() {
               ? 'Saved list on this device: ' + snapshot.spots.length + ' spots, saved ' + new Date(snapshot.savedAt).toLocaleDateString() + '. A fresh copy is offered about once a month. Reading it never needs a connection.'
               : 'No saved list on this device yet. Download it once and this page works with no connection at all, spots, distances and guidance included.'}
           </p>
+          {connected === true && (
+            <p className="vw-empty vw-conn" style={{ margin: '0 0 8px' }}>
+              Shared map connected. Hotspots people log, with their coordinates, appear here for everyone.
+            </p>
+          )}
+          {connected === false && (
+            <p className="vw-empty" style={{ margin: '0 0 8px' }}>
+              Shared map not reached right now. Your downloaded list below still works.
+            </p>
+          )}
           <button className="vw-btn wide" onClick={downloadList} style={{ marginBottom: 10 }}>
             {snapshot ? 'Download the latest Wi-Fi list' : 'Download the Wi-Fi list'}
           </button>
@@ -834,6 +1022,10 @@ export default function VenusWifiPage() {
               </div>
               {s.note ? <div className="vw-note">{s.note}</div> : null}
               <div className="vw-meta">
+                {formatCoordinates(s.lat, s.lng)}
+                {s.accuracyM ? ' · ' + gpsAccuracyWords(s.accuracyM) : ''}
+              </div>
+              <div className="vw-meta">
                 Last confirmed {agoText(s.lastConfirmed)}, confirmed {s.confirmations ?? 1} times{s.id ? '' : ', from your downloaded list'}
               </div>
               <div className="vw-actions">
@@ -843,6 +1035,8 @@ export default function VenusWifiPage() {
                 {s.id ? (
                   <button className="vw-btn small" onClick={() => confirmSpot(s)}>Still here ✓</button>
                 ) : null}
+                <a className="vw-btn small" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}
+                  href={mapsDirectionsUrl(s.lat, s.lng)} target="_blank" rel="noreferrer">Maps</a>
               </div>
             </div>
           ))}
@@ -861,6 +1055,12 @@ export default function VenusWifiPage() {
             <p className="vw-empty">Location is off, so new spots cannot be placed right now. You can still read the downloaded list and walk to spots.</p>
           ) : (
             <div className="vw-form">
+              {pos && (
+                <p className="vw-empty" style={{ margin: 0 }}>
+                  Logged at {formatCoordinates(pos.lat, pos.lon)}
+                  {gpsAccuracyWords(pos.accuracy) ? '. ' + gpsAccuracyWords(pos.accuracy) + '.' : '.'}
+                </p>
+              )}
               <input type="text" value={logSsid} onChange={(e) => setLogSsid(e.target.value)}
                 placeholder="Network name, exactly as it shows on your phone" aria-label="Network name" maxLength={64} />
               <input type="text" value={logNote} onChange={(e) => setLogNote(e.target.value)}
