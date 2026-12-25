@@ -15,6 +15,7 @@
    (god-planet-<god>.jpg) with the hub accent ring ratio
    and glow; plain circle orbs only, nothing overlaps. */
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import {
   DIRECTORY_PLANETS, DIRECTORY_SPECIALS, OMEGA_RING_RATIO,
@@ -82,9 +83,13 @@ export default function FloorDirectory({
   };
 
   const results = searchPrograms(query);
-  const planetSize = 'min(46dvh, 78vw, 340px)';
+  const planetSize = 'min(33dvh, 68vw, 300px)';
 
-  return (
+  // Portal to <body>: the skyscraper root is z-index 1, which
+  // trapped this z-9000 dialog UNDER the global mail / STATS /
+  // master orbs (z 58-60) — Merlin's Dec 25 screenshot overlaps.
+  // At body level the directory is the top layer it claims to be.
+  return createPortal((
     <div
       role="dialog" aria-label="Floor directory — god planets"
       onWheel={onWheel}
@@ -114,11 +119,11 @@ export default function FloorDirectory({
         transition: 'background .9s ease',
       }} />
 
-      <div style={{ position: 'relative', paddingTop: 'calc(env(safe-area-inset-top, 0px) + 14px)', textAlign: 'center' }}>
+      <div style={{ position: 'relative', paddingTop: 'calc(env(safe-area-inset-top, 0px) + 14px)', textAlign: 'center', paddingLeft: 76, paddingRight: 76, boxSizing: 'border-box', maxWidth: '100vw' }}>
         <div style={{ fontWeight: 900, letterSpacing: '.24em', fontSize: 'clamp(18px, 5vw, 26px)' }}>
           FLOOR DIRECTORY
         </div>
-        <div style={{ fontSize: 12, letterSpacing: '.12em', textTransform: 'uppercase', color: '#d8f4ff', marginTop: 4 }}>
+        <div style={{ fontSize: 11, letterSpacing: '.08em', lineHeight: 1.45, textTransform: 'uppercase', color: '#d8f4ff', marginTop: 4 }}>
           The planets are the floors · swipe to roll · tap the planet to ride
         </div>
       </div>
@@ -168,7 +173,7 @@ export default function FloorDirectory({
         <>
           <div style={{
             position: 'relative', flex: 1, display: 'flex', flexDirection: 'column',
-            alignItems: 'center', justifyContent: 'center', gap: 10, minHeight: 0,
+            alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 0, width: '100%',
           }}>
             <OrbButton fn="orbit" accent={planet.accent} size={52} ariaLabel="Previous planet" onClick={() => roll(-1)}>
               <OrbLabel>PREV</OrbLabel>
@@ -240,5 +245,5 @@ export default function FloorDirectory({
         </div>
       </div>
     </div>
-  );
+  ), document.body);
 }

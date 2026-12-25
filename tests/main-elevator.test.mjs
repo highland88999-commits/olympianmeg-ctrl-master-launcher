@@ -161,3 +161,14 @@ test('exactly one chosen portal ahead of exit, no lobby portal', () => {
   assert.ok(!hall.includes('s.portals.slice'), 'section portal rings removed');
   assert.ok(!hall.includes('portals.map'), 'hall portal rings removed');
 });
+
+test('directory overlaps: portal to body, planet fits phone height', () => {
+  const src = fs.readFileSync(new URL('../app/skyscraper/components/FloorDirectory.jsx', import.meta.url), 'utf8');
+  // Skyscraper root z-index 1 trapped the dialog under global
+  // mail/STATS/master orbs (Merlin Dec 25 screenshot).
+  assert.ok(src.includes("from 'react-dom'") && src.includes('createPortal'));
+  assert.ok(src.includes('document.body'));
+  // 46dvh planet pushed NEXT under the search bar on phones.
+  assert.ok(src.includes('33dvh') && !src.includes('46dvh'));
+  assert.ok(src.includes('paddingLeft: 76'), 'header clear of CLOSE orb');
+});
