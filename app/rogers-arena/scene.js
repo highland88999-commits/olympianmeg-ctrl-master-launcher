@@ -169,6 +169,7 @@ function drawJumbotron(ctx, W, H, modeId, match, timeSec) {
 export function createArenaScene(mount, opts = {}) {
   const modeId = opts.mode || 'concert';
   const reducedMotion = !!opts.reducedMotion;
+  const onScore = typeof opts.onScore === 'function' ? opts.onScore : null;
   let mode = getMode(modeId);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -524,6 +525,9 @@ export function createArenaScene(mount, opts = {}) {
       tickMatch(match, dt);
       const shown = Math.ceil(match.clockSec);
       if (shown !== lastClockShown) {
+        // Same match, readable HUD: the page scoreboard and the
+        // jumbotron can never disagree (one source).
+        if (onScore) onScore({ home: match.home, away: match.away, period: match.period, clockSec: match.clockSec, final: match.final, homeName: match.homeName, awayName: match.awayName });
         lastClockShown = shown;
         jumboCanvases.forEach(([, ctx]) =>
           drawJumbotron(ctx, 512, 288, mode.id, match, elapsed)

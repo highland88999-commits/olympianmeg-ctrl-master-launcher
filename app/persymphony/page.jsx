@@ -10,6 +10,30 @@ import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 const TILE = ARENA_ART.tile;
 const BG = ARENA_ART.hall;
 
+// Full graphic wrap upgrade (Merlin, Dec 26 2026 — "too plain"):
+// the catalog persymphony pack on every surface, mirrored in every
+// edge, emissive-leaning (screen blend) so the art glows.
+const WRAP = {
+  background: '/textures/tools-creator-media/persymphony-background.jpg',
+  hero: '/textures/tools-creator-media/persymphony-hero.jpg',
+  letter: '/textures/tools-creator-media/persymphony-letter.jpg',
+  orbs: '/textures/tools-creator-media/persymphony-orbs.jpg',
+  panel: '/textures/tools-creator-media/persymphony-panel.jpg',
+};
+const wrapPlate = (file, tint) => ({
+  backgroundImage: `linear-gradient(rgba(6,3,10,${tint}),rgba(6,3,10,${tint})),url(${file})`,
+  backgroundSize: 'cover',
+  backgroundPosition: 'center',
+});
+const wrapText = (file) => ({
+  backgroundImage: `url(${file})`,
+  backgroundSize: 'cover',
+  backgroundPosition: 'center',
+  WebkitBackgroundClip: 'text',
+  backgroundClip: 'text',
+  color: 'transparent',
+});
+
 // Inline SVG glyph system (zero image weight) — APOLLO amber/gold treatment.
 const G = (props) => (
   <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
@@ -274,6 +298,24 @@ export default function PersymphonyPage() {
         className="absolute inset-0"
         style={{ backgroundImage: `url(/textures/music-arena/arena-${arenaId}.jpg)`, backgroundSize: 'cover', backgroundPosition: 'center' }}
       />
+      {/* Catalog background wrap glowing through the hall, mirrored */}
+      <div aria-hidden="true" className="absolute inset-0 pointer-events-none" style={{
+        backgroundImage: `url(${WRAP.background})`, backgroundSize: 'cover', backgroundPosition: 'center',
+        opacity: 0.38, mixBlendMode: 'screen', transform: 'scaleX(-1)',
+      }} />
+      {/* Hero wrap bands, mirrored in every edge, top and bottom */}
+      <div aria-hidden="true" className="absolute top-0 left-0 right-0 h-28 pointer-events-none" style={{
+        backgroundImage: `url(${WRAP.hero})`, backgroundSize: 'cover', backgroundPosition: 'center top',
+        opacity: 0.5, mixBlendMode: 'screen',
+        WebkitMaskImage: 'linear-gradient(to bottom, black, transparent)',
+        maskImage: 'linear-gradient(to bottom, black, transparent)',
+      }} />
+      <div aria-hidden="true" className="absolute bottom-0 left-0 right-0 h-28 pointer-events-none" style={{
+        backgroundImage: `url(${WRAP.hero})`, backgroundSize: 'cover', backgroundPosition: 'center bottom',
+        opacity: 0.5, mixBlendMode: 'screen', transform: 'scaleY(-1)',
+        WebkitMaskImage: 'linear-gradient(to top, black, transparent)',
+        maskImage: 'linear-gradient(to top, black, transparent)',
+      }} />
       <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block" />
 
       {/* Stage dressing (catalog art, decorative): proscenium frame
@@ -329,8 +371,8 @@ export default function PersymphonyPage() {
         <div className="flex items-center gap-3">
           <LyreMark size={44} />
           <div>
-          <h1 className="text-white text-xl sm:text-2xl font-black tracking-widest uppercase">
-            Music Arena
+          <h1 className="text-2xl sm:text-3xl font-black tracking-widest uppercase" style={{ ...wrapText(WRAP.letter), filter: 'drop-shadow(0 0 14px rgba(232,185,60,0.55))' }}>
+            Persymphony
           </h1>
           <p className="text-zinc-400 text-sm mt-1">
             <span className="text-amber-300 font-semibold">{arena.name}</span>
@@ -345,7 +387,7 @@ export default function PersymphonyPage() {
             className="flex flex-col items-center shrink-0"
             aria-label="Demo show — see what a show looks like"
           >
-            <span className="flex items-center justify-center rounded-full border border-amber-300 bg-black/60 text-amber-200 text-base" style={{ width: 52, height: 52 }}>▶</span>
+            <span className="flex items-center justify-center rounded-full border border-amber-300 text-amber-100 text-base" style={{ width: 56, height: 56, ...wrapPlate(WRAP.orbs, 0.35) }}>▶</span>
             <span className="text-[11px] text-amber-200 mt-1 font-semibold">Demo show</span>
           </a>
           <a
@@ -353,15 +395,18 @@ export default function PersymphonyPage() {
             className="flex flex-col items-center shrink-0"
             aria-label="Video Uplink — spiral rings of video screens"
           >
-            <span className="flex items-center justify-center rounded-full border border-cyan-300 bg-black/60 text-cyan-200 text-base" style={{ width: 52, height: 52 }}>◎</span>
+            <span className="flex items-center justify-center rounded-full border border-cyan-300 text-cyan-100 text-base" style={{ width: 56, height: 56, ...wrapPlate(WRAP.orbs, 0.35) }}>◎</span>
             <span className="text-[11px] text-cyan-200 mt-1 font-semibold">Video Uplink</span>
           </a>
           <a
             href="/persymphony/tickets"
-            className="min-h-[44px] px-4 py-2 rounded-lg border border-amber-400/50 text-amber-200 text-sm font-semibold bg-black/50 inline-flex items-center gap-2 hover:border-amber-300 hover:text-amber-100 transition-colors"
+            className="flex flex-col items-center shrink-0"
+            aria-label="Tickets — artists set their own price"
           >
-            <IconTicket />
-            Tickets
+            <span className="flex items-center justify-center rounded-full border border-amber-300 text-amber-100" style={{ width: 56, height: 56, ...wrapPlate(WRAP.orbs, 0.3) }}>
+              <IconTicket />
+            </span>
+            <span className="text-[11px] text-amber-200 mt-1 font-semibold">Tickets</span>
           </a>
         </div>
       </div>
@@ -372,9 +417,8 @@ export default function PersymphonyPage() {
           <div
             className="border border-amber-400/30 rounded-xl p-5 max-w-lg w-full max-h-[80vh] overflow-y-auto"
             style={{
-              backgroundImage: `url(${TILE})`,
-              backgroundSize: '256px',
-              backgroundColor: 'rgba(8,5,2,0.96)',
+              ...wrapPlate(WRAP.panel, 0.55),
+              boxShadow: '0 0 40px rgba(232,185,60,0.25)',
             }}
           >
             <div className="rounded-lg px-3 py-2 mb-4 flex items-center gap-3" style={{
@@ -394,11 +438,12 @@ export default function PersymphonyPage() {
                 <button
                   key={a.id}
                   onClick={() => selectArena(a.id)}
-                  className={`min-h-[44px] text-left px-4 py-3 rounded-lg border transition-all ${
+                  className={`min-h-[44px] text-left px-4 py-3 rounded-2xl border transition-all ${
                     a.id === arenaId
-                      ? 'border-amber-400 bg-amber-500/20'
-                      : 'border-zinc-700 bg-zinc-900 hover:border-amber-400/50'
+                      ? 'border-amber-300'
+                      : 'border-zinc-600 hover:border-amber-400/60'
                   }`}
+                  style={wrapPlate(WRAP.panel, a.id === arenaId ? 0.35 : 0.62)}
                 >
                   <span className="block h-16 rounded-md mb-2 bg-cover bg-center" style={{ backgroundImage: `url(/textures/music-arena/arena-${a.id}.jpg)` }} aria-hidden="true" />
                   <span className="text-white font-semibold block">{a.name}</span>
@@ -406,13 +451,17 @@ export default function PersymphonyPage() {
                 </button>
               ))}
             </div>
-            <button
-              onClick={() => setShowPicker(false)}
-              className="mt-4 w-full min-h-[44px] rounded-lg border border-zinc-700 text-zinc-300 hover:border-amber-400/60 inline-flex items-center justify-center gap-2"
-            >
-              <IconClose />
-              Close
-            </button>
+            <div className="mt-4 flex justify-center">
+              <button
+                onClick={() => setShowPicker(false)}
+                aria-label="Close arena picker"
+                className="rounded-full border border-amber-300/60 text-amber-100 text-[9px] font-bold uppercase tracking-widest flex flex-col items-center justify-center gap-0.5"
+                style={{ width: 68, height: 68, ...wrapPlate(WRAP.orbs, 0.4) }}
+              >
+                <IconClose />
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -422,19 +471,22 @@ export default function PersymphonyPage() {
         <div
           className="mx-auto w-full max-w-3xl backdrop-blur border border-amber-400/25 rounded-xl px-3 py-3 flex flex-wrap items-center gap-x-3 gap-y-3"
           style={{
-            backgroundImage: `url(${TILE})`,
-            backgroundSize: '256px',
-            backgroundColor: 'rgba(8,5,2,0.72)',
-            boxShadow: '0 0 32px rgba(232,185,60,0.18)', boxSizing: 'border-box',
+            ...wrapPlate(WRAP.panel, 0.42),
+            boxShadow: '0 0 36px rgba(232,185,60,0.3)', boxSizing: 'border-box',
           }}
         >
           <button
             onClick={playing ? stop : start}
-            className={`min-h-[44px] min-w-[44px] px-6 rounded-lg font-bold text-sm tracking-widest uppercase transition-all inline-flex items-center gap-2 ${
-              playing
-                ? 'bg-red-500/80 hover:bg-red-500 text-white'
-                : 'bg-amber-400 hover:bg-amber-300 text-black'
+            aria-label={playing ? 'Stop the music' : 'Play the music'}
+            aria-pressed={playing}
+            className={`rounded-full font-bold text-[10px] tracking-widest uppercase transition-all flex flex-col items-center justify-center gap-0.5 border-2 ${
+              playing ? 'border-red-300 text-white' : 'border-amber-300 text-amber-100'
             }`}
+            style={{
+              width: 76, height: 76, flex: 'none',
+              boxShadow: playing ? '0 0 22px rgba(255,80,80,0.7)' : '0 0 18px rgba(232,185,60,0.55)',
+              ...wrapPlate(WRAP.orbs, playing ? 0.25 : 0.35),
+            }}
           >
             {playing ? <IconStop /> : <IconPlay />}
             {playing ? 'Stop' : 'Play'}
@@ -442,7 +494,9 @@ export default function PersymphonyPage() {
 
           <button
             onClick={() => setShowPicker(true)}
-            className="min-h-[44px] px-4 rounded-lg border border-zinc-700 text-zinc-200 text-sm hover:border-amber-400/60 inline-flex items-center gap-2"
+            aria-label="Choose an arena"
+            className="rounded-full border border-amber-300/50 text-amber-100 text-[9px] font-bold uppercase tracking-widest flex flex-col items-center justify-center gap-0.5"
+            style={{ width: 68, height: 68, flex: 'none', ...wrapPlate(WRAP.orbs, 0.45) }}
           >
             <IconGrid />
             Arenas

@@ -3,7 +3,7 @@
 // The red moon as a world: /mars-moon. The hub Moon's scene
 // (components/MoonScene.jsx) is the pattern — the walker stands ON
 // the sphere via the shared sphere walker, Mars hangs in the sky
-// ahead of you, 26° up, and a jump arcs 2.78 m for 3.70 s under
+// ahead of you, 26° up, and a jump arcs 7.7 m for 6.2 s under
 // the same low gravity. Only the colour and the planet overhead
 // change: the ground wears Merlin's moon photo tinted blood-red
 // (the same wrap + tint as the sky moon), the rocks are red, and
@@ -12,7 +12,7 @@
 // (the hub Moon's Earth-tap hop, same words).
 //
 // The physics lives in lib/mars2/moon.js (pure, tested): radius
-// 14, gravity 1.62 m/s², walk 2.5 m/s, the shared 3.0 m/s
+// 42, gravity 1.62 m/s², walk 2.5 m/s, the shared 3.0 m/s
 // take-off. The scene never re-derives a number by hand.
 
 'use client';

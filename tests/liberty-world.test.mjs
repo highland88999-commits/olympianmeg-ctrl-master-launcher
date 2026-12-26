@@ -106,7 +106,7 @@ test('page: minimap, ferry orbs, rides, horse, clean world first', () => {
   assert.ok(/Harbor minimap/.test(pageSrc));
   assert.ok(/POIS\.map/.test(pageSrc), 'POIs on minimap');
   assert.ok(/BOARD/.test(pageSrc) && /ASHORE/.test(pageSrc));
-  assert.ok(/\/coney-island/.test(pageSrc), 'rides enter existing park');
+  assert.ok(/\/attractions-complex/.test(pageSrc), 'rides enter the Attractions Complex (single source, Dec 26 2026)');
   assert.ok(/HorseOrbs/.test(pageSrc) && /useHorseMount/.test(pageSrc));
   assert.ok(/useState\(false\)/.test(pageSrc), 'INFO starts closed — clean world');
   assert.ok(/7000/.test(pageSrc), 'INFO 7 s fade');
@@ -114,7 +114,7 @@ test('page: minimap, ferry orbs, rides, horse, clean world first', () => {
 
 test('scene: NYC, park, ferry, solid colliders, day/night law, horse', () => {
   assert.ok(/nycTowers\(\)/.test(sceneSrc), 'skyline built');
-  assert.ok(/NEW YORK/.test(sceneSrc) && /AMUSEMENT PARK/.test(sceneSrc));
+  assert.ok(/NEW YORK/.test(sceneSrc) && /ATTRACTIONS/.test(sceneSrc));
   assert.ok(/OLYMPUS FERRY/.test(sceneSrc), 'our boat');
   assert.ok(/allColliders\(\)/.test(sceneSrc) && /walkerStep\(/.test(sceneSrc));
   assert.ok(/boatStep\(/.test(sceneSrc));

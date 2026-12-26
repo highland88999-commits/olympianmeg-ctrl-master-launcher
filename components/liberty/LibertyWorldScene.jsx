@@ -396,7 +396,7 @@ export default function LibertyWorldScene({ inputRef, horseRef, stateRef }) {
       }
       const parkSign = new THREE.Mesh(
         new THREE.PlaneGeometry(52, 13),
-        new THREE.MeshBasicMaterial({ map: signTex('AMUSEMENT PARK', '#2a0f1e', '#ff9ac8') }),
+        new THREE.MeshBasicMaterial({ map: signTex('ATTRACTIONS', '#2a0f1e', '#ff9ac8') }),
       );
       parkSign.position.set(PARK.centre.x - 46, 10, PARK.centre.z - 52);
       parkSign.rotation.y = -Math.PI / 3.2;

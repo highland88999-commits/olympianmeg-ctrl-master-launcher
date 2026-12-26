@@ -138,6 +138,16 @@ export default function HitchhikersGuidePage() {
   const [copyStatus, setCopyStatus] = useState(null); // {made, refused, generation}
   const [asset, setAsset] = useState(null); // {name, kind, ext, size}
   const [packOpen, setPackOpen] = useState(false);
+  // Info panel (Merlin, Dec 26 2026): shows for 3 seconds, then
+  // collapses into an INFO orb so it stops covering the scene.
+  // Tap the orb and it comes back for another 3 seconds. (His 3
+  // here wins over the standing 7-second INFO law elsewhere.)
+  const [infoOpen, setInfoOpen] = useState(true);
+  useEffect(() => {
+    if (!infoOpen) return undefined;
+    const id = setTimeout(() => setInfoOpen(false), 3000);
+    return () => clearTimeout(id);
+  }, [infoOpen]);
   const [destination, setDestination] = useState('');
   const [giftGold, setGiftGold] = useState('');
   const [packStatus, setPackStatus] = useState('');
@@ -604,9 +614,12 @@ export default function HitchhikersGuidePage() {
       </div>
 
       <div className="absolute bottom-0 left-0 right-0 pb-[max(1.5rem,env(safe-area-inset-bottom))] flex flex-col items-center gap-3 px-4">
+        {infoOpen ? (
         <div
           className="text-center rounded-2xl px-5 py-2"
           style={{ ...wrapPlate(WRAP.panel, 0.55), border: `1px solid ${INTERCEPTOR_GREEN}55` }}
+          role="status"
+          aria-label="Guide info — collapses to the INFO orb in 3 seconds"
         >
           <div className="text-lg font-bold tracking-[0.25em] uppercase" style={{ color: tier.color }}>
             Locked: {tier.name}
@@ -634,6 +647,11 @@ export default function HitchhikersGuidePage() {
               : ` · ${modeById(copyMode).blurb}`} · field {counts.bodies}/{MAX_FIELD_BODIES}
           </div>
         </div>
+        ) : (
+          <Orb label="Info" accent={INTERCEPTOR_GREEN} size={60} onClick={() => setInfoOpen(true)}>
+            <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>i</span>
+          </Orb>
+        )}
 
         <div className="flex flex-col items-center gap-2">
         <div className="flex items-end justify-center gap-3">

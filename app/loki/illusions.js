@@ -1,5 +1,6 @@
-// Loki — "Loki's Illusions": pure logic (no DOM, no AudioContext here).
-// Themes, seeded illusion state, cycling, and the audio engine factory.
+// Loki — "Loki's Illusions": pure logic (no DOM here).
+// Themes, seeded illusion state, and cycling. Sound removed
+// entirely (Merlin, Dec 26 2026) — no audio engine, no mute.
 
 export const THEMES = [
   {
@@ -14,17 +15,6 @@ export const THEMES = [
       glow: '#35e0ff',
     },
     motion: { kind: 'drift', speed: 0.35, count: 130 },
-    audio: {
-      droneFreqs: [55.0, 82.41, 110.2],
-      droneType: 'sine',
-      filterFreq: 420,
-      filterQ: 0.8,
-      lfoRate: 0.07,
-      lfoDepth: 220,
-      noiseLevel: 0.05,
-      noiseBand: 800,
-      masterLevel: 0.5,
-    },
   },
   {
     id: 'mist',
@@ -38,17 +28,6 @@ export const THEMES = [
       glow: '#2affa3',
     },
     motion: { kind: 'swirl', speed: 0.5, count: 110 },
-    audio: {
-      droneFreqs: [110.0, 164.81, 220.5],
-      droneType: 'triangle',
-      filterFreq: 640,
-      filterQ: 1.1,
-      lfoRate: 0.11,
-      lfoDepth: 160,
-      noiseLevel: 0.09,
-      noiseBand: 1400,
-      masterLevel: 0.45,
-    },
   },
   {
     id: 'serpent',
@@ -62,17 +41,6 @@ export const THEMES = [
       glow: '#ff6b35',
     },
     motion: { kind: 'coil', speed: 0.6, count: 90 },
-    audio: {
-      droneFreqs: [49.0, 73.42, 98.3],
-      droneType: 'sawtooth',
-      filterFreq: 260,
-      filterQ: 1.4,
-      lfoRate: 0.16,
-      lfoDepth: 120,
-      noiseLevel: 0.04,
-      noiseBand: 500,
-      masterLevel: 0.42,
-    },
   },
   {
     id: 'bifrost',
@@ -86,17 +54,6 @@ export const THEMES = [
       glow: '#ff3d71',
     },
     motion: { kind: 'streak', speed: 1.4, count: 150 },
-    audio: {
-      droneFreqs: [220.0, 277.18, 329.63],
-      droneType: 'sine',
-      filterFreq: 1800,
-      filterQ: 0.7,
-      lfoRate: 0.31,
-      lfoDepth: 480,
-      noiseLevel: 0.12,
-      noiseBand: 3200,
-      masterLevel: 0.4,
-    },
   },
 ];
 
@@ -185,144 +142,13 @@ export function stepIllusion(state, dt) {
   return state;
 }
 
-// ---------------------------------------------------------------------------
-// Generative audio engine. The AudioContext is injected via makeContext so the
-// engine stays testable and no context is created before a user gesture.
-// Required context surface: createOscillator, createGain, createBiquadFilter,
-// createBuffer, createBufferSource, destination, currentTime, resume, close.
-// ---------------------------------------------------------------------------
-export function createAudioEngine(makeContext) {
-  let ctx = null;
-  let nodes = null;
-  let muted = false;
-  let playing = false;
-  let theme = THEMES[0];
-
-  function buildNodes() {
-    const master = ctx.createGain();
-    master.gain.value = muted ? 0 : theme.audio.masterLevel;
-    master.connect(ctx.destination);
-
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = theme.audio.filterFreq;
-    filter.Q.value = theme.audio.filterQ;
-    filter.connect(master);
-
-    const oscs = theme.audio.droneFreqs.map((freq, i) => {
-      const o = ctx.createOscillator();
-      o.type = i === 0 ? theme.audio.droneType : 'sine';
-      o.frequency.value = freq;
-      const g = ctx.createGain();
-      g.gain.value = i === 0 ? 0.5 : 0.28;
-      o.connect(g);
-      g.connect(filter);
-      o.start();
-      return o;
-    });
-
-    // Slow filter sweep — the "breathing" of the illusion.
-    const lfo = ctx.createOscillator();
-    lfo.type = 'sine';
-    lfo.frequency.value = theme.audio.lfoRate;
-    const lfoGain = ctx.createGain();
-    lfoGain.gain.value = theme.audio.lfoDepth;
-    lfo.connect(lfoGain);
-    lfoGain.connect(filter.frequency);
-    lfo.start();
-
-    // Airy noise bed.
-    const len = Math.floor(ctx.sampleRate * 2);
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-    const noise = ctx.createBufferSource();
-    noise.buffer = buf;
-    noise.loop = true;
-    const noiseFilter = ctx.createBiquadFilter();
-    noiseFilter.type = 'bandpass';
-    noiseFilter.frequency.value = theme.audio.noiseBand;
-    noiseFilter.Q.value = 0.6;
-    const noiseGain = ctx.createGain();
-    noiseGain.gain.value = theme.audio.noiseLevel;
-    noise.connect(noiseFilter);
-    noiseFilter.connect(noiseGain);
-    noiseGain.connect(master);
-    noise.start();
-
-    return { master, filter, oscs, lfo, lfoGain, noise, noiseGain };
-  }
-
-  function applyTheme(t) {
-    const a = t.audio;
-    const now = ctx.currentTime;
-    nodes.oscs.forEach((o, i) => {
-      o.frequency.setTargetAtTime(a.droneFreqs[i] || a.droneFreqs[0], now, 0.8);
-      if (i === 0) o.type = a.droneType;
-    });
-    nodes.filter.frequency.setTargetAtTime(a.filterFreq, now, 0.8);
-    nodes.filter.Q.setTargetAtTime(a.filterQ, now, 0.8);
-    nodes.lfo.frequency.setTargetAtTime(a.lfoRate, now, 0.8);
-    nodes.lfoGain.gain.setTargetAtTime(a.lfoDepth, now, 0.8);
-    nodes.noiseGain.gain.setTargetAtTime(a.noiseLevel, now, 0.8);
-    nodes.master.gain.setTargetAtTime(muted ? 0 : a.masterLevel, now, 0.4);
-  }
-
-  return {
-    start() {
-      if (!ctx) {
-        ctx = makeContext();
-        nodes = buildNodes();
-        applyTheme(theme);
-      }
-      if (typeof ctx.resume === 'function') ctx.resume();
-      playing = true;
-    },
-    stop() {
-      playing = false;
-      if (nodes) {
-        nodes.master.gain.setTargetAtTime(0, ctx.currentTime, 0.2);
-      }
-    },
-    setMuted(m) {
-      muted = !!m;
-      if (nodes) {
-        nodes.master.gain.setTargetAtTime(muted ? 0 : theme.audio.masterLevel, ctx.currentTime, 0.15);
-      }
-    },
-    isMuted() {
-      return muted;
-    },
-    isPlaying() {
-      return playing;
-    },
-    setTheme(t) {
-      theme = t;
-      if (nodes) applyTheme(t);
-    },
-    getTheme() {
-      return theme;
-    },
-    dispose() {
-      playing = false;
-      if (nodes) {
-        try {
-          nodes.oscs.forEach((o) => o.stop());
-          nodes.lfo.stop();
-          nodes.noise.stop();
-        } catch (_) {
-          /* already stopped */
-        }
-        nodes = null;
-      }
-      if (ctx && typeof ctx.close === 'function') {
-        try {
-          ctx.close();
-        } catch (_) {
-          /* already closed */
-        }
-        ctx = null;
-      }
-    },
-  };
-}
+// Catalog graphic wraps (Merlin, Dec 26 2026): every surface wears
+// one — sky, ground band, hero plate, HUD panel, title letters,
+// orb faces. Mirrored in every edge where they tile.
+export const LOKI_WRAPS = {
+  background: '/textures/worlds-gods-heroes/loki-background.jpg',
+  hero: '/textures/worlds-gods-heroes/loki-hero.jpg',
+  letter: '/textures/worlds-gods-heroes/loki-letter.jpg',
+  orbs: '/textures/worlds-gods-heroes/loki-orbs.jpg',
+  panel: '/textures/worlds-gods-heroes/loki-panel.jpg',
+};

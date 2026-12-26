@@ -158,14 +158,12 @@ test("saveProgress writes JSON and never throws", () => {
   );
 });
 
-test("orb physics from the source survived the port", () => {
-  for (const marker of [
-    "resolveCollisions",
-    "createSpark",
-    "translate3d",
-    "requestAnimationFrame",
-  ]) {
-    assert.ok(pageSrc.includes(marker), `physics marker missing: ${marker}`);
+test("orbs stopped moving: static constellation (Merlin, Dec 26 2026)", () => {
+  for (const marker of ["educationLayout", "translate3d"]) {
+    assert.ok(pageSrc.includes(marker), `static marker missing: ${marker}`);
+  }
+  for (const gone of ["resolveCollisions", "class SchoolOrb", "class LessonOrb"]) {
+    assert.ok(!pageSrc.includes(gone), `drifting physics still present: ${gone}`);
   }
 });
 

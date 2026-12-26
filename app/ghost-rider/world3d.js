@@ -605,7 +605,10 @@ function Rider({ reduced }) {
           </mesh>
         </group>
       ))}
-      <FadingLabel position={[0, 4.8, 0]} world={[RIDER.x, 4.8, RIDER.z]} style={riderLabelStyle}>
+      {/* Label lifted well clear of the Rider (Merlin, Dec 26 2026:
+          it sat on him) — 4.8 -> 7.6, a decent distance above the
+          flaming skull (top ~3.5). */}
+      <FadingLabel position={[0, 7.6, 0]} world={[RIDER.x, 7.6, RIDER.z]} style={riderLabelStyle}>
         The Ghost Rider
       </FadingLabel>
     </group>

@@ -10,6 +10,7 @@ import {
   toggleCompleted,
   loadProgress,
   saveProgress,
+  educationLayout,
 } from "./curriculum";
 
 // Award the Olympian Scholar achievement when all 12 lessons are complete.
@@ -31,8 +32,9 @@ async function maybeAwardScholar(completedIds) {
 }
 
 /**
- * Olympian Education — three schools of learning drifting as orbital orbs
- * around a central oracle shield. Tap a lesson orb to open its lesson.
+ * Olympian Education — three schools of learning as a fixed orb
+ * constellation under the oracle shield (orbs stopped moving,
+ * Dec 26 2026). Tap a lesson orb to open its lesson.
  *
  * Source audit: the original page phoned home to a hosted database (a central
  * telemetry table plus a silent per-minute ping), grabbed the visitor's IP
@@ -210,198 +212,71 @@ export default function OlympianEducationPage() {  const bgRef = useRef(null);
     };
   }, []);
 
-  // ---------- orbital physics (ported from the source's orb engine) ----------
+  // ---------- static orb constellation (Merlin, Dec 26 2026) ----------
+  // The orbs STOP moving: no drift, no bounce, no physics. One fixed,
+  // cohesive spread — Oracle top-centre, three school orbs in a
+  // triangle, lesson orbs pinned at each school's diagonals — laid
+  // out by educationLayout() so nothing overlaps at any size. A
+  // resize re-seats them; that is the only time they ever move.
   useEffect(() => {
     const container = containerRef.current;
     const oracle = oracleRef.current;
     if (!container || !oracle) return;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let W = window.innerWidth;
-    let H = window.innerHeight;
-    const ORB_R = Math.max(84, Math.min(120, W * 0.17));
-    const ORACLE_R = Math.min(140, Math.max(90, Math.min(W, H) * 0.19));
-    oracle.style.width = `${ORACLE_R * 2}px`;
-    oracle.style.height = `${ORACLE_R * 2}px`;
-
-    const bigOrbs = [];
-
-    function createSpark(x, y, color) {
-      for (let i = 0; i < 3; i++) {
-        const s = document.createElement("div");
-        s.className = "oe-spark";
-        s.style.setProperty("--spark-color", color);
-        s.style.transform = `translate(${x}px, ${y}px) rotate(${Math.random() * 360}deg)`;
-        container.appendChild(s);
-        setTimeout(() => s.remove(), 450);
-      }
+    const els = [];
+    const schoolEls = new Map();
+    for (const school of SCHOOLS) {
+      const el = document.createElement("div");
+      el.className = "oe-school-orb";
+      el.style.setProperty("--m-color", school.color);
+      const label = document.createElement("div");
+      label.className = "oe-school-label";
+      label.textContent = school.name.toUpperCase();
+      el.appendChild(label);
+      container.appendChild(el);
+      els.push(el);
+      schoolEls.set(school.id, el);
     }
-
-    class LessonOrb {
-      constructor(lesson, parent, color) {
-        this.lesson = lesson;
-        this.parent = parent;
-        this.radius = 34;
-        this.relX = (Math.random() - 0.5) * 90;
-        this.relY = (Math.random() - 0.5) * 90;
-        this.vx = (Math.random() - 0.5) * 2;
-        this.vy = (Math.random() - 0.5) * 2;
-        this.el = document.createElement("button");
-        this.el.className = "oe-lesson-orb";
-        this.el.style.setProperty("--m-color", color);
-        this.el.textContent = SHORT_LABEL[lesson.id] || lesson.title.toUpperCase();
-        this.el.setAttribute("aria-label", `Open lesson: ${lesson.title}`);
-        this.el.addEventListener("click", (e) => {
+    const lessonEls = new Map();
+    for (const school of SCHOOLS) {
+      for (const lesson of lessonsForSchool(school.id)) {
+        const el = document.createElement("button");
+        el.className = "oe-lesson-orb";
+        el.style.setProperty("--m-color", school.color);
+        el.textContent = SHORT_LABEL[lesson.id] || lesson.title.toUpperCase();
+        el.setAttribute("aria-label", `Open lesson: ${lesson.title}`);
+        el.addEventListener("click", (e) => {
           e.stopPropagation();
           openLessonRef.current(lesson);
         });
-        container.appendChild(this.el);
-      }
-      update(px, py, pr) {
-        this.vx += (Math.random() - 0.5) * 0.2;
-        this.vy += (Math.random() - 0.5) * 0.2;
-        const speed = Math.hypot(this.vx, this.vy);
-        if (speed > 1.5) {
-          this.vx *= 0.9;
-          this.vy *= 0.9;
-        }
-        this.relX += this.vx;
-        this.relY += this.vy;
-        const dist = Math.hypot(this.relX, this.relY);
-        if (dist > pr - this.radius) {
-          const angle = Math.atan2(this.relY, this.relX);
-          this.relX = Math.cos(angle) * (pr - this.radius);
-          this.relY = Math.sin(angle) * (pr - this.radius);
-          this.vx *= -0.8;
-          this.vy *= -0.8;
-          if (Math.abs(this.vx) > 0.5 || Math.abs(this.vy) > 0.5) {
-            createSpark(px + this.relX, py + this.relY, this.parent.color);
-          }
-        }
-        this.el.style.transform = `translate3d(${px + this.relX - this.radius}px, ${py + this.relY - this.radius}px, 0)`;
-      }
-      destroy() {
-        this.el.remove();
+        container.appendChild(el);
+        els.push(el);
+        lessonEls.set(lesson.id, el);
       }
     }
-
-    class SchoolOrb {
-      constructor(school) {
-        this.school = school;
-        this.color = school.color;
-        this.radius = ORB_R;
-        this.x = Math.max(this.radius, Math.random() * Math.max(W - this.radius * 2, this.radius * 2));
-        this.y = Math.max(this.radius, Math.random() * Math.max(H - this.radius * 2, this.radius * 2));
-        this.vx = (Math.random() > 0.5 ? 1 : -1) * (0.5 + Math.random());
-        this.vy = (Math.random() > 0.5 ? 1 : -1) * (0.5 + Math.random());
-        this.el = document.createElement("div");
-        this.el.className = "oe-school-orb";
-        this.el.style.width = `${this.radius * 2}px`;
-        this.el.style.height = `${this.radius * 2}px`;
-        this.el.style.setProperty("--m-color", school.color);
-        const label = document.createElement("div");
-        label.className = "oe-school-label";
-        label.textContent = school.name.toUpperCase();
-        this.el.appendChild(label);
-        container.appendChild(this.el);
-        this.children = lessonsForSchool(school.id).map(
-          (l) => new LessonOrb(l, this, school.color)
-        );
+    const place = () => {
+      const layout = educationLayout(window.innerWidth, window.innerHeight);
+      oracle.style.width = `${layout.oracle.r * 2}px`;
+      oracle.style.height = `${layout.oracle.r * 2}px`;
+      oracle.style.left = `${layout.oracle.x - layout.oracle.r}px`;
+      oracle.style.top = `${layout.oracle.y - layout.oracle.r}px`;
+      for (const s of layout.schools) {
+        const el = schoolEls.get(s.id);
+        el.style.width = `${s.r * 2}px`;
+        el.style.height = `${s.r * 2}px`;
+        el.style.transform = `translate3d(${s.x - s.r}px, ${s.y - s.r}px, 0)`;
       }
-      update() {
-        const speed = Math.hypot(this.vx, this.vy);
-        if (speed < 0.8) {
-          this.vx += (Math.random() - 0.5) * 0.1;
-          this.vy += (Math.random() - 0.5) * 0.1;
-        } else if (speed > 2.0) {
-          this.vx *= 0.98;
-          this.vy *= 0.98;
-        }
-        this.x += this.vx;
-        this.y += this.vy;
-        if (this.x < this.radius) { this.x = this.radius; this.vx *= -1; }
-        if (this.x > W - this.radius) { this.x = W - this.radius; this.vx *= -1; }
-        if (this.y < this.radius) { this.y = this.radius; this.vy *= -1; }
-        if (this.y > H - this.radius) { this.y = H - this.radius; this.vy *= -1; }
-        // bounce off the oracle shield
-        const dx = this.x - W / 2;
-        const dy = this.y - H / 2;
-        const dist = Math.hypot(dx, dy);
-        if (dist < this.radius + ORACLE_R && dist > 0.001) {
-          const angle = Math.atan2(dy, dx);
-          this.x = W / 2 + Math.cos(angle) * (this.radius + ORACLE_R);
-          this.y = H / 2 + Math.sin(angle) * (this.radius + ORACLE_R);
-          const sp = Math.hypot(this.vx, this.vy) || 1;
-          this.vx = Math.cos(angle) * sp;
-          this.vy = Math.sin(angle) * sp;
-        }
-        this.el.style.transform = `translate3d(${this.x - this.radius}px, ${this.y - this.radius}px, 0)`;
-        this.children.forEach((c) => c.update(this.x, this.y, this.radius));
+      for (const l of layout.lessons) {
+        const el = lessonEls.get(l.id);
+        el.style.width = `${l.r * 2}px`;
+        el.style.height = `${l.r * 2}px`;
+        el.style.transform = `translate3d(${l.x - l.r}px, ${l.y - l.r}px, 0)`;
       }
-      destroy() {
-        this.children.forEach((c) => c.destroy());
-        this.el.remove();
-      }
-    }
-
-    function resolveCollisions() {
-      for (let i = 0; i < bigOrbs.length; i++) {
-        for (let j = i + 1; j < bigOrbs.length; j++) {
-          const b1 = bigOrbs[i];
-          const b2 = bigOrbs[j];
-          const dx = b2.x - b1.x;
-          const dy = b2.y - b1.y;
-          const distance = Math.hypot(dx, dy) || 0.001;
-          const minDistance = b1.radius + b2.radius + 5;
-          if (distance < minDistance) {
-            const overlap = minDistance - distance;
-            const nx = dx / distance;
-            const ny = dy / distance;
-            b1.x -= (nx * overlap) / 2;
-            b1.y -= (ny * overlap) / 2;
-            b2.x += (nx * overlap) / 2;
-            b2.y += (ny * overlap) / 2;
-            const kx = b1.vx - b2.vx;
-            const ky = b1.vy - b2.vy;
-            const dot = kx * nx + ky * ny;
-            b1.vx -= dot * nx;
-            b1.vy -= dot * ny;
-            b2.vx += dot * nx;
-            b2.vy += dot * ny;
-          }
-        }
-      }
-    }
-
-    SCHOOLS.forEach((s) => bigOrbs.push(new SchoolOrb(s)));
-
-    const onResize = () => {
-      W = window.innerWidth;
-      H = window.innerHeight;
-      bigOrbs.forEach((b) => {
-        if (b.x < b.radius) b.x = b.radius;
-        if (b.x > W - b.radius) b.x = W - b.radius;
-        if (b.y < b.radius) b.y = b.radius;
-        if (b.y > H - b.radius) b.y = H - b.radius;
-      });
     };
-    window.addEventListener("resize", onResize);
-
-    let raf = 0;
-    const loop = () => {
-      bigOrbs.forEach((b) => b.update());
-      resolveCollisions();
-      raf = requestAnimationFrame(loop);
-    };
-    if (reduced) {
-      bigOrbs.forEach((b) => b.update());
-    } else {
-      loop();
-    }
-
+    place();
+    window.addEventListener("resize", place);
     return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener("resize", onResize);
-      bigOrbs.forEach((b) => b.destroy());
+      window.removeEventListener("resize", place);
+      els.forEach((el) => el.remove());
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -424,13 +299,12 @@ export default function OlympianEducationPage() {  const bgRef = useRef(null);
             url('/images/olympian-education/olympian-education-bg.webp') center / cover no-repeat,
             #00050a; }
         .oe-bg { position:absolute; inset:0; width:100%; height:100%; z-index:1; }
-        .oe-oracle { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); border-radius:50%; border:4px solid #ffd700; box-shadow:0 0 50px rgba(212,175,55,.3); z-index:10; cursor:pointer; background:radial-gradient(circle, rgba(212,175,55,.12), transparent 70%); display:flex; align-items:center; justify-content:center; font-size:.65rem; letter-spacing:3px; color:#ffd700; text-align:center; padding:1rem; font-family:inherit; }
+        .oe-oracle { position:absolute; top:0; left:0; border-radius:50%; border:4px solid #ffd700; box-shadow:0 0 50px rgba(212,175,55,.3); z-index:10; cursor:pointer; background:radial-gradient(circle, rgba(212,175,55,.12), transparent 70%); display:flex; align-items:center; justify-content:center; font-size:.65rem; letter-spacing:3px; color:#ffd700; text-align:center; padding:1rem; font-family:inherit; }
         .oe-oracle:hover { box-shadow:0 0 70px rgba(212,175,55,.5); }
         .oe-container { position:absolute; inset:0; z-index:20; pointer-events:none; overflow:hidden; }
         .oe-school-orb { position:absolute; top:0; left:0; border:2px dashed color-mix(in srgb, var(--m-color) 55%, transparent); border-radius:50%; background:radial-gradient(circle, rgba(255,255,255,.05), transparent 80%); will-change:transform; display:flex; align-items:center; justify-content:center; }
         .oe-school-label { font-size:.6rem; letter-spacing:3px; color:var(--m-color); opacity:.85; text-align:center; padding:0 1rem; pointer-events:none; }
-        .oe-lesson-orb { position:absolute; top:0; left:0; width:68px; height:68px; background:radial-gradient(circle at 30% 30%, rgba(255,255,255,.22), rgba(0,0,0,.95)); border:1px solid var(--m-color); border-radius:50%; display:flex; align-items:center; justify-content:center; color:#fff; font-size:.42rem; font-weight:bold; cursor:pointer; pointer-events:auto; box-shadow:0 0 15px var(--m-color); text-align:center; padding:6px; will-change:transform; font-family:inherit; line-height:1.3; }
-        .oe-lesson-orb:active { transform:scale(.9); }
+        .oe-lesson-orb { position:absolute; top:0; left:0; background:radial-gradient(circle at 30% 30%, rgba(255,255,255,.22), rgba(0,0,0,.95)); border:1px solid var(--m-color); border-radius:50%; display:flex; align-items:center; justify-content:center; color:#fff; font-size:.42rem; font-weight:bold; cursor:pointer; pointer-events:auto; box-shadow:0 0 15px var(--m-color); text-align:center; padding:6px; will-change:transform; font-family:inherit; line-height:1.3; }
         .oe-spark { position:absolute; top:0; left:0; background:#fff; width:2px; height:20px; box-shadow:0 0 10px var(--spark-color,#ffd700); pointer-events:none; animation:oe-spark-fade .45s ease-out forwards; }
         @keyframes oe-spark-fade { 0%{opacity:1} 100%{opacity:0} }
         .oe-holo { position:fixed; inset:15px; z-index:100; background:rgba(8,8,25,.96); border:2px solid #00f2ff; border-radius:20px; display:flex; flex-direction:column; overflow:hidden; max-width:640px; margin:0 auto; }

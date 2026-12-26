@@ -24,6 +24,15 @@ import {
 const GRID_W = 110;
 const GRID_H = 56;
 
+// Catalog wraps (Merlin, Dec 26 2026: "give the planet a wrap"):
+// the orbs art painted onto the planet disc itself (mirrored,
+// glowing), letter art filling the title, orb faces on controls.
+const WRAP = {
+  planet: '/textures/worlds-solar-planets/planet-x-orbs.jpg',
+  letter: '/textures/worlds-solar-planets/planet-x-letter.jpg',
+  orbs: '/textures/worlds-solar-planets/planet-x-orbs.jpg',
+};
+
 export default function PlanetXPage() {
   const canvasRef = useRef(null);
   const hudRef = useRef(null);
@@ -60,6 +69,35 @@ export default function PlanetXPage() {
       });
     }
     const geo = { cx: 0, cy: 0, px: 1, r: 1 }; // updated each frame for picking
+    const wrapImg = { img: null };
+    if (typeof Image !== 'undefined') {
+      const im = new Image();
+      im.onload = () => { wrapImg.img = im; };
+      im.src = WRAP.planet;
+    }
+    // Mirrored wrap tiles clipped to the planet limb, screen-blended
+    // so the art glows through the terrain (emissive wrap law).
+    function paintPlanetWrap(cx, cy, R, alpha) {
+      const img = wrapImg.img;
+      if (!img) return;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.globalAlpha = alpha;
+      ctx.globalCompositeOperation = 'screen';
+      const tile = R; // 2x2 mirrored tiles across the disc
+      for (let ty = 0; ty < 2; ty++) {
+        for (let tx = 0; tx < 2; tx++) {
+          ctx.save();
+          ctx.translate(cx - R + tx * tile + (tx % 2 ? tile : 0), cy - R + ty * tile + (ty % 2 ? tile : 0));
+          ctx.scale(tx % 2 ? -1 : 1, ty % 2 ? -1 : 1);
+          ctx.drawImage(img, 0, 0, tile, tile);
+          ctx.restore();
+        }
+      }
+      ctx.restore();
+    }
 
     function resize() {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -122,6 +160,9 @@ export default function PlanetXPage() {
         }
       }
 
+      // the planet's wrap, glowing through the terrain
+      paintPlanetWrap(cx, cy, R, 0.42);
+
       // limb darkening ring
       ctx.strokeStyle = "rgba(120,170,255,0.35)";
       ctx.lineWidth = 2;
@@ -161,6 +202,7 @@ export default function PlanetXPage() {
         }
       }
       ctx.restore();
+      paintPlanetWrap(cx, cy, Math.min(R, Math.min(w, h) * 0.9), 0.3);
     }
 
     function drawSurface(w, h, t) {
@@ -336,7 +378,7 @@ export default function PlanetXPage() {
   return (
     <>
     <div style={styles.page}>
-      <div style={styles.title}>Planet X</div>
+      <div style={{ ...styles.title, backgroundImage: `url(${WRAP.letter})`, backgroundSize: 'cover', backgroundPosition: 'center', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', filter: 'drop-shadow(0 0 12px rgba(120,160,255,0.6))' }}>Planet X</div>
       <div ref={hudRef} style={styles.hud}>ORBIT</div>
       <div style={styles.hint}>Drag to spin · Click the planet to dive to its surface</div>
       <canvas ref={canvasRef} style={styles.canvas} />
@@ -386,9 +428,9 @@ const styles = {
   hud: { position: "absolute", top: 52, left: 20, zIndex: 5, fontSize: 15, fontWeight: 600, letterSpacing: 1, color: "#9fc0ff", textShadow: "0 0 10px rgba(120,160,255,.5)", pointerEvents: "none" },
   hint: { position: "absolute", top: 78, left: 20, zIndex: 5, fontSize: 13, opacity: 0.7, pointerEvents: "none" },
   title: { position: "absolute", top: 14, left: 20, zIndex: 5, fontSize: 22, fontWeight: 800, letterSpacing: 4, color: "#cfe0ff", textShadow: "0 0 14px rgba(120,160,255,.6)", pointerEvents: "none", textTransform: "uppercase" },
-  dock: { position: "absolute", left: 12, right: 12, bottom: "max(12px, env(safe-area-inset-bottom))", zIndex: 5, display: "flex", gap: 10, alignItems: "center", justifyContent: "center", flexWrap: "wrap", background: "linear-gradient(rgba(8,10,24,.84), rgba(8,10,24,.84)), url(/images/planet-x/bg.webp)", backgroundSize: "cover", backgroundPosition: "center", border: "1px solid rgba(212,175,55,.35)", borderRadius: 14, padding: "10px 14px", backdropFilter: "blur(8px)", boxShadow: "0 0 24px rgba(212,175,55,.12)" },
+  dock: { position: "absolute", left: 12, right: 12, bottom: "max(12px, env(safe-area-inset-bottom))", zIndex: 5, display: "flex", gap: 10, alignItems: "center", justifyContent: "center", flexWrap: "wrap", background: "linear-gradient(rgba(8,10,24,.72), rgba(8,10,24,.82)), url(/textures/worlds-solar-planets/planet-x-orbs.jpg)", backgroundSize: "cover", backgroundPosition: "center", border: "1px solid rgba(212,175,55,.45)", borderRadius: 14, padding: "10px 14px", backdropFilter: "blur(8px)", boxShadow: "0 0 28px rgba(120,160,255,.3)" },
   row: { display: "flex", alignItems: "center", gap: 8, fontSize: 13, opacity: 0.9 },
   range: { width: 110, accentColor: "#d4af37" },
-  btn: { background: "rgba(255,255,255,.08)", color: "#fff", border: "1px solid rgba(255,255,255,.25)", borderRadius: 8, padding: "8px 12px", fontSize: 13, cursor: "pointer" },
-  cta: { background: "#7ea2ff", color: "#060818", border: "none", borderRadius: 8, padding: "8px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer" },
+  btn: { width: 68, height: 68, borderRadius: "50%", background: "linear-gradient(rgba(8,10,24,.45),rgba(8,10,24,.6)), url(/textures/worlds-solar-planets/planet-x-orbs.jpg)", backgroundSize: "cover", backgroundPosition: "center", color: "#fff", border: "2px solid rgba(212,175,55,.6)", fontSize: 11, fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center" },
+  cta: { width: 76, height: 76, borderRadius: "50%", background: "linear-gradient(rgba(30,50,110,.35),rgba(8,10,24,.55)), url(/textures/worlds-solar-planets/planet-x-orbs.jpg)", backgroundSize: "cover", backgroundPosition: "center", color: "#fff", border: "2px solid #7ea2ff", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", boxShadow: "0 0 18px rgba(126,162,255,.55)" },
 };

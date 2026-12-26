@@ -65,6 +65,8 @@ export default function AgentForgeAndBrainConsole() {
   const [chatLoading, setChatLoading] = useState(false);
   const [chatError, setChatError] = useState('');
   const [forgeNotice, setForgeNotice] = useState('');
+  const [signedOut, setSignedOut] = useState(false);
+  const [loadError, setLoadError] = useState('');
 
   // --- OWNER-ONLY BRAIN & MUSE MANIFEST STATE (olympiannexus@gmail.com) ---
   const [brainSnapshot, setBrainSnapshot] = useState<any | null>(null);
@@ -78,7 +80,10 @@ export default function AgentForgeAndBrainConsole() {
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (!session) {
-        router.push('/');
+        // Not a dead end (Merlin, Dec 26 2026): say what this place
+        // is and offer the doors, instead of a blank bounce home.
+        setSignedOut(true);
+        setMounted(true);
         return;
       }
       setSession(session);
@@ -87,8 +92,8 @@ export default function AgentForgeAndBrainConsole() {
     });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!session) router.push('/');
-      else setSession(session);
+      if (!session) { setSession(null); setSignedOut(true); }
+      else { setSession(session); setSignedOut(false); }
     });
 
     return () => subscription.unsubscribe();
@@ -99,15 +104,20 @@ export default function AgentForgeAndBrainConsole() {
       const res = await fetch('/api/user-agents', {
         headers: { Authorization: `Bearer ${token}` }
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error) {
+        setLoadError(data.error || `Your agents could not be loaded (HTTP ${res.status}).`);
+      } else {
+        setLoadError('');
+      }
       if (data.agents) {
         setAgents(data.agents);
         if (data.agents.length > 0 && !selectedAgent) {
           setSelectedAgent(data.agents[0]);
         }
       }
-    } catch (e) {
-      console.error('Failed to load private user agents:', e);
+    } catch (e: any) {
+      setLoadError(`Your agents could not be loaded (${e?.message || 'network error'}).`);
     }
   };
 
@@ -186,6 +196,53 @@ export default function AgentForgeAndBrainConsole() {
     } finally {
       setChatLoading(false);
     }
+  };
+
+  const handleDeleteAgent = async (agent: any) => {
+    if (!session || !agent) return;
+    if (typeof window !== 'undefined' && !window.confirm(`Delete ${agent.agent_name}? Its memory goes with it.`)) return;
+    try {
+      const res = await fetch('/api/user-agents', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify({ action: 'delete_agent', agentId: agent.id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error) {
+        setForgeNotice(data.error || `That agent could not be deleted (HTTP ${res.status}).`);
+        return;
+      }
+      setAgents((prev) => prev.filter((a) => a.id !== agent.id));
+      if (selectedAgent?.id === agent.id) setSelectedAgent(null);
+      setForgeNotice(`${agent.agent_name} deleted.`);
+    } catch (e: any) {
+      setForgeNotice(`That agent could not be deleted (${e?.message || 'network error'}).`);
+    }
+  };
+
+  // Take the agent with you: a plain-text card with its role, help
+  // style, system prompt and memory — usable anywhere, not trapped
+  // in this page (the dead-end fix).
+  const exportAgentCard = (agent: any) => {
+    if (!agent) return;
+    const lines = [
+      `AGENT: ${agent.agent_name}`,
+      `ROLE: ${agent.agent_role}`,
+      `HOW I ASK FOR HELP: ${agent.help_style}`,
+      '',
+      'SYSTEM PROMPT',
+      agent.system_prompt || '(none saved)',
+      '',
+      'MEMORY',
+      ...((agent.memory_log || []).map((m: any) => `${String(m.role || '').toUpperCase()}: ${m.text}`)),
+    ];
+    const blob = new Blob([lines.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${String(agent.agent_name || 'agent').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-agent-card.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   // --- MASTER OWNER FUNCTIONS (olympiannexus@gmail.com ONLY) ---
@@ -275,7 +332,32 @@ export default function AgentForgeAndBrainConsole() {
     URL.revokeObjectURL(url);
   };
 
-  if (!mounted || !session) return <div className="w-full h-[100dvh] bg-[#050508]" />;
+  if (!mounted) {
+    return (
+      <div className="w-full h-[100dvh] bg-[#050508] text-cyan-300 font-mono flex items-center justify-center" style={wrapCover('agent-forge-backdrop')}>
+        <p className="text-xs tracking-[0.3em] uppercase">Warming the forge…</p>
+      </div>
+    );
+  }
+  if (signedOut || !session) {
+    return (
+      <div className="w-full min-h-[100dvh] bg-[#050508] text-white font-mono flex items-center justify-center p-6" style={wrapCover('agent-forge-backdrop')}>
+        <div className="max-w-md w-full text-center border border-cyan-500/40 rounded-xl bg-black/70 p-6" style={wrapTile('agent-forge-roster-panel')}>
+          <h1 className="text-lg font-black tracking-[0.2em] text-cyan-400 uppercase">Olympus // Agent Forge</h1>
+          <p className="text-xs text-zinc-300 leading-relaxed mt-3">
+            Forge a private agent bound to your account: name it, give it a role,
+            tell it how you ask for help — then talk to it here, export its card,
+            and take it anywhere. Sign in first so your agents are yours alone.
+          </p>
+          <div className="flex flex-wrap justify-center gap-3 mt-5">
+            <button onClick={() => router.push('/profile')} className="px-5 py-3 text-xs font-bold tracking-widest uppercase bg-cyan-400 text-black rounded hover:bg-white">Sign in</button>
+            <button onClick={() => router.push('/agent-engine')} className="px-5 py-3 text-xs font-bold tracking-widest uppercase border border-cyan-400 text-cyan-300 rounded hover:bg-cyan-400 hover:text-black">Agent Engine</button>
+            <button onClick={() => router.push('/')} className="px-5 py-3 text-xs font-bold tracking-widest uppercase border border-zinc-600 text-zinc-300 rounded hover:text-white">Back to Olympus</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="w-full max-w-full h-[100dvh] bg-[#050508] text-white font-mono flex flex-col overflow-x-hidden overflow-y-hidden select-none" style={wrapCover('agent-forge-backdrop')}>
@@ -376,6 +458,11 @@ export default function AgentForgeAndBrainConsole() {
               </button>
             </form>
 
+            {loadError && (
+              <div className="text-[11px] leading-relaxed text-red-200 bg-red-950/40 border border-red-500/40 rounded p-3 break-words" role="alert">
+                {loadError}
+              </div>
+            )}
             {forgeNotice && (
               <div className="text-[11px] leading-relaxed text-amber-200 bg-amber-950/40 border border-amber-500/40 rounded p-3 break-words">
                 {forgeNotice}
@@ -410,6 +497,16 @@ export default function AgentForgeAndBrainConsole() {
                   <p className="text-[10px] text-zinc-400 mt-1 truncate">
                     Style: &ldquo;{ag.help_style}&rdquo;
                   </p>
+                  <div className="flex gap-2 mt-2">
+                    <button type="button" onClick={(e) => { e.stopPropagation(); exportAgentCard(ag); }}
+                      className="px-3 py-1.5 text-[10px] font-bold tracking-widest uppercase border border-cyan-500/50 text-cyan-300 rounded hover:bg-cyan-400 hover:text-black">
+                      Export card
+                    </button>
+                    <button type="button" onClick={(e) => { e.stopPropagation(); handleDeleteAgent(ag); }}
+                      className="px-3 py-1.5 text-[10px] font-bold tracking-widest uppercase border border-red-500/50 text-red-300 rounded hover:bg-red-500 hover:text-white">
+                      Delete
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -490,8 +587,15 @@ export default function AgentForgeAndBrainConsole() {
                 </div>
               </>
             ) : (
-              <div className="m-auto text-center text-xs text-zinc-500 p-6" style={wrapCover('agent-forge-empty-emblem')}>
-                Spawn or select a personal agent on the left to begin.
+              <div className="m-auto text-center text-xs text-zinc-400 p-6 max-w-md" style={wrapCover('agent-forge-empty-emblem')}>
+                <p>Spawn or select a personal agent on the left to begin. Your agent
+                lives on your account, answers here in the style you taught it, and
+                its card exports so it can work anywhere.</p>
+                <div className="flex flex-wrap justify-center gap-2 mt-4">
+                  <button type="button" onClick={() => router.push('/agent-engine')} className="px-4 py-2 text-[10px] font-bold tracking-widest uppercase border border-cyan-500/50 text-cyan-300 rounded hover:bg-cyan-400 hover:text-black">Agent Engine</button>
+                  <button type="button" onClick={() => router.push('/ares')} className="px-4 py-2 text-[10px] font-bold tracking-widest uppercase border border-zinc-600 text-zinc-300 rounded hover:text-white">Ares</button>
+                  <button type="button" onClick={() => router.push('/profile')} className="px-4 py-2 text-[10px] font-bold tracking-widest uppercase border border-zinc-600 text-zinc-300 rounded hover:text-white">Your profile</button>
+                </div>
               </div>
             )}
           </div>

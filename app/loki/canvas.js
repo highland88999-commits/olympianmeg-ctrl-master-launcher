@@ -5,7 +5,35 @@
 import { stepIllusion } from './illusions';
 
 export function createIllusionRenderer(canvas, illusion, opts = {}) {
-  const { reducedMotion = false } = opts;
+  const { reducedMotion = false, wrapUrl = null, groundWrapUrl = null } = opts;
+  // Catalog wraps painted into the scene itself: the background wrap
+  // mirrored across the sky, the hero wrap mirrored along the ground
+  // band — emissive-leaning (screen blend) so the art glows through
+  // the illusion instead of sitting flat behind it.
+  const wrapImg = { sky: null, ground: null };
+  if (typeof Image !== 'undefined') {
+    if (wrapUrl) { const im = new Image(); im.onload = () => { wrapImg.sky = im; paint(current.time); }; im.src = wrapUrl; }
+    if (groundWrapUrl) { const im = new Image(); im.onload = () => { wrapImg.ground = im; paint(current.time); }; im.src = groundWrapUrl; }
+  }
+  let paused = false;
+  function drawMirrored(img, x0, y0, w, h, alpha) {
+    if (!img || w < 2 || h < 2) return;
+    const tile = Math.max(w, h) / 2;
+    g.save();
+    g.globalAlpha = alpha;
+    g.globalCompositeOperation = 'screen';
+    g.beginPath(); g.rect(x0, y0, w, h); g.clip();
+    for (let ty = 0; ty * tile < h; ty++) {
+      for (let tx = 0; tx * tile < w; tx++) {
+        g.save();
+        g.translate(x0 + tx * tile + (tx % 2 ? tile : 0), y0 + ty * tile + (ty % 2 ? tile : 0));
+        g.scale(tx % 2 ? -1 : 1, ty % 2 ? -1 : 1);
+        g.drawImage(img, 0, 0, tile, tile);
+        g.restore();
+      }
+    }
+    g.restore();
+  }
   const g = canvas.getContext('2d');
   let current = illusion;
   let raf = 0;
@@ -32,6 +60,9 @@ export function createIllusionRenderer(canvas, illusion, opts = {}) {
     sky.addColorStop(1, pal.skyBottom);
     g.fillStyle = sky;
     g.fillRect(0, 0, w, h);
+    // Wrap sky (mirrored, glowing through) + wrap ground band.
+    drawMirrored(wrapImg.sky, 0, 0, w, h * 0.82, 0.34);
+    drawMirrored(wrapImg.ground, 0, h * 0.78, w, h * 0.22, 0.5);
 
     // Aurora bands — wide soft pass, then a narrow bright core.
     for (const band of current.bands) {
@@ -115,7 +146,7 @@ export function createIllusionRenderer(canvas, illusion, opts = {}) {
     const t = now / 1000;
     const dt = last === 0 ? 0.016 : t - last;
     last = t;
-    stepIllusion(current, dt);
+    if (!paused) stepIllusion(current, dt);
     paint(current.time);
     raf = requestAnimationFrame(frame);
   }
@@ -138,6 +169,10 @@ export function createIllusionRenderer(canvas, illusion, opts = {}) {
       paint(current.time);
     },
     repaint() {
+      paint(current.time);
+    },
+    setPaused(p) {
+      paused = !!p;
       paint(current.time);
     },
     dispose() {

@@ -316,27 +316,27 @@ describe('mars-2 space: the ship', () => {
 
 // ── the red moon world ───────────────────────────────────────────
 describe('mars-2 space: the red moon world', () => {
-  it('identity + physics mirror the hub Moon', () => {
+  it('identity + physics: bigger moon, whole-moon jump (Dec 26 2026)', () => {
     assert.equal(MARS_MOON_ROUTE_KEY, 'mars-moon');
     assert.equal(MARS_MOON_ROUTE_PATH, '/mars-moon');
     assert.equal(MARS_MOON_NAME, 'Red Moon');
-    assert.equal(MARS_MOON_RADIUS, 14);
+    assert.equal(MARS_MOON_RADIUS, 42);
     assert.equal(MARS_MOON_GRAVITY, 1.62);
-    assert.equal(MARS_MOON_WALK_SPEED, 2.5);
-    assert.equal(MARS_MOON_JUMP_SPEED, 3.0);
+    assert.equal(MARS_MOON_WALK_SPEED, 7);
+    assert.equal(MARS_MOON_JUMP_SPEED, 5.0);
     assert.equal(MARS_MOON_EYE_HEIGHT, 1.7);
-    assert.equal(MARS_MOON_TRIGGER_RADIUS, 18.5);
+    assert.equal(MARS_MOON_TRIGGER_RADIUS, 46.5);
     assert.deepEqual(MARS_MOON_PLANET, {
-      key: 'mars-moon', radius: 14, gravity: 1.62, walkSpeed: 2.5, jumpSpeed: 3.0, eyeHeight: 1.7,
+      key: 'mars-moon', radius: 42, gravity: 1.62, walkSpeed: 7, jumpSpeed: 5.0, eyeHeight: 1.7,
     });
-    // The same jump as the hub Moon: 2.78 m apex, 3.70 s hang.
-    assert.ok(approx(jumpApex(MARS_MOON_JUMP_SPEED, MARS_MOON_GRAVITY), 2.7778, 0.001));
-    assert.ok(approx(jumpHangTime(MARS_MOON_JUMP_SPEED, MARS_MOON_GRAVITY), 3.7037, 0.001));
+    // The whole-moon bounce: 7.72 m apex, 6.17 s hang.
+    assert.ok(approx(jumpApex(MARS_MOON_JUMP_SPEED, MARS_MOON_GRAVITY), 7.716, 0.001));
+    assert.ok(approx(jumpHangTime(MARS_MOON_JUMP_SPEED, MARS_MOON_GRAVITY), 6.1728, 0.001));
   });
 
   it('spawn + landing state stand on the sphere exactly', () => {
-    assert.ok(approx(Math.hypot(MARS_MOON_LANDING_FEET.x, MARS_MOON_LANDING_FEET.y, MARS_MOON_LANDING_FEET.z), 14, 1e-9));
-    assert.ok(approx(Math.hypot(MARS_MOON_SPAWN_FEET.x, MARS_MOON_SPAWN_FEET.y, MARS_MOON_SPAWN_FEET.z), 14, 1e-9));
+    assert.ok(approx(Math.hypot(MARS_MOON_LANDING_FEET.x, MARS_MOON_LANDING_FEET.y, MARS_MOON_LANDING_FEET.z), 42, 1e-9));
+    assert.ok(approx(Math.hypot(MARS_MOON_SPAWN_FEET.x, MARS_MOON_SPAWN_FEET.y, MARS_MOON_SPAWN_FEET.z), 42, 1e-9));
     const s = marsMoonLandingState();
     assert.ok(s.grounded);
     assert.ok(approx(marsMoonWalkerHeight(s.feet), 0, 1e-9));
@@ -346,7 +346,7 @@ describe('mars-2 space: the red moon world', () => {
 
   it('seeded scatter: rocks + pebbles on the surface, same every load', () => {
     for (const [fn, count] of [
-      [marsMoonRockPlacements, 16], [marsMoonPebblePlacements, 8],
+      [marsMoonRockPlacements, 24], [marsMoonPebblePlacements, 14],
       [marsMoonGlobalRockPlacements, MARS_MOON_GLOBAL_ROCK_COUNT],
       [marsMoonGlobalPebblePlacements, MARS_MOON_GLOBAL_PEBBLE_COUNT],
     ]) {

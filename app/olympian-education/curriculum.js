@@ -257,3 +257,51 @@ export function saveProgress(storage, list) {
     // storage full or unavailable — progress just won't persist
   }
 }
+
+/**
+ * Static orb layout (Merlin, Dec 26 2026: "orbs stop moving,
+ * cohesively spread out, nothing overlaps" — footage showed the
+ * drifting school/lesson orbs piled over each other and the oracle).
+ *
+ * One cohesive constellation, fixed in place: the Oracle orb
+ * top-centre, the three school orbs in a triangle beneath it, and
+ * each school's four lesson orbs pinned at its diagonals. Pure:
+ * given a viewport, returns centres + radii; the test proves no
+ * two orbs overlap (lesson orbs sit inside their school ring, clear
+ * of each other and of the school label at the centre).
+ */
+export function educationLayout(width, height) {
+  const W = Math.max(280, width || 390);
+  const H = Math.max(480, height || 760);
+  // School diameter: two across must fit with margins; the triangle
+  // (oracle + two rows) must fit the height under the top chrome.
+  const schoolR = Math.max(
+    62,
+    Math.min((W - 36) / 4, (H - 190) / 4.4, 150)
+  );
+  const oracleR = Math.max(44, Math.min(schoolR * 0.66, 84));
+  const topY = 108 + oracleR; // clear of the shell chrome
+  const row1Y = topY + oracleR + schoolR + 26;
+  const row2Y = row1Y + schoolR * 1.72;
+  const sideX = Math.min(W / 2 - schoolR - 10, schoolR * 1.14);
+  const schools = [
+    { id: SCHOOLS[0].id, x: W / 2 - sideX, y: row1Y, r: schoolR },
+    { id: SCHOOLS[1].id, x: W / 2 + sideX, y: row1Y, r: schoolR },
+    { id: SCHOOLS[2].id, x: W / 2, y: row2Y, r: schoolR },
+  ];
+  const lessonR = Math.max(24, schoolR * 0.34);
+  const off = schoolR * 0.44;
+  const lessons = [];
+  for (const s of schools) {
+    lessonsForSchool(s.id).forEach((lesson, i) => {
+      const dx = i % 2 === 0 ? -off : off;
+      const dy = i < 2 ? -off : off;
+      lessons.push({ id: lesson.id, school: s.id, x: s.x + dx, y: s.y + dy, r: lessonR });
+    });
+  }
+  return {
+    oracle: { x: W / 2, y: topY, r: oracleR },
+    schools,
+    lessons,
+  };
+}

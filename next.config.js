@@ -66,6 +66,13 @@ const nextConfig = {
         permanent: true,
       },
       {
+        // Merlin, Dec 26 2026 wrote /waterslide; the slide's route
+        // is /water-slide. Land his spelling on the real ride.
+        source: '/waterslide',
+        destination: '/water-slide',
+        permanent: true,
+      },
+      {
         source: '/portal-room',
         destination: '/?concourse=1&portals3d=1',
         permanent: true,

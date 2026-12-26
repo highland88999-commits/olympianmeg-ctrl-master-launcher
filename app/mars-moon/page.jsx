@@ -6,8 +6,11 @@
 // through the atmosphere, into space, and press into the red moon
 // — or tap it in space — and the pull carries you here. Walk it
 // under the same low gravity as the hub Moon (1.62 m/s² — about
-// a sixth of Earth's) and bounce: a jump here rises 2.78 m and
-// hangs for 3.70 s. Mars hangs in the sky ahead of you, 26° up.
+// a sixth of Earth's) and bounce around the WHOLE moon (Merlin,
+// Dec 26 2026): the moon is bigger now (radius 42) and a jump
+// rises ~7.7 m and hangs ~6.2 s, carrying you across the surface.
+// No barrier anywhere — walk or bounce right around it. Mars
+// hangs in the sky ahead of you, 26° up.
 //
 // Signed-in only (same rule as /moon and /sun-base). The walker
 // stands ON the moon sphere (lib/mars2/moon.js — pure, tested),
@@ -23,7 +26,7 @@ import MarsMoonScene from '@/components/mars2/MarsMoonScene';
 import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
 import OrbButton from '@/components/world/OrbButton';
 import { useVortexTravel } from '@/components/VortexTravel';
-import { MARS_MOON_GRAVITY, MARS_MOON_SPAWN_FEET, MARS_MOON_EYE_HEIGHT } from '@/lib/mars2/moon';
+import { MARS_MOON_GRAVITY, MARS_MOON_RADIUS, MARS_MOON_SPAWN_FEET, MARS_MOON_EYE_HEIGHT } from '@/lib/mars2/moon';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -96,9 +99,9 @@ export default function MarsMoonPage() {
 
   // Spawn camera: feet + surface normal · eye height at the spawn site.
   const spawnUp = {
-    x: MARS_MOON_SPAWN_FEET.x / 14,
-    y: MARS_MOON_SPAWN_FEET.y / 14,
-    z: MARS_MOON_SPAWN_FEET.z / 14,
+    x: MARS_MOON_SPAWN_FEET.x / MARS_MOON_RADIUS,
+    y: MARS_MOON_SPAWN_FEET.y / MARS_MOON_RADIUS,
+    z: MARS_MOON_SPAWN_FEET.z / MARS_MOON_RADIUS,
   };
   const spawnCam = [
     MARS_MOON_SPAWN_FEET.x + spawnUp.x * MARS_MOON_EYE_HEIGHT,
@@ -146,7 +149,7 @@ export default function MarsMoonPage() {
           color: 'rgba(255,255,255,0.75)', fontSize: 12, textAlign: 'center', pointerEvents: 'none',
         }}
       >
-        Drag to look · WASD / arrows / stick to walk · Space or JUMP to bounce · Tap Mars to land on it
+        Drag to look · stick to walk · JUMP to bounce around the whole moon · Tap Mars to land on it
       </div>
 
       <div style={{ position: 'absolute', left: 18, bottom: 96 }}>

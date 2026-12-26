@@ -6,6 +6,7 @@ import {
   createCamera,
   orbitCamera,
   zoomCamera,
+  formatClock,
 } from './arena';
 import { createArenaScene } from './scene';
 import Tickets from './tickets';
@@ -37,6 +38,8 @@ export default function RogersArenaPage() {
 
   const [tab, setTab] = useState('arena'); // arena | live | tickets
   const [modeId, setModeId] = useState('concert');
+  const [score, setScore] = useState(null); // Game Night HUD, fed by the scene's own match
+  const pinchRef = useRef(null);
   const mode = MODES.find((m) => m.id === modeId);
 
   // Ambient backdrop: arena flyover video on the vignette tab (never over the
@@ -68,6 +71,11 @@ export default function RogersArenaPage() {
     const scene = createArenaScene(mountRef.current, {
       mode: modeId,
       reducedMotion: reducedMotionRef.current,
+      onScore: (s) => setScore((prev) => (
+        prev && prev.home === s.home && prev.away === s.away
+        && prev.period === s.period && Math.ceil(prev.clockSec) === Math.ceil(s.clockSec)
+        && prev.final === s.final ? prev : s
+      )),
     });
     scene.applyCamera(camRef.current);
     sceneRef.current = scene;
@@ -87,13 +95,33 @@ export default function RogersArenaPage() {
     if (sceneRef.current) sceneRef.current.applyCamera(camRef.current);
   }, []);
 
-  // Drag to orbit
+  // Drag to orbit; two fingers pinch to zoom (the copy always
+  // promised pinch — now it is wired, Dec 26 2026).
+  const pointersRef = useRef(new Map());
   const onPointerDown = useCallback((e) => {
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     dragRef.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    if (pointersRef.current.size === 2) {
+      const [a, b] = [...pointersRef.current.values()];
+      pinchRef.current = Math.hypot(a.x - b.x, a.y - b.y);
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
   }, []);
   const onPointerMove = useCallback(
     (e) => {
+      if (pointersRef.current.has(e.pointerId)) {
+        pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+      if (pointersRef.current.size === 2 && pinchRef.current) {
+        const [a, b] = [...pointersRef.current.values()];
+        const dist = Math.hypot(a.x - b.x, a.y - b.y);
+        if (dist > 0) {
+          camRef.current = zoomCamera(camRef.current, (pinchRef.current - dist) * 2.2);
+          pinchRef.current = dist;
+          applyCam();
+        }
+        return;
+      }
       const d = dragRef.current;
       if (!d || d.id !== e.pointerId) return;
       const dx = e.clientX - d.x;
@@ -106,6 +134,8 @@ export default function RogersArenaPage() {
     [applyCam]
   );
   const onPointerUp = useCallback((e) => {
+    pointersRef.current.delete(e.pointerId);
+    if (pointersRef.current.size < 2) pinchRef.current = null;
     if (dragRef.current && dragRef.current.id === e.pointerId) dragRef.current = null;
   }, []);
 
@@ -151,7 +181,7 @@ export default function RogersArenaPage() {
       {/* Section tabs: arena vignette | live game center | real ticket booking */}
       <div className="absolute left-0 right-0 z-20 flex justify-center pt-3 pointer-events-none" style={{ top: 'max(3.5rem, calc(env(safe-area-inset-top) + 3rem))' }}>
         <div
-          className="pointer-events-auto flex gap-1 p-1 rounded-full bg-black/70 border border-white/15"
+          className="pointer-events-auto flex gap-3"
           role="tablist"
           aria-label="Rogers Arena sections"
         >
@@ -165,9 +195,10 @@ export default function RogersArenaPage() {
               role="tab"
               aria-selected={tab === t.id}
               onClick={() => setTab(t.id)}
-              className={`min-h-[44px] px-5 rounded-full text-xs sm:text-sm font-bold uppercase tracking-widest flex items-center gap-2 ${
-                tab === t.id ? 'bg-cyan-400/90 text-black' : 'text-zinc-300'
+              className={`rounded-full text-[10px] font-bold uppercase tracking-widest flex flex-col items-center justify-center gap-0.5 border ${
+                tab === t.id ? 'bg-cyan-400/90 text-black border-cyan-300' : 'bg-black/70 text-zinc-300 border-white/25'
               }`}
+              style={{ width: 68, height: 68 }}
             >
               <RaIcon name={t.icon} size={15} />
               {t.label}
@@ -179,9 +210,11 @@ export default function RogersArenaPage() {
         onClick={cycleAmbience}
         aria-label={`Ambience: ${ambience}. Activate to change.`}
         title={`Ambience: ${ambience} (Video → Still → Off)`}
-        className="absolute top-3 right-3 z-30 min-h-[44px] px-3 rounded-full bg-black/60 border border-white/20 text-[10px] font-bold tracking-widest uppercase text-zinc-300 hover:border-cyan-400/60"
+        className="absolute right-3 z-30 rounded-full bg-black/60 border border-white/25 text-[9px] font-bold tracking-widest uppercase text-zinc-300 hover:border-cyan-400/60 flex flex-col items-center justify-center"
+        style={{ top: 'max(8.5rem, calc(env(safe-area-inset-top) + 8rem))', width: 56, height: 56 }}
       >
-        {ambience === 'video' ? 'Video' : ambience === 'still' ? 'Still' : 'Off'}
+        <span>Backdrop</span>
+        <span>{ambience === 'video' ? 'Video' : ambience === 'still' ? 'Still' : 'Off'}</span>
       </button>
 
       {tab === 'tickets' ? (
@@ -205,14 +238,41 @@ export default function RogersArenaPage() {
           />
 
           {/* Header */}
-          <header className="absolute top-0 left-0 right-0 p-4 sm:p-6 pt-16 sm:pt-20 pointer-events-none">
+          <header className="absolute top-0 left-0 right-0 p-4 sm:p-6 pointer-events-none" style={{ paddingTop: 'max(9rem, calc(env(safe-area-inset-top) + 8.5rem))' }}>
             <h1 className="text-xl sm:text-2xl font-black tracking-widest uppercase drop-shadow">
-              Concert Arena
+              Rogers Arena — {mode.label}
             </h1>
-            <p className="text-xs sm:text-sm text-zinc-400 mt-1 max-w-md">
+            <p className="text-xs sm:text-sm text-zinc-300 mt-1 max-w-md">
               {mode.description}
             </p>
+            {modeId === 'game' && score && (
+              <div className="mt-3 inline-block rounded-2xl bg-black/70 border border-cyan-300/40 px-4 py-2" role="status" aria-label="Game Night scoreboard">
+                <div className="text-[10px] tracking-[0.3em] uppercase text-cyan-300">
+                  {score.final ? 'Final' : `Period ${score.period} · ${formatClock(score.clockSec)}`}
+                </div>
+                <div className="text-lg font-black tracking-wide">
+                  {score.homeName} {score.home} — {score.away} {score.awayName}
+                </div>
+                <div className="text-[10px] text-zinc-400">Arena game-night sim — real scores live in the Live tab.</div>
+              </div>
+            )}
           </header>
+
+          {/* Doors onward: the game and the show (wired Dec 26 2026) */}
+          <div className="absolute left-3 z-20 flex flex-col gap-3" style={{ bottom: 'max(8.5rem, calc(env(safe-area-inset-bottom) + 8rem))' }}>
+            <a href="/hockey" aria-label="Play hockey"
+              className="rounded-full border border-cyan-300/60 bg-black/70 text-cyan-200 text-[9px] font-bold uppercase tracking-widest flex flex-col items-center justify-center gap-0.5"
+              style={{ width: 64, height: 64 }}>
+              <span aria-hidden="true" style={{ fontSize: 16 }}>🏒</span>
+              Hockey
+            </a>
+            <a href="/persymphony" aria-label="Persymphony shows"
+              className="rounded-full border border-amber-300/60 bg-black/70 text-amber-200 text-[9px] font-bold uppercase tracking-widest flex flex-col items-center justify-center gap-0.5"
+              style={{ width: 64, height: 64 }}>
+              <span aria-hidden="true" style={{ fontSize: 16 }}>♪</span>
+              Shows
+            </a>
+          </div>
 
           {/* Mode picker */}
           <nav
@@ -220,21 +280,23 @@ export default function RogersArenaPage() {
             aria-label="Arena modes"
           >
             <p className="text-[11px] text-zinc-500 uppercase tracking-widest pointer-events-none">
-              Drag to look around &middot; Scroll or pinch to zoom
+              Drag to look around &middot; Pinch or scroll to zoom
             </p>
-            <div className="flex gap-2 sm:gap-3">
+            <div className="flex gap-3">
               {MODES.map((m) => (
                 <button
                   key={m.id}
                   onClick={() => pickMode(m.id)}
                   aria-pressed={modeId === m.id}
-                  className={`min-h-[44px] px-4 sm:px-6 rounded-full text-xs sm:text-sm font-bold uppercase tracking-widest border transition-all ${
+                  aria-label={m.label}
+                  className={`rounded-full text-[9px] font-bold uppercase tracking-widest border transition-all flex flex-col items-center justify-center gap-0.5 px-1 text-center ${
                     modeId === m.id
                       ? 'bg-cyan-400/90 text-black border-cyan-300'
-                      : 'bg-black/60 text-zinc-300 border-white/20 hover:border-cyan-400/60'
+                      : 'bg-black/60 text-zinc-300 border-white/25 hover:border-cyan-400/60'
                   }`}
+                  style={{ width: 76, height: 76 }}
                 >
-                  {m.label}
+                  {m.label.split(' ').map((w) => <span key={w}>{w}</span>)}
                 </button>
               ))}
             </div>

@@ -5,7 +5,7 @@ import { Plus, ZoomIn, ZoomOut, Maximize, Unlock, ChevronLeft, ChevronRight, Boo
 
 export default function CyberHUD() {
   const {
-    nodes, openFrames, activeFrameId, nextFrame, prevFrame,
+    nodes, notice, openFrames, activeFrameId, nextFrame, prevFrame,
     zoomIn, zoomOut, isZoomModeActive, toggleZoomMode,
     addNode, updateNode, deleteNode, openFrame, currentClusterId, exitCluster, resetToMap
   } = useCerberusStore()
@@ -68,16 +68,31 @@ export default function CyberHUD() {
   const availableClusters = nodes.filter(n => n.isCluster && n.id !== editId)
 
   const hardBlackStyle = { backgroundColor: '#000000', borderColor: '#c0c0c0', color: '#c0c0c0' }
-  const btnClass = "border rounded-sm flex items-center justify-center gap-2 px-4 py-3 sm:px-6 sm:py-4 transition-colors pointer-events-auto whitespace-nowrap shadow-[0_0_15px_rgba(0,0,0,0.8)] hover:border-white hover:text-white"
-  const textClass = "font-bitcount text-xs sm:text-sm tracking-[0.15em] uppercase"
+  // Plain circle orbs wearing the catalog orb-face wrap (orb law).
+  const orbStyle = {
+    width: 68, height: 68, flexShrink: 0, borderRadius: '50%',
+    backgroundImage: 'linear-gradient(rgba(0,0,0,0.45),rgba(0,0,0,0.6)),url(/textures/worlds-afterlife-myth/cerberus-orbs.jpg)',
+    backgroundSize: 'cover', backgroundPosition: 'center',
+  } as const
+  const btnClass = "border flex flex-col items-center justify-center gap-0.5 transition-colors pointer-events-auto shadow-[0_0_15px_rgba(0,0,0,0.8)] hover:border-white hover:text-white"
+  const textClass = "font-bitcount text-[9px] tracking-[0.15em] uppercase"
   const iconColor = "#c0c0c0" 
 
   return (
     <>
       <div style={{ position: 'fixed', top: '40px', left: 0, width: '100%', textAlign: 'center', zIndex: 50, pointerEvents: 'none' }}>
-        <h1 className="font-bitcount silver-fade-text" style={{ fontSize: '2.5rem', margin: 0, textTransform: 'uppercase', letterSpacing: '4px', textShadow: '0 0 15px rgba(192,192,192,0.3)' }}>
+        <h1 className="font-bitcount" style={{
+          fontSize: '2.5rem', margin: 0, textTransform: 'uppercase', letterSpacing: '4px',
+          backgroundImage: 'url(/textures/worlds-afterlife-myth/cerberus-letter.jpg)',
+          backgroundSize: 'cover', backgroundPosition: 'center',
+          WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent',
+          filter: 'drop-shadow(0 0 12px rgba(0,242,255,0.45))',
+        }}>
           Cerberus
         </h1>
+        {notice && (
+          <div style={{ color: '#9fd8e8', fontSize: 11, letterSpacing: 1, marginTop: 4 }}>{notice}</div>
+        )}
         <button 
           onClick={() => supabase.auth.signOut()} 
           style={{ position: 'absolute', top: 0, right: '24px', ...hardBlackStyle }}
@@ -187,23 +202,23 @@ export default function CyberHUD() {
         <div style={{ display: 'flex', flexWrap: 'nowrap', overflowX: 'auto', alignItems: 'center', gap: '12px', padding: '0 16px', width: '100%', pointerEvents: 'auto', WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none' }}>
           
           {currentClusterId && (
-            <button onClick={() => { exitCluster(); setMenuFolderId(null); }} style={hardBlackStyle} className={btnClass}>
+            <button onClick={() => { exitCluster(); setMenuFolderId(null); }} style={{ ...hardBlackStyle, ...orbStyle }} className={btnClass}>
               <ArrowUpCircle color="#00f2ff" size={18} />
               <span className={textClass} style={{ color: '#00f2ff' }}>Cosmos</span>
             </button>
           )}
 
-          <button onClick={() => { resetToMap(); setShowSavedMenu(false); setMenuFolderId(null); }} style={hardBlackStyle} className={btnClass}>
+          <button onClick={() => { resetToMap(); setShowSavedMenu(false); setMenuFolderId(null); }} style={{ ...hardBlackStyle, ...orbStyle }} className={btnClass}>
             <Network color={iconColor} size={18} />
             <span className={textClass}>Map</span>
           </button>
           
-          <button onClick={() => { setShowAddModal(true); setShowSavedMenu(false); }} style={hardBlackStyle} className={btnClass}>
+          <button onClick={() => { setShowAddModal(true); setShowSavedMenu(false); }} style={{ ...hardBlackStyle, ...orbStyle }} className={btnClass}>
             <Plus color={iconColor} size={18} />
             <span className={textClass}>Add</span>
           </button>
 
-          <button onClick={handleToggleSavedMenu} style={hardBlackStyle} className={btnClass}>
+          <button onClick={handleToggleSavedMenu} style={{ ...hardBlackStyle, ...orbStyle }} className={btnClass}>
             <Bookmark color={iconColor} size={18} />
             <span className={textClass}>Saved</span>
           </button>

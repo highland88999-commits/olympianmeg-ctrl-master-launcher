@@ -7,10 +7,12 @@ export default function Holoframe({ id }: { id: string }) {
   
   if (!node) return null
 
-  const PROXY_URL = 'https://api.allorigins.win/raw?url='
+  // Direct embed (Dec 26 2026): the old allorigins proxy was the
+  // broken link. Sites that refuse embedding still open through
+  // the Route Externally door below — said plainly, not faked.
   let safeUrl = node.url.trim()
   if (!safeUrl.startsWith('http')) safeUrl = `https://${safeUrl}`
-  const finalSrc = `${PROXY_URL}${encodeURIComponent(safeUrl)}`
+  const finalSrc = safeUrl
 
   const isActive = activeFrameId === id;
 
@@ -61,7 +63,7 @@ export default function Holoframe({ id }: { id: string }) {
         <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '24px', textAlign: 'center', color: '#444', fontFamily: 'monospace', zIndex: 0 }}>
           <p style={{ color: '#c0c0c0', marginBottom: '16px', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '2px' }}>Establishing Connection...</p>
           <p style={{ fontSize: '10px', maxWidth: '300px', marginBottom: '24px', lineHeight: '1.5' }}>
-            If this screen remains black, the target node has high-level security enabled and is actively blocking embedded proxies.
+            If this screen stays blank, that site refuses to be embedded. Route externally and it opens in its own tab.
           </p>
           
           <a 

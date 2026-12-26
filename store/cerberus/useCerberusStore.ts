@@ -14,6 +14,8 @@ export interface WebNode {
 interface CerberusState {
   session: any;
   nodes: WebNode[];
+  storageMode: 'device' | 'cloud';
+  notice: string;
   openFrames: string[]; 
   activeFrameId: string | null; 
   
@@ -44,9 +46,37 @@ interface CerberusState {
   toggleZoomMode: () => void;
 }
 
+// Local-first (Dec 26 2026): nodes live on this device so Cerberus
+// works end-to-end with no table; when signed in, the cloud table
+// is tried and, if it answers, becomes the source. Honest label in
+// the HUD says which one is holding your nodes.
+const LOCAL_KEY = 'cerberus-nodes-v1';
+function loadLocalNodes(): WebNode[] {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (Array.isArray(parsed)) return parsed;
+  } catch { /* storage unavailable */ }
+  return [
+    { id: 'seed-olympus-core', name: 'Olympus Core', url: '', position: [-5, 2, 4], saved: true, isCluster: true, clusterId: null },
+    { id: 'seed-media-sector', name: 'Media Sector', url: '', position: [6, -3, -2], saved: true, isCluster: true, clusterId: null },
+    { id: 'seed-olympus', name: 'Olympus', url: 'https://olympusverse.com', position: [0, 6, -4], saved: true, isCluster: false, clusterId: null },
+  ];
+}
+function saveLocalNodes(nodes: WebNode[]) {
+  try { window.localStorage.setItem(LOCAL_KEY, JSON.stringify(nodes)); } catch { /* best effort */ }
+}
+let localSeq = 0;
+function localId() {
+  localSeq += 1;
+  return `local-${Date.now()}-${localSeq}`;
+}
+
 export const useCerberusStore = create<CerberusState>((set, get) => ({
   session: null,
   nodes: [],
+  storageMode: 'device',
+  notice: '',
   openFrames: [],
   activeFrameId: null,
   currentClusterId: null,
@@ -57,111 +87,88 @@ export const useCerberusStore = create<CerberusState>((set, get) => ({
 
   fetchUserNodes: async () => {
     const { session } = get();
+    const local = loadLocalNodes();
+    set({ nodes: local, storageMode: 'device', notice: 'Nodes saved on this device.' });
+    saveLocalNodes(local);
     if (!session?.user) return;
-
-    const { data, error } = await supabase.from('cerberus_nodes').select('*').eq('user_id', session.user.id);
-    
-    if (error) {
-      console.error("Error fetching nodes:", error);
-      return;
-    }
-
-    if (data && data.length > 0) {
-      const mappedNodes: WebNode[] = data.map(dbNode => ({
-        id: dbNode.id,
-        name: dbNode.name,
-        url: dbNode.url,
-        position: [dbNode.pos_x, dbNode.pos_y, dbNode.pos_z],
-        saved: dbNode.saved,
-        isCluster: dbNode.is_cluster,
-        clusterId: dbNode.cluster_id
-      }));
-
-      const uniqueNodes = Array.from(new Map(mappedNodes.map(item => [item.name, item])).values());
-      
-      set({ nodes: uniqueNodes });
-    } else {
-      const seedNodes = [
-        { name: 'Olympus Core', url: '', pos_x: -5, pos_y: 2, pos_z: 4, saved: true, is_cluster: true, cluster_id: null },
-        { name: 'Media Sector', url: '', pos_x: 6, pos_y: -3, pos_z: -2, saved: true, is_cluster: true, cluster_id: null },
-      ];
-      
-      for (const node of seedNodes) {
-        await supabase.from('cerberus_nodes').insert({ user_id: session.user.id, ...node });
+    try {
+      const { data, error } = await supabase.from('cerberus_nodes').select('*').eq('user_id', session.user.id);
+      if (error) {
+        set({ notice: 'Nodes saved on this device — cloud table not answering.' });
+        return;
       }
-      get().fetchUserNodes(); 
+      if (data && data.length > 0) {
+        const mappedNodes: WebNode[] = data.map((dbNode: any) => ({
+          id: dbNode.id,
+          name: dbNode.name,
+          url: dbNode.url,
+          position: [dbNode.pos_x, dbNode.pos_y, dbNode.pos_z],
+          saved: dbNode.saved,
+          isCluster: dbNode.is_cluster,
+          clusterId: dbNode.cluster_id
+        }));
+        const uniqueNodes = Array.from(new Map(mappedNodes.map(item => [item.name, item])).values());
+        set({ nodes: uniqueNodes, storageMode: 'cloud', notice: 'Nodes synced to your account.' });
+      }
+    } catch {
+      set({ notice: 'Nodes saved on this device — cloud table not answering.' });
     }
   },
 
   addNode: async (name, url, isCluster = false) => {
-    const { session, nodes, currentClusterId } = get();
-    if (!session?.user) return;
-
+    const { session, nodes, currentClusterId, storageMode } = get();
     const index = nodes.length + 1;
     const phi = index * 137.5 * (Math.PI / 180);
     const radius = 8 + (index * 1.5);
     const y = ((index % 5) - 2) * 3;
-
-    const posX = Math.cos(phi) * radius;
-    const posY = y;
-    const posZ = Math.sin(phi) * radius;
-
-    const { data, error } = await supabase.from('cerberus_nodes').insert({
-      user_id: session.user.id,
-      name,
-      url,
-      pos_x: posX,
-      pos_y: posY,
-      pos_z: posZ,
-      saved: true,
-      is_cluster: isCluster,
-      cluster_id: currentClusterId
-    }).select().single();
-
-    if (data && !error) {
-      const newNode: WebNode = {
-        id: data.id,
-        name: data.name,
-        url: data.url,
-        position: [data.pos_x, data.pos_y, data.pos_z],
-        saved: data.saved,
-        isCluster: data.is_cluster,
-        clusterId: data.cluster_id
-      };
-      set({ nodes: [...nodes, newNode] });
+    const pos: [number, number, number] = [Math.cos(phi) * radius, y, Math.sin(phi) * radius];
+    if (storageMode === 'cloud' && session?.user) {
+      const { data, error } = await supabase.from('cerberus_nodes').insert({
+        user_id: session.user.id, name, url,
+        pos_x: pos[0], pos_y: pos[1], pos_z: pos[2],
+        saved: true, is_cluster: isCluster, cluster_id: currentClusterId
+      }).select().single();
+      if (data && !error) {
+        set({ nodes: [...nodes, { id: data.id, name: data.name, url: data.url, position: [data.pos_x, data.pos_y, data.pos_z], saved: data.saved, isCluster: data.is_cluster, clusterId: data.cluster_id }] });
+        return;
+      }
+      set({ storageMode: 'device', notice: 'Cloud stopped answering — nodes saved on this device.' });
     }
+    const node: WebNode = { id: localId(), name, url, position: pos, saved: true, isCluster, clusterId: currentClusterId };
+    const next = [...get().nodes, node];
+    saveLocalNodes(next);
+    set({ nodes: next });
   },
 
   updateNode: async (id, name, url, clusterId) => {
-    const { session, nodes } = get();
-    if (!session?.user) return;
-
-    const { error } = await supabase.from('cerberus_nodes')
-      .update({ name, url, cluster_id: clusterId })
-      .eq('id', id);
-
-    if (!error) {
-      set({ nodes: nodes.map(n => n.id === id ? { ...n, name, url, clusterId } : n) });
+    const { session, nodes, storageMode } = get();
+    const next = nodes.map(n => n.id === id ? { ...n, name, url, clusterId } : n);
+    set({ nodes: next });
+    if (storageMode === 'cloud' && session?.user) {
+      const { error } = await supabase.from('cerberus_nodes').update({ name, url, cluster_id: clusterId }).eq('id', id);
+      if (error) set({ storageMode: 'device', notice: 'Cloud stopped answering — nodes saved on this device.' });
+    } else {
+      saveLocalNodes(next);
     }
   },
 
   deleteNode: async (id) => {
-    const { session, nodes, openFrames, activeFrameId } = get();
-    if (!session?.user) return;
-
+    const { session, nodes, openFrames, activeFrameId, storageMode } = get();
     const nodeToDelete = nodes.find(n => n.id === id);
-    if (nodeToDelete?.isCluster) {
-      await supabase.from('cerberus_nodes').update({ cluster_id: null }).eq('cluster_id', id);
-    }
-
-    const { error } = await supabase.from('cerberus_nodes').delete().eq('id', id);
-    if (!error) {
-      const newNodes = nodes.filter(n => n.id !== id).map(n => n.clusterId === id ? { ...n, clusterId: null } : n);
-      set({ 
-        nodes: newNodes,
-        openFrames: openFrames.filter(f => f !== id),
-        activeFrameId: activeFrameId === id ? null : activeFrameId
-      });
+    const next = nodes.filter(n => n.id !== id).map(n => n.clusterId === id ? { ...n, clusterId: null } : n);
+    set({
+      nodes: next,
+      openFrames: openFrames.filter(f => f !== id),
+      activeFrameId: activeFrameId === id ? null : activeFrameId
+    });
+    if (storageMode === 'cloud' && session?.user) {
+      if (nodeToDelete?.isCluster) {
+        await supabase.from('cerberus_nodes').update({ cluster_id: null }).eq('cluster_id', id);
+      }
+      const { error } = await supabase.from('cerberus_nodes').delete().eq('id', id);
+      if (error) set({ storageMode: 'device', notice: 'Cloud stopped answering — nodes saved on this device.' });
+    } else {
+      saveLocalNodes(next);
     }
   },
 

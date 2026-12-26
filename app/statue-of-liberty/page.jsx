@@ -2,7 +2,8 @@
 // Statue of Liberty — LIBERTY HARBOR world (Merlin, Dec 20 2026).
 // Clean world first: you spawn on Liberty Island and walk. New
 // York stands across the harbor, our ferry crosses the water, the
-// amusement park lives on its own shore. The + markers, the
+// Attractions Complex lives on its own shore (single source:
+// /attractions-complex — updating the attractions updates here). The + markers, the
 // timeline exhibit and the .GLB download live ONLY inside INFO —
 // hit INFO and the plus symbols appear on her; tap a plus or the
 // part itself to expand its story. Minimap shows every point of
@@ -166,7 +167,7 @@ export default function StatueOfLibertyPage() {
         <div style={{ fontSize: 12 }}>
           {ui.mode === 'boat'
             ? `Olympus Ferry${ui.dockLabel ? ` · near ${ui.dockLabel}` : ''}`
-            : ui.atPark ? 'Amusement Park shore'
+            : ui.atPark ? 'Attractions Complex shore'
               : (ui.z || 0) < -200 ? 'New York' : 'Liberty Island'}
           {ui.clock ? ` · ${ui.clock}` : ''}
         </div>
@@ -323,7 +324,7 @@ export default function StatueOfLibertyPage() {
         display: 'flex', flexDirection: 'column', gap: 10, zIndex: 6,
       }}>
         {ui.atPark && (
-          <OrbButton accent="#ff9ac8" size={72} href="/coney-island" ariaLabel="Enter the amusement park rides">
+          <OrbButton accent="#ff9ac8" size={72} href="/attractions-complex" ariaLabel="Enter the Attractions Complex — every ride through one gate">
             <OrbLabel>RIDES</OrbLabel>
           </OrbButton>
         )}

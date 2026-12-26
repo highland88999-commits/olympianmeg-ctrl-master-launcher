@@ -2,7 +2,7 @@
 import { useEffect, useState, Suspense } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { useSceneContextGuard } from '@/components/SceneContextGuard';
-import { OrbitControls, Environment } from '@react-three/drei'
+import { OrbitControls } from '@react-three/drei'
 import { EffectComposer, Bloom } from '@react-three/postprocessing'
 import { useRouter } from 'next/navigation'
 import { BackButton } from '@/components/ui'
@@ -44,6 +44,7 @@ export default function CerberusApp() {
   const [localSession, setLocalSession] = useState<any>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [cloudOffline, setCloudOffline] = useState(false)
+  const [signedOut, setSignedOut] = useState(false)
 
   useEffect(() => {
     let mounted = true;
@@ -58,7 +59,10 @@ export default function CerberusApp() {
       supabase.auth.getSession().then(({ data: { session } }) => {
         if (!mounted) return;
         if (!session) {
-          router.push('/')
+          // Cerberus works signed-out now (nodes on this device);
+          // no bounce home, no dead end.
+          setSignedOut(true)
+          fetchUserNodes().finally(() => { if (mounted) setIsLoading(false) })
           return
         }
         setLocalSession(session)
@@ -68,7 +72,8 @@ export default function CerberusApp() {
 
       const { data: { subscription: sub } } = supabase.auth.onAuthStateChange((_event, session) => {
         if (mounted) {
-          if (!session) return router.push('/')
+          if (!session) { setSignedOut(true); return }
+          setSignedOut(false)
           setLocalSession(session)
           setSession(session)
         }
@@ -98,7 +103,7 @@ export default function CerberusApp() {
     </div>
   )
 
-  if (isLoading || !localSession) return (
+  if (isLoading) return (
     <div style={{ position: 'fixed', inset: 0, backgroundColor: '#000', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '18px' }} role="status" aria-label="Cerberus is waking">
       <style>{CERBERUS_CSS}</style>
       <span className="cerb-veil" style={{ display: 'inline-flex' }}><CerberusSigil /></span>
@@ -112,6 +117,13 @@ export default function CerberusApp() {
       {/* THE EXIT BUTTON */}
       <BackButton label="[ DISCONNECT NODE ]" />
 
+      {/* Catalog wrap bed (mirrored, glowing) behind everything */}
+      <div aria-hidden="true" style={{
+        position: 'absolute', inset: 0, zIndex: 0, pointerEvents: 'none',
+        backgroundImage: 'url(/textures/worlds-afterlife-myth/cerberus-background.jpg)',
+        backgroundSize: 'cover', backgroundPosition: 'center',
+        opacity: 0.45, mixBlendMode: 'screen', transform: 'scaleX(-1)',
+      }} />
       {/* BACKGROUND VIDEO LAYER */}
       <video 
         autoPlay 
@@ -136,9 +148,11 @@ export default function CerberusApp() {
           <ambientLight intensity={0.5} />
           <directionalLight position={[10, 20, 10]} intensity={2.5} color="#ffffff" />
 
+          {/* No external HDR preset: it fetched over the network
+              inside this Suspense and could blank the whole web.
+              Lights alone carry the nodes now. */}
           <Suspense fallback={null}>
             <NodeMap />
-            <Environment preset="city" /> 
           </Suspense>
 
           <OrbitControls
@@ -156,6 +170,19 @@ export default function CerberusApp() {
           </EffectComposer>
         </Canvas>
       </div>
+
+      {signedOut && (
+        <div style={{ position: 'absolute', top: 108, left: '50%', transform: 'translateX(-50%)', zIndex: 30, pointerEvents: 'auto' }}>
+          <a href="/profile" style={{
+            display: 'inline-block', padding: '8px 16px', borderRadius: 999,
+            border: '1px solid #00f2ff', color: '#00f2ff', background: 'rgba(0,0,0,0.7)',
+            fontSize: 11, letterSpacing: 2, textTransform: 'uppercase', textDecoration: 'none',
+            whiteSpace: 'nowrap',
+          }}>
+            Signed out — nodes on this device · Sign in to sync
+          </a>
+        </div>
+      )}
 
       {/* OPEN WORKSPACES */}
       <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', zIndex: 20, pointerEvents: 'none' }}>

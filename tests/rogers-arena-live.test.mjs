@@ -176,11 +176,11 @@ t('no hotlinked team logos in live UI', !clientUi.includes('assets.nhle.com'));
 t('reduced-motion-safe pulse', clientUi.includes('motion-safe:animate-pulse'));
 
 // --- structural: tab wiring ------------------------------------------------------
-t('page adds the live tab', page.includes("{ id: 'live', label: 'Live' }"));
+t('page adds the live tab', page.includes("{ id: 'live', label: 'Live', icon: 'live' }"));
 t('page renders the Live section', page.includes('<Live'));
 t('page imports the Live component', page.includes("import Live from './live'"));
 t('page keeps the arena vignette', page.includes('createArenaScene'));
-t('page keeps the tickets tab', page.includes("{ id: 'tickets', label: 'Tickets' }"));
+t('page keeps the tickets tab', page.includes("{ id: 'tickets', label: 'Tickets', icon: 'ticket' }"));
 
 console.log(`\nrogers-arena-live: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
