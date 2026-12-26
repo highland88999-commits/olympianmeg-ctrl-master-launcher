@@ -5,6 +5,10 @@ import { useI18n, LANGUAGES } from '../../lib/i18n';
 import ALL_LANGUAGES from '../../lib/languages/catalog.js';
 import { catalogStats, searchLanguages, translationPath, scriptLabel } from '../../lib/languages/index.js';
 import { wrapBackground, collageWrap } from '../../lib/languages/wraps.js';
+import {
+  WORD_LIBRARY_CODES, wordsFor, libraryCoverage,
+  translateFromLibrary, searchWords,
+} from '../../lib/languages/word-library.js';
 
 // ---------------------------------------------------------------------------
 // LANGUAGES — every language on Earth, shown in its own script.
@@ -152,6 +156,31 @@ function LanguageRow({ lang, supported, machine, active, onPick, note }) {
               : ''}
           </div>
           <div>{translationPath(lang, SUPPORTED, MACHINE).label}</div>
+          {(() => {
+            const words = wordsFor(lang.code);
+            if (!words.length) {
+              return <div style={{ marginTop: 8, color: '#94a3b8' }}>
+                No words recorded in the library for {lang.name} yet — honest gap, not a guess.
+              </div>;
+            }
+            return (
+              <div style={{ marginTop: 10 }}>
+                <div style={{ fontSize: 12, letterSpacing: 1.5, textTransform: 'uppercase', color: '#94a3b8' }}>
+                  Words that live in {lang.name} · {words.length}
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                  {words.map((w) => (
+                    <span key={w.concept} title={`${w.concept} (${w.source})`}
+                      style={{ padding: '5px 10px', borderRadius: 999, background: 'rgba(167,139,250,0.14)',
+                        border: '1px solid rgba(167,139,250,0.35)', fontSize: 13 }}>
+                      <span dir="auto" style={{ fontWeight: 700 }}>{w.word}</span>
+                      <span style={{ color: '#94a3b8' }}> · {w.concept}</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
           <div style={{ marginTop: 8, display: 'flex', gap: 14, alignItems: 'flex-start', flexWrap: 'wrap' }}>
             <span style={{ fontSize: 12, color: '#94a3b8' }}>
               Flag collage: {collageWrap(lang.collage).surface} (art packaged, procedural until it returns)
@@ -167,6 +196,21 @@ export default function LanguagesPage() {
   const { lang, setLang, t } = useI18n();
   const [query, setQuery] = useState('');
   const [notedCode, setNotedCode] = useState(null);
+  const [fromCode, setFromCode] = useState('en');
+  const [toCode, setToCode] = useState('es');
+  const [translateText, setTranslateText] = useState('');
+  const coverage = useMemo(() => libraryCoverage(), []);
+  const translation = useMemo(
+    () => translateFromLibrary(translateText, fromCode, toCode),
+    [translateText, fromCode, toCode],
+  );
+  const wordHits = useMemo(
+    () => (translateText.trim().length >= 2 ? searchWords(translateText.trim()) : []),
+    [translateText],
+  );
+  const coreLangs = WORD_LIBRARY_CODES
+    .map((c) => byCode.get(c) || { code: c, name: c === 'en' ? 'English' : c })
+    .filter(Boolean);
 
   const q = query.trim().toLowerCase();
   const matchedCodes = useMemo(
@@ -249,6 +293,82 @@ export default function LanguagesPage() {
             translation path.
           </p>
         </header>
+
+        <section aria-label="Word library translator" data-testid="word-library"
+          style={{ marginTop: 16, padding: 16, borderRadius: 18,
+            ...wrapBackground('language-detail'),
+            border: '1px solid rgba(232,193,90,0.4)' }}>
+          <h2 style={{ margin: 0, fontSize: 18 }}>Word library &amp; translator</h2>
+          <p style={{ color: '#cbd5e1', fontSize: 13.5, lineHeight: 1.55, margin: '6px 0 0' }}>
+            {coverage.coreEntries.toLocaleString()} real words: {coverage.concepts} everyday
+            concepts in {coverage.coreLanguages} languages, plus a recorded greeting in{' '}
+            {coverage.greetingLanguages} of {coverage.catalogLanguages} languages
+            ({coverage.languagesWithAnyWord} languages have at least one word here).
+            This translates words and short phrases from the library. Full-sentence
+            translation needs an external translation service, which Olympus does not
+            call — unknown words are marked, never invented.
+          </p>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12, alignItems: 'center' }}>
+            <select aria-label="Translate from" value={fromCode}
+              onChange={(e) => setFromCode(e.target.value)}
+              style={{ minHeight: 48, borderRadius: 999, padding: '0 14px', background: '#111827',
+                color: '#f1f5f9', border: '1px solid rgba(255,255,255,0.2)', fontSize: 15 }}>
+              {coreLangs.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
+            </select>
+            <button type="button" aria-label="Swap languages"
+              onClick={() => { setFromCode(toCode); setToCode(fromCode); }}
+              style={{ width: 48, height: 48, borderRadius: '50%', cursor: 'pointer',
+                background: 'rgba(167,139,250,0.2)', color: '#e9d5ff',
+                border: '2px solid rgba(167,139,250,0.6)', fontSize: 18 }}>⇄</button>
+            <select aria-label="Translate to" value={toCode}
+              onChange={(e) => setToCode(e.target.value)}
+              style={{ minHeight: 48, borderRadius: 999, padding: '0 14px', background: '#111827',
+                color: '#f1f5f9', border: '1px solid rgba(255,255,255,0.2)', fontSize: 15 }}>
+              {coreLangs.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
+            </select>
+          </div>
+          <input value={translateText} onChange={(e) => setTranslateText(e.target.value)}
+            placeholder="Type a word or short phrase — try “thank you, friend”"
+            aria-label="Word or phrase to translate"
+            style={{ width: '100%', boxSizing: 'border-box', marginTop: 10, fontSize: 17,
+              padding: '14px 16px', borderRadius: 14, border: '1px solid rgba(255,255,255,0.14)',
+              background: '#111827', color: '#f1f5f9', outline: 'none' }} />
+          {translateText.trim() && (
+            <div role="status" style={{ marginTop: 12 }}>
+              <div dir="auto" style={{ fontSize: 22, fontWeight: 800 }}>{translation.text}</div>
+              <div style={{ color: '#94a3b8', fontSize: 13, marginTop: 4 }}>
+                {translation.known} of {translation.total} word{translation.total === 1 ? '' : 's'} found
+                in the library{translation.known < translation.total
+                  ? ' — bracketed words are not in the library yet' : ''}.
+              </div>
+              {wordHits.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+                  {wordHits.slice(0, 24).map((h, i) => (
+                    <span key={`${h.code}-${h.concept}-${i}`}
+                      style={{ padding: '4px 9px', borderRadius: 999, fontSize: 12.5,
+                        background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.14)' }}>
+                      <span dir="auto" style={{ fontWeight: 700 }}>{h.word}</span>
+                      <span style={{ color: '#94a3b8' }}> · {(byCode.get(h.code) || {}).name || h.code} · {h.concept}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 14 }}>
+            {coreLangs.map((l) => (
+              <button key={l.code} type="button"
+                onClick={() => { setToCode(l.code); setNotedCode(l.code); }}
+                aria-pressed={toCode === l.code}
+                style={{ minHeight: 44, padding: '6px 13px', borderRadius: 999, cursor: 'pointer',
+                  background: toCode === l.code ? 'rgba(232,193,90,0.25)' : 'rgba(255,255,255,0.06)',
+                  color: '#f1f5f9', fontSize: 13,
+                  border: `1px solid ${toCode === l.code ? 'rgba(232,193,90,0.7)' : 'rgba(255,255,255,0.16)'}` }}>
+                {l.name} · {wordsFor(l.code).length} words
+              </button>
+            ))}
+          </div>
+        </section>
 
         <div
           style={{

@@ -28,6 +28,10 @@ const DESIGN = {
   emitter: 'crown-teeth', body: 'solar-brass', grip: 'crossweave',
   pommel: 'crystal-orb', crystal: 'ember', bladeColour: '#ff5a3c',
   bladeLength: 'long',
+  wraps: {
+    emitter: { id: 'rock-granite', src: '/textures/rock/granite.jpg', title: 'Granite' },
+    body: null, grip: null, pommel: null, crystal: null,
+  },
 };
 
 test('the parts shelf is complete: emitters, bodies, grips, pommels, crystals, colours, lengths', () => {

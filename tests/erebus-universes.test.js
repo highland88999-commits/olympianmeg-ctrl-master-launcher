@@ -13,27 +13,16 @@ import {
   moonPosAt,
   obstaclesFor,
   resolveCollision,
-  tuckedness,
   dist3,
   EREBUS_SPAWN,
   PORTAL,
   BARS_PER_UNIVERSE,
-  BAR_COLLECT_RADIUS,
-  GOLD_LIQUID_PER_BAR,
   blankProgress,
   loadProgress,
   saveProgress,
   markVisited,
-  collectBar,
-  barsFound,
-  totalBars,
   visitedCount,
-  blankLedger,
-  loadLedger,
-  saveLedger,
-  creditBarToLedger,
   progressKey,
-  ledgerKey,
 } from '../lib/erebus-universes.js';
 
 let passed = 0;
@@ -89,26 +78,7 @@ for (const idx of [0, 41, 139]) {
   t(`${tag}: rocks 40..69 per field`, s.fields.every((f) => f.rocks.length >= 40 && f.rocks.length <= 69));
   t(`${tag}: rock radii 1..4`, s.fields.every((f) => f.rocks.every((r) => r.r >= 1 && r.r <= 4)));
   t(`${tag}: nebulae 2..3`, s.nebulae.length >= 2 && s.nebulae.length <= 3);
-  t(`${tag}: exactly 2 bars`, s.bars.length === BARS_PER_UNIVERSE);
-  t(`${tag}: bar kinds open+tucked`, s.bars[0].kind === 'open' && s.bars[1].kind === 'tucked');
-  t(`${tag}: collect radius sane`, BAR_COLLECT_RADIUS === 8);
-}
-
-// --- bar placement / difficulty -------------------------------------------------
-for (const idx of [0, 13, 41, 88, 139]) {
-  const u = UNIVERSES[idx];
-  const s = sceneFor(u);
-  const tag = `u${u.id}`;
-  const [open, tucked] = s.bars;
-  // Open bar: reachable, clear of planets, within a few seconds' flight.
-  t(`${tag}: open bar 100..260 from spawn`, dist3(open.pos, EREBUS_SPAWN) >= 100 && dist3(open.pos, EREBUS_SPAWN) <= 260);
-  t(`${tag}: open bar clear of planets`, s.planets.every((p) => dist3(open.pos, p.pos) >= p.radius + 20));
-  // Tucked bar: still reachable, clear of planet interiors, near something.
-  t(`${tag}: tucked bar within 340 of spawn`, dist3(tucked.pos, EREBUS_SPAWN) <= 340);
-  t(`${tag}: tucked bar clear of planet interiors`, s.planets.every((p) => dist3(tucked.pos, p.pos) >= p.radius + 8));
-  const tk = tuckedness(s, tucked.pos);
-  t(`${tag}: tucked bar is tucked (near planet/moon/field)`, tk.nearPlanet || tk.nearMoon || tk.nearField);
-  t(`${tag}: bars not on top of each other`, dist3(open.pos, tucked.pos) > 40);
+  t(`${tag}: NO gold bars (removed Dec 26)`, s.bars.length === 0 && BARS_PER_UNIVERSE === 0);
 }
 
 // --- portal ----------------------------------------------------------------------
@@ -207,37 +177,17 @@ t('portal well placed: visible from spawn, above flight line, deliberate',
     setItem: (k, v) => { m.set(k, String(v)); },
   }; })();
   const p0 = blankProgress();
-  t('blank progress shape', p0.visited.length === 0 && p0.goldBars === 0);
+  t('blank progress shape (visited only, no gold)', p0.visited.length === 0 && !('goldBars' in p0));
   const p1 = markVisited(p0, 7);
   t('markVisited', p1.visited.includes(7) && !p0.visited.includes(7));
   t('markVisited idempotent', markVisited(p1, 7).visited.length === 1);
-  const { progress: p2, fresh: f1 } = collectBar(p1, 7, 0);
-  t('collectBar fresh', f1 === true && barsFound(p2, 7) === 1 && totalBars(p2) === 1);
-  const { progress: p3, fresh: f2 } = collectBar(p2, 7, 0);
-  t('collectBar idempotent', f2 === false && totalBars(p3) === 1);
-  const { progress: p4 } = collectBar(p3, 7, 1);
-  t('both bars', barsFound(p4, 7) === 2 && totalBars(p4) === 2);
-  t('visitedCount', visitedCount(markVisited(p4, 9)) === 2);
-  t('save/load roundtrip', saveProgress('u1', p4, mem) && barsFound(loadProgress('u1', mem), 7) === 2);
-  t('loadProgress corrupt -> blank', barsFound(loadProgress('nope', { getItem: () => '###' }), 7) === 0);
-  t('progress keys namespaced', progressKey('abc').includes('erebus:progress') && ledgerKey('abc').includes('erebus:gold'));
-}
-
-// --- ledger ------------------------------------------------------------------------------
-{
-  const mem = (() => { const m = new Map(); return {
-    getItem: (k) => (m.has(k) ? m.get(k) : null),
-    setItem: (k, v) => { m.set(k, String(v)); },
-  }; })();
-  t('gold per bar = 1000 liquid', GOLD_LIQUID_PER_BAR === 1000);
-  const l0 = blankLedger();
-  const { ledger: l1, fresh: f1 } = creditBarToLedger(l0, 3, 0, 'The Silent Maw');
-  t('ledger credit fresh', f1 && l1.balance === 1000 && l1.entries.length === 1);
-  const { ledger: l2, fresh: f2 } = creditBarToLedger(l1, 3, 0, 'The Silent Maw');
-  t('ledger idempotent', !f2 && l2.balance === 1000 && l2.entries.length === 1);
-  const { ledger: l3 } = creditBarToLedger(l2, 3, 1, 'The Silent Maw');
-  t('second bar credits', l3.balance === 2000 && l3.entries.length === 2);
-  t('ledger save/load', saveLedger('u1', l3, mem) && loadLedger('u1', mem).balance === 2000);
+  t('visitedCount', visitedCount(markVisited(p1, 9)) === 2);
+  t('save/load roundtrip', saveProgress('u1', p1, mem)
+    && loadProgress('u1', mem).visited.includes(7));
+  t('loadProgress corrupt -> blank', loadProgress('nope', { getItem: () => '###' }).visited.length === 0);
+  t('old gold progress data is not read back as gold',
+    !('goldBars' in loadProgress('u2', { getItem: () => JSON.stringify({ v: 1, visited: [3], bars: { 3: [true, true] }, goldBars: 2 }) })));
+  t('progress keys namespaced', progressKey('abc').includes('erebus:progress'));
 }
 
 // --- source-level checks ----------------------------------------------------------------------
@@ -253,7 +203,8 @@ t('page: no telemetry', !/central_telemetry|ipify/.test(pageClean));
 t('page: no remote fetches', !/fetch\(['"]https?:/.test(pageClean));
 t('page: uses TRON bike garage', /TronBikes|bikeByKey/.test(pageSrc));
 t('page: uses nova flight math', /nova-flight|stepFlight/.test(pageSrc));
-t('page: renders gold bars', /GoldBar|gold/i.test(pageSrc));
+t('page: NO gold bars rendered', !/GoldBar|gold bar|liquid gold/i.test(pageSrc));
+t('page: TIE fleet + fire orb wired', /TieFleet/.test(pageSrc) && /FIRE/.test(pageSrc));
 t('page: single portal button', /PORTAL|portal/i.test(pageSrc));
 t('page: autopilot tour (toggle + steerToward + user disengage)',
   /autopilotRef/.test(pageSrc) && /steerToward/.test(pageSrc) &&

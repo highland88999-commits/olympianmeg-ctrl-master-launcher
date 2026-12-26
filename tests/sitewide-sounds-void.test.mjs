@@ -127,7 +127,6 @@ test('profile durations match the sourced files (MANIFEST-void.md)', () => {
   ].map((p) => [p.id, p]));
   assert.equal(byId['erebus-void'].duration, 16);
   assert.equal(byId['erebus-portal'].duration, 3.78);
-  assert.equal(byId['erebus-bar-pickup'].duration, 1.08);
   assert.equal(byId['erebus-boost'].duration, 2.24);
   assert.equal(byId['erebus-bump'].duration, 0.82);
   assert.equal(byId['erebus-ui-tap'].duration, 0.08);
@@ -206,3 +205,4 @@ for (const w of WORLDS) {
     assert.equal(engine.stopLoop(w.ambientId), false, 'nothing running, nothing to stop');
   });
 }
+

@@ -15,7 +15,7 @@
 // Merlin's call, proposed in the round report, never invented
 // here. Original design language; no franchise names/assets.
 
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useBackpack, updateBackpack } from '@/lib/backpack/store';
 import { equippedWeaponEntry, setActiveWeapon } from '@/lib/backpack/backpack';
@@ -39,6 +39,7 @@ import {
   saberDesignOf,
   saberGripById,
   sanitizeSaberDesign,
+  SABER_WRAP_COMPONENTS,
 } from '@/lib/saber-forge/saber-forge';
 
 const INK = '#e8f4ff';
@@ -70,6 +71,25 @@ function SaberPreview({ design, lit }) {
         <filter id="saber-blade-blur" x="-80%" y="-20%" width="260%" height="140%">
           <feGaussianBlur stdDeviation="7" />
         </filter>
+        {/* Per-component graphic wraps, MIRRORED in every edge: the
+            tile is the graphic + its mirror on both axes, so it
+            repeats seamlessly (house wrap rule). */}
+        {SABER_WRAP_COMPONENTS.map((c) => {
+          const w = design.wraps && design.wraps[c];
+          if (!w) return null;
+          return (
+            <pattern key={c} id={`saber-wrap-${c}`} width="44" height="44"
+              patternUnits="userSpaceOnUse">
+              <image href={w.src} x="0" y="0" width="22" height="22" preserveAspectRatio="xMidYMid slice" />
+              <image href={w.src} x="22" y="0" width="22" height="22" preserveAspectRatio="xMidYMid slice"
+                transform="translate(66 0) scale(-1 1)" />
+              <image href={w.src} x="0" y="22" width="22" height="22" preserveAspectRatio="xMidYMid slice"
+                transform="translate(0 66) scale(1 -1)" />
+              <image href={w.src} x="22" y="22" width="22" height="22" preserveAspectRatio="xMidYMid slice"
+                transform="translate(66 66) scale(-1 -1)" />
+            </pattern>
+          );
+        })}
       </defs>
       <style>{`
         @keyframes saberHumPulse { 0%,100% { opacity: 0.55; } 50% { opacity: 0.95; } }
@@ -149,6 +169,27 @@ function SaberPreview({ design, lit }) {
             stroke="#ffffff" strokeWidth="1.5" />
         </g>
       )}
+      {/* Graphic wraps over each component (live preview). */}
+      {design.wraps?.emitter && (
+        <rect x="84" y="168" width="32" height="26" rx="4" fill="url(#saber-wrap-emitter)"
+          opacity="0.92" stroke="rgba(255,255,255,0.4)" />
+      )}
+      {design.wraps?.body && (
+        <rect x="89" y="194" width="22" height="40" rx="4" fill="url(#saber-wrap-body)"
+          opacity="0.92" stroke="rgba(255,255,255,0.4)" />
+      )}
+      {design.wraps?.crystal && (
+        <circle cx="100" cy="214" r="7" fill="url(#saber-wrap-crystal)"
+          stroke="#ffffff" strokeWidth="1.5" />
+      )}
+      {design.wraps?.grip && (
+        <rect x="90" y="234" width="20" height="52" rx="4" fill="url(#saber-wrap-grip)"
+          opacity="0.92" stroke="rgba(255,255,255,0.4)" />
+      )}
+      {design.wraps?.pommel && (
+        <rect x="88" y="286" width="24" height="14" rx="3" fill="url(#saber-wrap-pommel)"
+          opacity="0.92" stroke="rgba(255,255,255,0.4)" />
+      )}
     </svg>
   );
 }
@@ -202,6 +243,130 @@ function Swatch({ selected, colour, onClick, label, testId }) {
         padding: 0,
       }}
     />
+  );
+}
+
+const WRAP_LABELS = {
+  emitter: 'Emitter', body: 'Body', grip: 'Grip',
+  pommel: 'Pommel', crystal: 'Crystal window',
+};
+
+/** Per-component graphic picker: ANY Olympus graphic (the full
+ *  texture catalog, paged from /api/museum/graphics — the museum
+ *  pattern) on ANY hilt component, mirrored, previewed live. */
+function WrapPicker({ design, pick, accent }) {
+  const [component, setComponent] = useState('body');
+  const [query, setQuery] = useState('');
+  const [items, setItems] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [offset, setOffset] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async (q, off, append) => {
+    setLoading(true); setError('');
+    try {
+      const res = await fetch(
+        `/api/museum/graphics?offset=${off}&limit=60&q=${encodeURIComponent(q.trim())}`,
+      );
+      if (!res.ok) throw new Error(`graphics ${res.status}`);
+      const data = await res.json();
+      setTotal(data.total || 0);
+      setOffset(off + (data.items || []).length);
+      setItems((prev) => (append ? [...prev, ...(data.items || [])] : (data.items || [])));
+    } catch {
+      setError('The graphics catalog could not be reached — try again.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { load('', 0, false); }, [load]);
+
+  const current = design.wraps ? design.wraps[component] : null;
+  const setWrap = (wrap) => pick({ wraps: { ...design.wraps, [component]: wrap } });
+
+  return (
+    <div data-testid="saber-wrap-picker">
+      <p style={{ margin: '0 0 10px', fontSize: 13.5, color: DIM, lineHeight: 1.55 }}>
+        Every hilt component can wear any of Olympus&apos;s graphics
+        {total ? ` (${total.toLocaleString()} in the catalog)` : ''} — mirrored
+        seamlessly, previewed live above, saved with the saber in your backpack.
+      </p>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }} role="group" aria-label="Hilt component to wrap">
+        {SABER_WRAP_COMPONENTS.map((c) => (
+          <button key={c} type="button" data-testid={`wrap-component-${c}`}
+            aria-pressed={component === c} onClick={() => setComponent(c)}
+            style={{ width: 64, height: 64, borderRadius: '50%', cursor: 'pointer',
+              border: `2.5px solid ${component === c ? accent : 'rgba(232,244,255,0.35)'}`,
+              color: INK, fontSize: 10, fontWeight: 800, lineHeight: 1.2,
+              background: design.wraps?.[c]
+                ? `linear-gradient(rgba(6,10,16,0.45), rgba(6,10,16,0.45)), url(${design.wraps[c].src}) center/cover`
+                : 'rgba(10,16,24,0.85)' }}>
+            {WRAP_LABELS[c].toUpperCase()}
+          </button>
+        ))}
+      </div>
+      <p style={{ margin: '10px 0 0', fontSize: 13, color: DIM }}>
+        {WRAP_LABELS[component]}: {current ? current.title || current.id : 'no graphic wrap yet'}
+        {current && (
+          <button type="button" onClick={() => setWrap(null)}
+            style={{ marginLeft: 10, minHeight: 44, padding: '4px 14px', borderRadius: 999,
+              cursor: 'pointer', border: '1.5px solid rgba(232,244,255,0.4)',
+              background: 'rgba(10,16,24,0.8)', color: INK, fontWeight: 700 }}>
+            Remove wrap
+          </button>
+        )}
+      </p>
+      <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+        <input value={query} onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') load(query, 0, false); }}
+          placeholder="Search all Olympus graphics…" aria-label="Search graphics"
+          style={{ flex: 1, minWidth: 0, minHeight: 48, borderRadius: 999, padding: '0 16px',
+            fontSize: 15, border: `1.5px solid ${accent}66`,
+            background: 'rgba(6,10,16,0.9)', color: INK }} />
+        <button type="button" onClick={() => load(query, 0, false)}
+          style={{ width: 64, height: 64, borderRadius: '50%', cursor: 'pointer', flexShrink: 0,
+            border: `2px solid ${accent}`, background: 'rgba(10,16,24,0.85)',
+            color: INK, fontWeight: 800, fontSize: 11 }}>
+          SEARCH
+        </button>
+      </div>
+      {error && <p role="alert" style={{ color: '#fca5a5', fontSize: 13 }}>{error}</p>}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(72px, 1fr))',
+        gap: 8, marginTop: 12 }} role="listbox" aria-label={`Graphics for the ${WRAP_LABELS[component]}`}>
+        {items.map((g) => (
+          <button key={g.id} type="button" role="option"
+            aria-selected={!!current && current.id === g.id}
+            aria-label={`Wrap the ${WRAP_LABELS[component]} in ${g.title}`}
+            title={g.title}
+            onClick={() => setWrap({ id: g.id, src: g.src, title: g.title })}
+            style={{ padding: 0, borderRadius: 14, overflow: 'hidden', cursor: 'pointer',
+              border: `3px solid ${current && current.id === g.id ? accent : 'rgba(232,244,255,0.18)'}`,
+              background: 'rgba(10,16,24,0.85)', minHeight: 72 }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={g.src} alt="" loading="lazy"
+              style={{ display: 'block', width: '100%', height: 72, objectFit: 'cover' }} />
+          </button>
+        ))}
+      </div>
+      {items.length === 0 && !loading && !error && (
+        <p style={{ color: DIM, fontSize: 13.5 }}>No graphics match that search.</p>
+      )}
+      {offset < total && (
+        <div style={{ textAlign: 'center', marginTop: 14 }}>
+          <button type="button" disabled={loading} onClick={() => load(query, offset, true)}
+            style={{ width: 84, height: 84, borderRadius: '50%', cursor: 'pointer',
+              border: `2px solid ${accent}`, background: 'rgba(10,16,24,0.85)',
+              color: INK, fontWeight: 800, fontSize: 11 }}>
+            {loading ? 'LOADING' : 'MORE'}
+          </button>
+          <p style={{ color: DIM, fontSize: 12, margin: '6px 0 0' }}>
+            {items.length.toLocaleString()} of {total.toLocaleString()} graphics
+          </p>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -388,6 +553,10 @@ export default function SaberForgePage() {
               selected={design.bladeLength === l.id} accent={accent}
               onClick={() => pick({ bladeLength: l.id })} />
           ))}
+        </Section>
+
+        <Section title="Graphic wraps — every component">
+          <WrapPicker design={design} pick={pick} accent={accent} />
         </Section>
 
         {/* Bench actions — plain circles, lit while pressed by the

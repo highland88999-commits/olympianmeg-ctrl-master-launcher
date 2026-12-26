@@ -3,16 +3,18 @@
 // A pure escape space: no programs, no modules inside — just a dark void to
 // get lost in for a while, flown on a TRON bike. One portal (a single,
 // well-placed ring + one centered HUD button) jumps between universes.
-// Two gold bars hide in every universe: one in the open, one tucked away.
+// 50 TIE fighters (the hub model) patrol every universe and hunt you
+// inside their range; your bike fires lasers back. NO GOLD anywhere
+// in Erebus (Merlin, Dec 26 2026) — kills pay nothing, no drops.
 // Bounce off planets and asteroids — no death, no fail state.
 //
 // Built on the NOVA flight model: lib/nova-flight.js math, the TronBikes
 // garage, and deterministic scenes from lib/erebus-universes.js.
-// Progress and the gold ledger are localStorage-only (no SQL).
+// Visited progress is localStorage-only (no SQL).
 //
 // Honesty rules: labels say what things are; reduced motion respected;
 // plain-English HUD; touch controls built in; minimal HUD — universe
-// name/index, bars found, one portal button.
+// name/index, hull + fleet count, fire orb, one portal button.
 
 'use client';
 
@@ -34,6 +36,7 @@ import {
 import { HermesBackdrop, HermesPanelTexture } from '@/components/hermes-ui/HermesUi';
 import { RadarIcon, GridIcon, EyeIcon, PortalIcon, PinIcon } from '@/lib/hermes-icons';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+import TieFleet from '@/components/erebus/TieFleet';
 import ControlsCore from '@/components/world/ControlsCore';
 import { makeMoonTexture } from '@/components/HubMoon';
 
@@ -54,21 +57,11 @@ import {
   EREBUS_SPAWN,
   EREBUS_SPAWN_YAW,
   PORTAL,
-  BARS_PER_UNIVERSE,
-  BAR_COLLECT_RADIUS,
-  GOLD_LIQUID_PER_BAR,
   blankProgress,
   loadProgress,
   saveProgress,
   markVisited,
-  collectBar,
-  barsFound,
-  totalBars,
   visitedCount,
-  blankLedger,
-  loadLedger,
-  saveLedger,
-  creditBarToLedger,
 } from '@/lib/erebus-universes';
 
 const TITLE = 'EREBUS — 140 Void Universes';
@@ -382,70 +375,6 @@ function NebulaPuff({ nebula, seed, reduced }) {
   );
 }
 
-function GoldBar({ bar, found, reduced }) {
-  const grp = useRef(null);
-  const glint = useRef(null);
-  const beamTex = useMemo(
-    () =>
-      glowTexture([
-        [0, 'rgba(255,215,130,0.9)'],
-        [0.5, 'rgba(255,190,80,0.35)'],
-        [1, 'rgba(255,180,60,0)'],
-      ]),
-    []
-  );
-  useFrame((state) => {
-    const t = state.clock.elapsedTime;
-    if (grp.current && !reduced) {
-      grp.current.position.y = bar.pos.y + Math.sin(t * 1.4 + bar.index) * 1.2;
-      grp.current.rotation.y += 0.008;
-    }
-    if (glint.current) {
-      const s = 1 + Math.sin(t * 3 + bar.index * 2) * 0.25;
-      glint.current.scale.set(14 * s, 14 * s, 1);
-    }
-  });
-  if (found || !beamTex) return null;
-  return (
-    <group position={[bar.pos.x, bar.pos.y, bar.pos.z]}>
-      {/* beacon beam: tall, faint — visible from far away */}
-      <mesh position={[0, 60, 0]}>
-        <cylinderGeometry args={[1.4, 2.2, 140, 12, 1, true]} />
-        <meshBasicMaterial
-          color="#ffd98a"
-          transparent
-          opacity={0.16}
-          depthWrite={false}
-          blending={THREE.AdditiveBlending}
-          side={THREE.DoubleSide}
-        />
-      </mesh>
-      <sprite ref={glint} scale={[14, 14, 1]}>
-        <spriteMaterial
-          map={beamTex}
-          color="#ffe9b0"
-          transparent
-          opacity={0.85}
-          depthWrite={false}
-          blending={THREE.AdditiveBlending}
-        />
-      </sprite>
-      <group ref={grp}>
-        <mesh rotation={[0.2, 0, 0.15]}>
-          <boxGeometry args={[1.6, 0.7, 2.8]} />
-          <meshStandardMaterial
-            color="#d4a017"
-            roughness={0.25}
-            metalness={0.9}
-            emissive="#8a5c00"
-            emissiveIntensity={0.55}
-          />
-        </mesh>
-      </group>
-    </group>
-  );
-}
-
 function PortalRing({ reduced }) {
   const ring = useRef(null);
   const swirlTex = useMemo(
@@ -494,7 +423,7 @@ function PortalRing({ reduced }) {
 // TRON bike flight rig: physics + chase cam + collision + collect + portal
 // ---------------------------------------------------------------------------
 
-function BikeRig({ flightRef, inputRef, bikeKey, reduced, snapCamRef, scene, foundRef, onCollect, onPortal, autopilotRef, waypoints }) {
+function BikeRig({ flightRef, inputRef, bikeKey, reduced, snapCamRef, scene, onPortal, autopilotRef, waypoints }) {
   const group = useRef(null);
   const { camera } = useThree();
   const scratch = useMemo(
@@ -521,7 +450,7 @@ function BikeRig({ flightRef, inputRef, bikeKey, reduced, snapCamRef, scene, fou
     const tuning = tuningFor(bikeKey);
     let input = inputRef.current;
 
-    // Autopilot: a slow guided tour — remaining gold bars, then the portal.
+    // Autopilot: a slow guided tour to the portal.
     // Any user input disengages it (see TouchControls + keyboard handler).
     const ap = autopilotRef && autopilotRef.current;
     if (ap && ap.active && waypoints && waypoints.length) {
@@ -598,15 +527,6 @@ function BikeRig({ flightRef, inputRef, bikeKey, reduced, snapCamRef, scene, fou
     }
     wasBoosting.current = f.boosting;
 
-    // Gold bars: ride close to collect.
-    for (let i = 0; i < BARS_PER_UNIVERSE; i++) {
-      if (foundRef.current[i]) continue;
-      const b = scene.bars[i];
-      if (dist3(f.pos, b.pos) < BAR_COLLECT_RADIUS + BIKE_RADIUS) {
-        onCollect(i);
-      }
-    }
-
     // The ONE portal: fly in to open the jump sheet.
     const pd = dist3(f.pos, PORTAL.pos);
     if (pd < PORTAL.radius && portalArmed.current) {
@@ -645,8 +565,17 @@ function BikeRig({ flightRef, inputRef, bikeKey, reduced, snapCamRef, scene, fou
   );
 }
 
-function ErebusScene({ universe, scene, reduced, flightRef, inputRef, bikeKey, snapCamRef, foundBars, foundRef, onCollect, onPortal, autopilotRef, waypoints }) {
+function ErebusScene({ universe, scene, reduced, flightRef, inputRef, bikeKey, snapCamRef, onPortal, autopilotRef, waypoints, fireRef, onSummary, onCombatEvent }) {
   const starCount = (n) => Math.round(n * universe.starDensity);
+  const wrapTex = useMemo(() => {
+    if (typeof document === 'undefined') return null;
+    const tex = new THREE.TextureLoader().load('/images/erebus/bg.webp');
+    tex.wrapS = THREE.MirroredRepeatWrapping;
+    tex.wrapT = THREE.MirroredRepeatWrapping;
+    tex.repeat.set(3, 2);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }, []);
   return (
     <>
       <ambientLight intensity={0.55} />
@@ -663,9 +592,13 @@ function ErebusScene({ universe, scene, reduced, flightRef, inputRef, bikeKey, s
         ))}
         <Moons scene={scene} reduced={reduced} />
         <Asteroids scene={scene} />
-        {scene.bars.map((b) => (
-          <GoldBar key={b.index} bar={b} found={foundBars[b.index]} reduced={reduced} />
-        ))}
+        {/* Wrap sky dome: catalog art, mirrored in every edge, emissive-lit */}
+        <mesh>
+          <sphereGeometry args={[1500, 24, 16]} />
+          <meshBasicMaterial map={wrapTex} side={THREE.BackSide} transparent opacity={0.32} fog={false} />
+        </mesh>
+        <TieFleet universe={universe} flightRef={flightRef} fireRef={fireRef}
+          onSummary={onSummary} onEvent={onCombatEvent} reduced={reduced} />
         <PortalRing reduced={reduced} />
       </group>
       <BikeRig
@@ -675,8 +608,6 @@ function ErebusScene({ universe, scene, reduced, flightRef, inputRef, bikeKey, s
         reduced={reduced}
         snapCamRef={snapCamRef}
         scene={scene}
-        foundRef={foundRef}
-        onCollect={onCollect}
         onPortal={onPortal}
         autopilotRef={autopilotRef}
         waypoints={waypoints}
@@ -832,7 +763,7 @@ export default function ErebusPage() {
   const [universeId, setUniverseId] = useState(1);
   const [bikeKey, setBikeKey] = useState('wisp');
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState('all'); // all | unvisited | bars-left
+  const [filter, setFilter] = useState('all'); // all | unvisited
   const [flash, setFlash] = useState(false);
   const [hudTick, setHudTick] = useState(0);
   const [showJump, setShowJump] = useState(false);
@@ -841,16 +772,14 @@ export default function ErebusPage() {
   const [universeCardVisible, setUniverseCardVisible] = useState(true);
   const [scope, setScope] = useState('device:pending');
   const [progress, setProgress] = useState(() => blankProgress());
-  const [ledger, setLedger] = useState(() => blankLedger());
-  const [foundBars, setFoundBars] = useState([false, false]);
+  const [combat, setCombat] = useState(null);
 
   const flightRef = useRef({ pos: { ...EREBUS_SPAWN }, yaw: EREBUS_SPAWN_YAW, pitch: 0, speed: 0, boosting: false });
   const inputRef = useRef({ thrust: 0, turn: 0, pitch: 0, boost: false, brake: false });
   const autopilotRef = useRef({ active: false, wpIndex: 0, dwellUntil: 0 });
   const snapCamRef = useRef(false);
-  const foundRef = useRef([false, false]);
+  const fireRef = useRef(false);
   const progressRef = useRef(blankProgress());
-  const ledgerRef = useRef(blankLedger());
   const showJumpRef = useRef(false);
   const keysRef = useRef(new Set());
   const toastTimer = useRef(null);
@@ -896,15 +825,11 @@ export default function ErebusPage() {
   const universe = universeById(universeId) || UNIVERSES[0];
   const scene = useMemo(() => sceneFor(universe), [universe]);
 
-  // Autopilot tour: remaining gold bars (nearest-first by index), then the portal.
-  const waypoints = useMemo(() => {
-    const wps = [];
-    scene.bars.forEach((b, i) => {
-      if (!foundRef.current[i]) wps.push({ pos: b.pos, kind: 'bar', radius: 14 });
-    });
-    wps.push({ pos: PORTAL.pos, kind: 'portal', radius: PORTAL.radius * 2.2 });
-    return wps;
-  }, [scene, foundBars]);
+  // Autopilot tour: straight to the portal.
+  const waypoints = useMemo(
+    () => [{ pos: PORTAL.pos, kind: 'portal', radius: PORTAL.radius * 2.2 }],
+    [],
+  );
 
   // --- per-user scope + progress load ----------------------------------------
   useEffect(() => {
@@ -925,11 +850,8 @@ export default function ErebusPage() {
       if (cancelled) return;
       setScope(sc);
       const p = loadProgress(sc, safeStorage);
-      const l = loadLedger(sc, safeStorage);
       progressRef.current = p;
-      ledgerRef.current = l;
       setProgress(p);
-      setLedger(l);
     })();
     return () => { cancelled = true; };
   }, []);
@@ -1019,39 +941,25 @@ export default function ErebusPage() {
     progressRef.current = next;
     setProgress(next);
     saveProgress(scope, next, safeStorage);
-    const fb = [!!(next.bars[id] && next.bars[id][0]), !!(next.bars[id] && next.bars[id][1])];
-    foundRef.current = [...fb];
-    setFoundBars(fb);
+    setCombat(null);
     setFlash(true);
     setTimeout(() => setFlash(false), reduced ? 80 : 320);
   }, [reduced, resetFlight, scope, getSound, sfxUi]);
 
-  const onCollect = useCallback((barIndex) => {
-    if (foundRef.current[barIndex]) return;
-    foundRef.current[barIndex] = true;
-    sfx('erebus-bar-pickup', scene.bars[barIndex] ? scene.bars[barIndex].pos : null);
-    try { fx.pulse([10]); } catch { /* haptics best-effort */ }
-    const u = universeById(universeId);
-    const { progress: next, fresh } = collectBar(progressRef.current, universeId, barIndex);
-    if (fresh) {
-      progressRef.current = next;
-      setProgress(next);
-      saveProgress(scope, next, safeStorage);
+  const onCombatEvent = useCallback((ev) => {
+    if (!ev) return;
+    if (ev.type === 'tie-down') {
+      try { fx.pulse([18]); } catch { /* haptics best-effort */ }
+      showToast('TIE fighter down — no gold, just the fight');
+    } else if (ev.type === 'player-down') {
+      showToast('Your bike is down — back at spawn, full hull');
+      resetFlight();
+    } else if (ev.type === 'hunt-start') {
+      showToast('A TIE fighter is hunting you');
+    } else if (ev.type === 'model-failed') {
+      showToast('Fighter model failed to load — combat state still runs');
     }
-    const { ledger: nl, fresh: lf } = creditBarToLedger(ledgerRef.current, universeId, barIndex, u ? u.name : '');
-    if (lf) {
-      ledgerRef.current = nl;
-      setLedger(nl);
-      saveLedger(scope, nl, safeStorage);
-    }
-    setFoundBars([...foundRef.current]);
-    const n = barsFound(progressRef.current, universeId);
-    if (n >= BARS_PER_UNIVERSE) {
-      showToast(`Both gold bars found in ${u ? u.name : 'this universe'}`);
-    } else {
-      showToast(`Gold bar found — +${GOLD_LIQUID_PER_BAR.toLocaleString()} liquid gold (${n}/${BARS_PER_UNIVERSE})`);
-    }
-  }, [universeId, scope, showToast, sfx]);
+  }, [showToast, resetFlight]);
 
   const openJump = useCallback(() => {
     autopilotRef.current.active = false;
@@ -1096,6 +1004,7 @@ export default function ErebusPage() {
       inputRef.current.pitch = (ks.has('r') ? 1 : 0) + (ks.has('f') ? -1 : 0);
       inputRef.current.boost = ks.has('shift');
       inputRef.current.brake = ks.has(' ');
+      fireRef.current = ks.has('x');
     };
     const down = (e) => {
       const k = e.key.toLowerCase();
@@ -1125,7 +1034,6 @@ export default function ErebusPage() {
     const q = query.trim().toLowerCase();
     return UNIVERSES.filter((u) => {
       if (filter === 'unvisited' && progress.visited.includes(u.id)) return false;
-      if (filter === 'bars-left' && barsFound(progress, u.id) >= BARS_PER_UNIVERSE) return false;
       if (!q) return true;
       return u.name.toLowerCase().includes(q) || String(u.id) === q;
     });
@@ -1142,8 +1050,6 @@ export default function ErebusPage() {
   const tuning = tuningFor(bikeKey);
   const speedLabel = speedWord(f.speed || 0, tuning.maxSpeed, !!f.boosting);
   const bike = bikeByKey(bikeKey);
-  const bars = barsFound(progress, universeId);
-  const total = totalBars(progress);
   const visited = visitedCount(progress);
   const autopilotOn = autopilotRef.current.active;
 
@@ -1160,19 +1066,17 @@ export default function ErebusPage() {
             </div>
             <h1 className="text-3xl sm:text-5xl font-bold tracking-widest mt-1">VOID UNIVERSES</h1>
             <p className="text-xs sm:text-sm text-zinc-400 mt-2 tracking-wide max-w-2xl">
-              No programs. No noise. Just the void, a tron bike, and two gold
-              bars hiding in every universe. Fly the portal ring — or the portal
-              button — to jump between universes.
+              No programs. No gold. Just the void, a tron bike with lasers,
+              and 50 TIE fighters patrolling every universe — enter their
+              range and they hunt you; hunt them back. Fly the portal ring
+              to jump between universes.
             </p>
             <div className="mt-3 flex flex-wrap gap-2 text-[11px] tracking-widest uppercase">
               <span className="px-3 py-1.5 rounded-full border border-zinc-800 bg-white/5 text-zinc-300">
                 {visited}/140 universes visited
               </span>
-              <span className="px-3 py-1.5 rounded-full border border-amber-400/40 bg-amber-400/10 text-amber-200">
-                ◆ {total}/280 gold bars
-              </span>
-              <span className="px-3 py-1.5 rounded-full border border-zinc-800 bg-white/5 text-zinc-300">
-                {ledger.balance.toLocaleString()} liquid gold
+              <span className="px-3 py-1.5 rounded-full border border-emerald-400/40 bg-emerald-400/10 text-emerald-200">
+                50 TIE fighters per universe · no gold here
               </span>
             </div>
           </div>
@@ -1197,7 +1101,6 @@ export default function ErebusPage() {
               {[
                 ['all', `All · ${UNIVERSES.length}`],
                 ['unvisited', `Unvisited · ${UNIVERSES.length - visited}`],
-                ['bars-left', 'Bars left'],
               ].map(([key, label]) => (
                 <button
                   key={key}
@@ -1218,13 +1121,12 @@ export default function ErebusPage() {
           {filtered.length > 0 ? (
             <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 gap-2">
               {filtered.map((u) => {
-                const bf = barsFound(progress, u.id);
                 const seen = progress.visited.includes(u.id);
                 return (
                   <button
                     key={u.id}
                     onClick={() => arrive(u.id)}
-                    aria-label={`Explore universe ${u.id}: ${u.name} — ${bf} of 2 gold bars found`}
+                    aria-label={`Explore universe ${u.id}: ${u.name} — 50 TIE fighters patrolling`}
                     className={`min-h-[96px] p-2.5 rounded-lg border bg-zinc-950/80 transition-colors text-left flex flex-col justify-between ${
                       seen ? 'border-indigo-400/50 hover:border-indigo-300' : 'border-zinc-800 hover:border-indigo-400/60'
                     } hover:bg-zinc-900`}
@@ -1241,8 +1143,8 @@ export default function ErebusPage() {
                     </div>
                     <div className="text-[11px] font-bold leading-tight mt-1.5 line-clamp-2">{u.name}</div>
                     <div className="mt-1.5 flex items-center justify-between">
-                      <span className="text-amber-300/90 text-[11px] tracking-widest" aria-hidden="true">
-                        {bf === 2 ? '◆◆' : bf === 1 ? '◆◇' : '◇◇'}
+                      <span className="text-emerald-300/90 text-[11px] tracking-widest" aria-hidden="true">
+                        ✦ 50
                       </span>
                       {seen && <span className="text-[9px] uppercase tracking-[0.2em] text-indigo-300/70">visited</span>}
                     </div>
@@ -1296,9 +1198,9 @@ export default function ErebusPage() {
           inputRef={inputRef}
           bikeKey={bikeKey}
           snapCamRef={snapCamRef}
-          foundBars={foundBars}
-          foundRef={foundRef}
-          onCollect={onCollect}
+          fireRef={fireRef}
+          onSummary={setCombat}
+          onCombatEvent={onCombatEvent}
           onPortal={openJump}
           autopilotRef={autopilotRef}
           waypoints={waypoints}
@@ -1324,11 +1226,13 @@ export default function ErebusPage() {
           </div>
         </div>
         <div className="flex flex-col items-end gap-2 pointer-events-auto">
-          <div className="bg-black/80 backdrop-blur-sm px-4 py-2.5 rounded-lg border border-amber-400/40 text-amber-200 text-sm font-bold tracking-widest" style={{ marginRight: 76 }}>
-            ◆ {bars}/{BARS_PER_UNIVERSE}
+          <div className="bg-black/80 backdrop-blur-sm px-4 py-2.5 rounded-full border border-emerald-400/40 text-emerald-200 text-sm font-bold tracking-widest" style={{ marginRight: 76 }}
+            aria-label={combat ? `Hull ${combat.playerHp} of 100, ${combat.alive} of 50 TIE fighters left, ${combat.hunting} hunting you` : 'Combat loading'}>
+            ♥ {combat ? combat.playerHp : 100} · ✦ {combat ? `${combat.alive}/50` : '50/50'}
+            {combat && combat.hunting > 0 ? ` · ${combat.hunting} hunting` : ''}
           </div>
           {/* in-world controls — plain circle orbs now, never
-              rectangles (Merlin, Nov 16 — standing law). The bars
+              rectangles (Merlin, Nov 16 — standing law). The hull
               tally above them is a readout, not a control. */}
         </div>
       </div>
@@ -1357,7 +1261,6 @@ export default function ErebusPage() {
             />
             <div className="mt-4 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 pr-1">
               {jumpFiltered.map((u) => {
-                const bf = barsFound(progress, u.id);
                 const current = u.id === universeId;
                 return (
                   <button
@@ -1374,8 +1277,8 @@ export default function ErebusPage() {
                       <span className="block text-[10px] font-black tracking-widest text-zinc-500">{String(u.id).padStart(3, '0')}{current ? ' · here' : ''}</span>
                       <span className="block text-sm font-bold">{u.name}</span>
                     </span>
-                    <span className="text-amber-300/90 text-xs tracking-widest shrink-0" aria-label={`${bf} of 2 gold bars found`}>
-                      {bf === 2 ? '◆◆' : bf === 1 ? '◆◇' : '◇◇'}
+                    <span className="text-emerald-300/90 text-xs tracking-widest shrink-0" aria-label="50 TIE fighters patrolling">
+                      ✦ 50
                     </span>
                   </button>
                 );
@@ -1416,6 +1319,14 @@ export default function ErebusPage() {
           <GridIcon size={16} />
           <OrbLabel>ATLAS</OrbLabel>
         </OrbButton>
+        <OrbButton accent="#4ade80" size={72}
+          onPointerDown={() => { fireRef.current = true; }}
+          onPointerUp={() => { fireRef.current = false; }}
+          onPointerLeave={() => { fireRef.current = false; }}
+          ariaLabel="Hold to fire lasers">
+          <span aria-hidden="true" style={{ fontSize: 18 }}>✦</span>
+          <OrbLabel>FIRE</OrbLabel>
+        </OrbButton>
         <OrbButton accent="#67e8f9" size={72} onClick={openJump} ariaLabel="Portal — jump to another universe">
           <PortalIcon size={18} />
           <OrbLabel>PORTAL</OrbLabel>
@@ -1427,7 +1338,7 @@ export default function ErebusPage() {
       {!touchUI && (
         <div className="absolute bottom-0 left-0 right-0 hidden md:flex justify-center pointer-events-none pb-[calc(4.5rem+env(safe-area-inset-bottom))]">
           <div className="text-[10px] tracking-[0.25em] uppercase text-white/40">
-            WASD / arrows · R/F pitch · Shift boost · Space brake · P portal
+            WASD / arrows · R/F pitch · Shift boost · Space brake · X fire · P portal
           </div>
         </div>
       )}
