@@ -512,6 +512,20 @@ export function createHoleScene(canvas, opts = {}) {
     return matCache.get(key);
   }
   const bodyPool = [];
+  // Photocopier GLB copies: miniature clones of the uploaded model,
+  // pooled by body index. Shared geometry/materials belong to the
+  // template — clones are removed, never disposed here.
+  const glbPool = [];
+  let glbTemplate = null;
+  function glbClone(i) {
+    if (!glbPool[i] && glbTemplate) {
+      const c = glbTemplate.clone(true);
+      c.visible = false;
+      group.add(c);
+      glbPool[i] = c;
+    }
+    return glbPool[i] || null;
+  }
   function bodyMesh(i) {
     if (!bodyPool[i]) {
       const m = new THREE.Mesh(bodyGeo, bodyMaterial('#ffffff', false));
@@ -553,12 +567,20 @@ export function createHoleScene(canvas, opts = {}) {
 
   const slabTierIndex = TIERS.length - 1;
 
-  function sync(world, slabImage, interceptor) {
+  function sync(world, slabImage, interceptor, modelTemplate) {
     ensureHole(world.width, world.height);
+    if (modelTemplate !== glbTemplate) {
+      glbTemplate = modelTemplate || null;
+      for (const c of glbPool) if (c) group.remove(c);
+      glbPool.length = 0;
+    }
     if (slabImage && slabImage !== sync._slabImg) {
       sync._slabImg = slabImage;
       if (slabTexture) slabTexture.dispose();
-      slabTexture = new THREE.CanvasTexture(slabImage);
+      // uploaded videos play on the slab; images sit still on it
+      slabTexture = slabImage.tagName === 'VIDEO'
+        ? new THREE.VideoTexture(slabImage)
+        : new THREE.CanvasTexture(slabImage);
       slabTexture.colorSpace = THREE.SRGBColorSpace;
       // drop cached slab materials so they pick up the new texture
       for (const k of [...matCache.keys()]) {
@@ -586,9 +608,21 @@ export function createHoleScene(canvas, opts = {}) {
       if (b.copyMirror) m.scale.x *= -1;
       // bodies tumble on their spin; slabs cartwheel slowly
       m.rotation.set(b.angle * 0.6, b.angle, b.angle * 0.35);
-      m.visible = true;
+      // GLB original: slab bodies print as miniature models instead
+      const clone = isSlab && glbTemplate ? glbClone(i) : null;
+      if (clone) {
+        clone.position.copy(m.position);
+        clone.scale.copy(m.scale);
+        clone.rotation.copy(m.rotation);
+        clone.visible = true;
+        m.visible = false;
+      } else {
+        if (glbPool[i]) glbPool[i].visible = false;
+        m.visible = true;
+      }
     }
     for (let i = world.bodies.length; i < bodyPool.length; i++) bodyPool[i].visible = false;
+    for (let i = world.bodies.length; i < glbPool.length; i++) if (glbPool[i]) glbPool[i].visible = false;
 
     for (let i = 0; i < world.flashes.length; i++) {
       const f = world.flashes[i];

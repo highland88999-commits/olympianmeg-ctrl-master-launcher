@@ -39,12 +39,19 @@ test('no telemetry or tracking strings in built files', () => {
   }
 });
 
-test('no external URLs, iframes, video tags, or mailto links', () => {
-  assert.ok(!allCode.includes('https://'), 'no https URLs allowed');
-  assert.ok(!allCode.includes('http://'), 'no http URLs allowed');
+test('no network calls or iframes; https/mailto only as user send-to', () => {
+  // Photocopier package round (Merlin Dec 25 2026): send-to destination
+  // may be an email or external https address, travelled by the user's
+  // own share sheet/mail app. The page itself never fetches or posts.
+  assert.ok(!/\bfetch\s*\(/.test(allCode), 'no fetch calls');
+  assert.ok(!allCode.includes('XMLHttpRequest') && !allCode.includes('sendBeacon'), 'no XHR/beacon');
   assert.ok(!/<iframe/i.test(allCode), 'no iframes allowed');
-  assert.ok(!/<video/i.test(allCode), 'no video tags allowed');
-  assert.ok(!allCode.includes('mailto:'), 'no mailto links allowed');
+  for (const line of allCode.split('\n')) {
+    if (line.includes('https://')) {
+      assert.ok(/destination|https:\/\/…|https:\/\/ address|external/i.test(line),
+        `https only as destination: ${line.trim()}`);
+    }
+  }
 });
 
 test('no CDN imports in built files (three.js comes from the local bundle)', () => {

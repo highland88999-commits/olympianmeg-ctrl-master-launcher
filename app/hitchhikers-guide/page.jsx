@@ -10,8 +10,13 @@
 // Dec 25 2026): one original becomes a batch of copies - faithful
 // for preservation, mirror/spectrum variants for remix, swarm for
 // distribution - each stamped with its provenance, field capped,
-// manifest saveable. three.js 3D view over pure orbital physics,
-// zero network calls.
+// manifest saveable. Package round (Merlin, Dec 25 2026): upload a
+// GLB model / image / video original, type how many copies, Collect
+// them as a zip of actual duplicate files, Record a showcase clip,
+// Send to an email / @friend / external address, declare gift gold on
+// the package (declared only - no gold moves until the wallet gift
+// system exists). three.js 3D view over pure orbital physics; files
+// stay on the device, sending rides the user's share sheet/mail app.
 "use client";
 
 import { useEffect, useRef, useState } from 'react';
@@ -34,6 +39,21 @@ import {
   MAX_FIELD_BODIES,
   buildCopyManifest,
 } from './photocopier.js';
+import {
+  classifyUpload,
+  clampCopyCount,
+  packagePlan,
+  parseDestination,
+  validateGiftGold,
+  sendPlan,
+  buildPackageManifest,
+  packageReadme,
+  copyFileName,
+  safeBaseName,
+  pickRecordMime,
+  showcaseFileName,
+  MAX_RECORD_SECONDS,
+} from './photocopier-package.js';
 import {
   INTERCEPTOR_GREEN,
   INTERCEPTOR_TAGLINE,
@@ -96,7 +116,10 @@ export default function HitchhikersGuidePage() {
   const canvasRef = useRef(null);
   const worldRef = useRef(null);
   const shipRef = useRef(null);
-  const slabImageRef = useRef(null); // uploaded image drawn on the Data Slab tier
+  const slabImageRef = useRef(null); // uploaded image/video drawn on the Data Slab tier
+  const assetFileRef = useRef(null); // the uploaded original File, kept for Collect
+  const glbTemplateRef = useRef(null); // normalized GLB template for miniature copies
+  const recorderRef = useRef(null);
   const [lockedTier, setLockedTier] = useState(0);
   const [charge, setCharge] = useState(0);
   const [holding, setHolding] = useState(false);
@@ -106,6 +129,13 @@ export default function HitchhikersGuidePage() {
   const [copyBatch, setCopyBatch] = useState(12);
   const [copyMode, setCopyMode] = useState('faithful');
   const [copyStatus, setCopyStatus] = useState(null); // {made, refused, generation}
+  const [asset, setAsset] = useState(null); // {name, kind, ext, size}
+  const [packOpen, setPackOpen] = useState(false);
+  const [destination, setDestination] = useState('');
+  const [giftGold, setGiftGold] = useState('');
+  const [packStatus, setPackStatus] = useState('');
+  const [recording, setRecording] = useState(0); // seconds left, 0 = idle
+  const [clip, setClip] = useState(null); // {blob, name, url, seconds}
   const lastManifestRef = useRef(null);
   const [reducedMotion, setReducedMotion] = useState(false);
   const pressRef = useRef({ active: false, start: 0 });
@@ -156,7 +186,7 @@ export default function HitchhikersGuidePage() {
         ship.active = interceptingRef.current;
         stepInterceptor(world, ship, reducedMotion ? 0 : dt);
       }
-      hole3d.sync(world, slabImageRef.current, ship);
+      hole3d.sync(world, slabImageRef.current, ship, glbTemplateRef.current);
       hole3d.render(reducedMotion ? 0 : dt);
 
       const rescued = ship ? ship.rescued : 0;
@@ -207,18 +237,61 @@ export default function HitchhikersGuidePage() {
     return () => clearInterval(id);
   }, [holding]);
 
-  function onPickMedia(e) {
+  // Inject an original: GLB model, image, or video. The File itself is
+  // kept for Collect; the field shows it on the Data Slab (image/video)
+  // or as miniature models (GLB). Local object URLs only, no network.
+  async function onPickMedia(e) {
     const file = e.target.files && e.target.files[0];
-    if (!file || !file.type.startsWith('image/')) return;
-    const url = URL.createObjectURL(file); // local object URL only, no network
-    const img = new Image();
-    img.onload = () => {
-      slabImageRef.current = img;
-      setLockedTier(TIERS.length - 1); // jump to the Data Slab tier
-      URL.revokeObjectURL(url);
-    };
-    img.src = url;
     e.target.value = '';
+    if (!file) return;
+    const verdict = classifyUpload(file);
+    if (!verdict.ok) { setPackStatus(verdict.error); setPackOpen(true); return; }
+    assetFileRef.current = file;
+    glbTemplateRef.current = null;
+    setAsset({ name: file.name, kind: verdict.kind, ext: verdict.ext, size: file.size });
+    setLockedTier(TIERS.length - 1); // jump to the Data Slab tier
+    setPackStatus(`${file.name} loaded — type copies, hit Copy, then Collect.`);
+    const url = URL.createObjectURL(file);
+    if (verdict.kind === 'image') {
+      const img = new Image();
+      img.onload = () => { slabImageRef.current = img; URL.revokeObjectURL(url); };
+      img.src = url;
+    } else if (verdict.kind === 'video') {
+      const video = document.createElement('video');
+      video.src = url;
+      video.muted = true;
+      video.loop = true;
+      video.playsInline = true;
+      video.play().catch(() => {});
+      slabImageRef.current = video;
+    } else {
+      // GLB: load + normalize so copies print as miniatures. A model
+      // that will not parse still collects/sends as a file — the slab
+      // stands in the field and the readout says so plainly.
+      try {
+        const THREE = await import('three');
+        const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
+        const buffer = await file.arrayBuffer();
+        const gltf = await new GLTFLoader().parseAsync(buffer, '');
+        const model = gltf.scene;
+        const box = new THREE.Box3().setFromObject(model);
+        const size = box.getSize(new THREE.Vector3());
+        const center = box.getCenter(new THREE.Vector3());
+        const scale = 1.7 / Math.max(size.x, size.y, size.z, 0.0001);
+        model.position.sub(center);
+        const holder = new THREE.Group();
+        holder.add(model);
+        holder.scale.setScalar(scale);
+        const template = new THREE.Group();
+        template.add(holder);
+        glbTemplateRef.current = template;
+        slabImageRef.current = null;
+        setPackStatus(`${file.name} loaded — copies will print as miniature models.`);
+      } catch {
+        setPackStatus(`${file.name} loaded as a file, but the model would not open here — copies ride the slab; Collect still works.`);
+      }
+      URL.revokeObjectURL(url);
+    }
   }
 
   function clearField() {
@@ -242,7 +315,7 @@ export default function HitchhikersGuidePage() {
   function runPhotocopier() {
     const world = worldRef.current;
     if (!world) return;
-    const run = makeCopies(world, { tierIndex: lockedTier, batch: copyBatch, modeId: copyMode });
+    const run = makeCopies(world, { tierIndex: lockedTier, count: copyBatch, modeId: copyMode });
     lastManifestRef.current = buildCopyManifest({
       originalName: tier.name,
       batch: copyBatch,
@@ -266,6 +339,142 @@ export default function HitchhikersGuidePage() {
     a.download = `photocopier-manifest-gen${manifest.generation}.json`;
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  async function sha256Hex(file) {
+    try {
+      const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+      return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    } catch { return null; }
+  }
+
+  // Build the collect zip: that many actual duplicate files, the
+  // manifest, a README, and the showcase clip if recorded. Returns
+  // { blob, fileName, manifest } or { error } in plain English.
+  async function buildPackageZip() {
+    const file = assetFileRef.current;
+    if (!file || !asset) return { error: 'Inject a GLB, image, or video first — then Collect.' };
+    const plan = packagePlan({ size: file.size, count: copyBatch });
+    if (!plan.ok) return { error: plan.error };
+    const dest = parseDestination(destination);
+    if (!dest.ok) return { error: dest.error };
+    const gift = validateGiftGold(giftGold);
+    if (!gift.ok) return { error: gift.error };
+    const manifest = buildPackageManifest({
+      originalName: asset.name, kind: asset.kind, ext: asset.ext, size: asset.size,
+      sha256: await sha256Hex(file), copies: plan.copies, modeId: copyMode,
+      generation: copyStatus ? copyStatus.generation : null,
+      destination: dest, giftGold: gift.gold,
+      showcase: clip ? clip.name : null, at: new Date().toISOString(),
+    });
+    const { default: JSZip } = await import('jszip');
+    const zip = new JSZip();
+    for (let i = 0; i < plan.copies; i += 1) {
+      zip.file(copyFileName(asset.name, asset.ext, i, plan.copies), file);
+    }
+    zip.file('photocopier-manifest.json', JSON.stringify(manifest, null, 2));
+    zip.file('README.txt', packageReadme(manifest));
+    if (clip) zip.file(clip.name, clip.blob);
+    const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
+    return { blob, fileName: `${safeBaseName(asset.name)}-x${plan.copies}.zip`, manifest };
+  }
+
+  function downloadBlob(blob, fileName) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  async function collectCopies() {
+    setPackStatus('Collecting copies into a zip…');
+    const built = await buildPackageZip();
+    if (built.error) { setPackStatus(built.error); return; }
+    downloadBlob(built.blob, built.fileName);
+    setPackStatus(`Collected ${built.manifest.copyCount} copies in ${built.fileName}.`);
+  }
+
+  // Send to the destination address. Share sheet with the zip attached
+  // where the browser allows; email falls back to a pre-addressed
+  // draft + the zip to attach; @friend/external gets the zip plus the
+  // manifest copied to paste. Nothing posts to an external server.
+  async function sendCopies() {
+    const dest = parseDestination(destination);
+    if (!dest.ok) { setPackStatus(dest.error); return; }
+    if (dest.kind === 'none') { setPackStatus('Type a destination — email, @friend, or https:// address.'); return; }
+    setPackStatus('Building the package to send…');
+    const built = await buildPackageZip();
+    if (built.error) { setPackStatus(built.error); return; }
+    const zipFile = new File([built.blob], built.fileName, { type: 'application/zip' });
+    const canShare = !!(navigator.canShare && navigator.canShare({ files: [zipFile] }));
+    const plan = sendPlan(dest, canShare);
+    if (plan.method === 'share-files') {
+      try {
+        await navigator.share({
+          files: [zipFile],
+          title: 'Olympus Photocopier package',
+          text: `${built.manifest.copyCount} copies of ${asset.name}, for ${dest.value} — printed on Olympus.`,
+        });
+        setPackStatus(`Package handed to your share sheet for ${dest.value}.`);
+        return;
+      } catch { /* user closed the sheet — fall through to download */ }
+    }
+    downloadBlob(built.blob, built.fileName);
+    if (plan.method === 'mailto-plus-zip') {
+      const subject = encodeURIComponent(`Olympus Photocopier: ${built.manifest.copyCount} copies of ${asset.name}`);
+      const body = encodeURIComponent(`Printed for you on Olympus. Attach ${built.fileName} (just downloaded) to this email.\n\n${packageReadme(built.manifest)}`);
+      window.location.href = `mailto:${dest.value}?subject=${subject}&body=${body}`;
+      setPackStatus(`Zip downloaded — attach ${built.fileName} to the email draft for ${dest.value}.`);
+    } else {
+      try { await navigator.clipboard.writeText(JSON.stringify(built.manifest, null, 2)); } catch { /* clipboard is a nicety */ }
+      setPackStatus(`Zip downloaded for ${dest.value}; manifest copied to paste. Account delivery to friends opens with the account photocopier.`);
+    }
+  }
+
+  // Record a showcase clip of the print run (marketing): up to 30 s
+  // of the canvas, SAVE downloads it, Collect includes it in the zip.
+  function toggleRecording() {
+    if (recorderRef.current) { recorderRef.current.stop(); return; }
+    const canvas = canvasRef.current;
+    if (!canvas || !canvas.captureStream || typeof MediaRecorder === 'undefined') {
+      setPackStatus('Recording is not supported in this browser.');
+      return;
+    }
+    const mime = pickRecordMime((m) => MediaRecorder.isTypeSupported(m));
+    let recorder;
+    try {
+      recorder = new MediaRecorder(canvas.captureStream(30), mime ? { mimeType: mime } : undefined);
+    } catch {
+      setPackStatus('Recording could not start in this browser.');
+      return;
+    }
+    const chunks = [];
+    const startedAt = performance.now();
+    recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size) chunks.push(ev.data); };
+    recorder.onstop = () => {
+      clearInterval(recorderRef.current && recorderRef.current.timer);
+      const seconds = Math.max(1, Math.round((performance.now() - startedAt) / 1000));
+      const type = recorder.mimeType || mime || 'video/webm';
+      const blob = new Blob(chunks, { type });
+      setClip((old) => {
+        if (old) URL.revokeObjectURL(old.url);
+        return { blob, name: showcaseFileName(new Date(), type), url: URL.createObjectURL(blob), seconds };
+      });
+      setRecording(0);
+      recorderRef.current = null;
+      setPackStatus('Showcase recorded — SAVE it, or Collect and it rides in the zip.');
+    };
+    const timer = setInterval(() => {
+      const left = MAX_RECORD_SECONDS - Math.floor((performance.now() - startedAt) / 1000);
+      setRecording(Math.max(0, left));
+      if (left <= 0 && recorderRef.current) recorderRef.current.stop();
+    }, 500);
+    recorderRef.current = { recorder, timer, stop: () => recorder.stop() };
+    setRecording(MAX_RECORD_SECONDS);
+    recorder.start();
+    setPackStatus('Recording the print run — tap REC again to stop.');
   }
 
   function toggleReverseGravity() {
@@ -322,6 +531,7 @@ export default function HitchhikersGuidePage() {
           </div>
           <div className="text-[10px] tracking-[0.25em] uppercase mt-0.5" style={{ color: '#ff8dff' }}>
             Photocopier: &times;{copyBatch} {modeById(copyMode).name}
+            {asset ? ` · ${asset.name}` : ''}
             {copyStatus
               ? ` · made ${copyStatus.made}${copyStatus.refused ? `, refused ${copyStatus.refused} at capacity` : ''} · gen ${copyStatus.generation}`
               : ` · ${modeById(copyMode).blurb}`} · field {counts.bodies}/{MAX_FIELD_BODIES}
@@ -340,7 +550,7 @@ export default function HitchhikersGuidePage() {
           >
             <span>Inject</span>
             <span>media</span>
-            <input type="file" accept="image/*" className="hidden" onChange={onPickMedia} />
+            <input type="file" accept="image/*,video/*,.glb,.gltf,model/gltf-binary,model/gltf+json" className="hidden" onChange={onPickMedia} />
           </label>
 
           <button
@@ -403,8 +613,89 @@ export default function HitchhikersGuidePage() {
             <span aria-hidden="true" style={{ fontSize: 11, lineHeight: 1 }}>{modeById(copyMode).name}</span>
           </Orb>
           <Orb label="Save" accent="#ffd700" size={60} active={!!copyStatus} onClick={saveManifest} />
+          <Orb label="Pack" accent="#7dff9a" size={60} active={packOpen} onClick={() => setPackOpen((v) => !v)}>
+            <span aria-hidden="true" style={{ fontSize: 15, lineHeight: 1 }}>&#128230;</span>
+          </Orb>
         </div>
         </div>
+
+        {packOpen && (
+          <div
+            className="absolute left-1/2 top-1/2 z-20 w-[min(92vw,380px)] max-h-[78dvh] overflow-y-auto rounded-3xl px-5 py-4 text-center"
+            style={{
+              transform: 'translate(-50%,-50%)',
+              ...wrapPlate(WRAP.panel, 0.42),
+              border: '1px solid rgba(125,255,154,0.55)',
+              boxShadow: '0 0 34px rgba(0,0,0,0.75)',
+            }}
+            role="dialog"
+            aria-label="Photocopier package"
+          >
+            <div className="text-sm font-bold tracking-[0.3em] uppercase" style={{ color: '#7dff9a' }}>
+              Photocopier pack
+            </div>
+            <div className="text-[11px] text-zinc-200 mt-1">
+              {asset
+                ? `${asset.name} · ${asset.kind} · ${(asset.size / 1048576).toFixed(1)} MB`
+                : 'Inject a GLB model, image, or video first.'}
+            </div>
+            <label className="block text-[10px] tracking-[0.25em] uppercase text-zinc-300 mt-3">
+              Copies to print
+              <input
+                type="number" min="1" max="42" inputMode="numeric" value={copyBatch}
+                onChange={(e) => setCopyBatch(clampCopyCount(e.target.value))}
+                className="mt-1 w-full rounded-full px-4 py-2 text-center text-base text-white outline-none"
+                style={{ background: 'rgba(2,10,6,0.85)', border: '1px solid rgba(125,255,154,0.6)' }}
+              />
+            </label>
+            <label className="block text-[10px] tracking-[0.25em] uppercase text-zinc-300 mt-3">
+              Send to (email, @friend, https://…)
+              <input
+                type="text" value={destination} placeholder="friend@example.com"
+                onChange={(e) => setDestination(e.target.value)}
+                className="mt-1 w-full rounded-full px-4 py-2 text-center text-sm text-white outline-none"
+                style={{ background: 'rgba(2,10,6,0.85)', border: '1px solid rgba(102,224,255,0.6)' }}
+              />
+            </label>
+            <label className="block text-[10px] tracking-[0.25em] uppercase text-zinc-300 mt-3">
+              Gift gold declared on package
+              <input
+                type="number" min="0" inputMode="numeric" value={giftGold} placeholder="0"
+                onChange={(e) => setGiftGold(e.target.value)}
+                className="mt-1 w-full rounded-full px-4 py-2 text-center text-base text-white outline-none"
+                style={{ background: 'rgba(10,8,2,0.85)', border: '1px solid rgba(255,215,0,0.6)' }}
+              />
+            </label>
+            <div className="text-[10px] text-zinc-400 mt-1">
+              Declared only — no gold moves until the wallet gift system is switched on.
+            </div>
+            <div className="flex items-center justify-center gap-3 mt-4">
+              <Orb label="Collect" accent="#7dff9a" size={68} onClick={collectCopies}>
+                <span aria-hidden="true" style={{ fontSize: 15, lineHeight: 1 }}>&#11015;</span>
+              </Orb>
+              <Orb label={recording ? `${recording}s` : 'Rec'} accent="#ff5f6d" size={68} active={!!recording} onClick={toggleRecording}>
+                <span aria-hidden="true" style={{ fontSize: 15, lineHeight: 1 }}>&#9679;</span>
+              </Orb>
+              <Orb label="Send" accent="#66e0ff" size={68} onClick={sendCopies}>
+                <span aria-hidden="true" style={{ fontSize: 15, lineHeight: 1 }}>&#10148;</span>
+              </Orb>
+              <Orb label="Close" accent="#ff8dff" size={68} onClick={() => setPackOpen(false)} />
+            </div>
+            {clip && (
+              <button
+                type="button"
+                onClick={() => downloadBlob(clip.blob, clip.name)}
+                className="mt-3 rounded-full px-4 py-2 text-[11px] font-bold tracking-widest uppercase"
+                style={{ border: '1px solid #ff5f6d', color: '#ff8f9a', background: 'rgba(20,2,6,0.8)' }}
+              >
+                Save showcase ({clip.seconds}s)
+              </button>
+            )}
+            {packStatus && (
+              <div className="text-[11px] text-zinc-100 mt-3" role="status">{packStatus}</div>
+            )}
+          </div>
+        )}
 
         <div
           className="w-64 max-w-full h-1.5 rounded-full border overflow-hidden transition-opacity"

@@ -47,8 +47,16 @@ export const COPY_MODES = [
 ];
 
 export function nextBatch(batch) {
-  const i = COPY_BATCHES.indexOf(batch);
-  return COPY_BATCHES[(i + 1) % COPY_BATCHES.length];
+  const next = COPY_BATCHES.find((b) => b > batch);
+  return next === undefined ? COPY_BATCHES[0] : next;
+}
+
+// Exact count from the number box (Merlin Dec 25 2026), clamped to
+// the same 1..42 law as the presets.
+export function exactCount(count, batch) {
+  const n = Math.floor(Number(count));
+  if (Number.isFinite(n) && n >= 1) return Math.min(42, n);
+  return COPY_BATCHES.includes(batch) ? batch : COPY_BATCHES[2];
 }
 
 export function nextMode(modeId) {
@@ -97,8 +105,8 @@ export function hueRotate(hex, degrees) {
 // Plan one photocopier run: descriptors for each copy, before any
 // body exists. Ring placement keeps copies spread around the hole
 // instead of stacked on one point.
-export function planCopies({ batch = 12, modeId = 'faithful' } = {}) {
-  const count = COPY_BATCHES.includes(batch) ? batch : COPY_BATCHES[2];
+export function planCopies({ batch = 12, count, modeId = 'faithful' } = {}) {
+  count = exactCount(count, batch);
   const mode = modeById(modeId);
   const plan = [];
   for (let i = 0; i < count; i += 1) {
@@ -121,10 +129,10 @@ let originalSeq = 0;
 // (Data Slab when media is injected). Copies enter on tangential
 // safe orbits — a photocopier that feeds its copies straight into
 // the hole would be a shredder. Returns { made, refused, bodies }.
-export function makeCopies(world, { tierIndex, batch = 12, modeId = 'faithful', rng = Math.random } = {}) {
+export function makeCopies(world, { tierIndex, batch = 12, count, modeId = 'faithful', rng = Math.random } = {}) {
   const tier = TIERS[((tierIndex % TIERS.length) + TIERS.length) % TIERS.length];
   const mode = modeById(modeId);
-  const plan = planCopies({ batch, modeId });
+  const plan = planCopies({ batch, count, modeId });
   const room = Math.max(0, MAX_FIELD_BODIES - world.bodies.length);
   const made = Math.min(plan.length, room);
   const refused = plan.length - made;
