@@ -216,7 +216,9 @@ describe('realm graphics (Merlin 2026-10-29)', () => {
     assert.ok(!src.includes('runnerSprite'), 'no front-facing badge sprite');
     assert.ok(!src.includes('THREE.Sprite'), 'no billboard character');
     assert.ok(src.includes('backpack.position.set(0, 1.24, 0.4)'), 'backpack on camera side');
-    assert.ok(src.includes('packDisplay'), 'character preview on backpack display');
+    assert.ok(src.includes('createTravellingEmbodiment'), 'actual selected character GLB model (Merlin Dec 26)');
+    assert.ok(!src.includes('makeCharacterTexture'), 'no circle-badge avatar texture');
+    assert.ok(src.includes('runner.visible = !showing'), 'procedural fallback yields to real model');
     assert.ok(src.includes('camera.position.set(g.lateral * 0.45, 6.4, 10.8)'),
       'camera behind, pulled back so falling floor is in frame');
     assert.ok(src.includes('legL.rotation.x = swing'), 'running gait');

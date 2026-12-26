@@ -231,14 +231,14 @@ test('title: GHOST RIDER sits at the very top, above the Rider', () => {
 
 // --- the /hell portal to the Rider -------------------------------------------
 
-test('portal: /hell has a sixth arch that walks to the Rider', () => {
+test('portal: /hell has an arch that walks to the Rider', () => {
   const rider = PORTALS.find((p) => p.key === 'ghost-rider');
   assert.ok(rider, 'the Rider arch exists');
   assert.equal(rider.route, '/ghost-rider');
   assert.equal(rider.label, 'The Rider');
   // Seven since Dec 22, 2026: the Skyscraper Hub arch north of
   // The Pit joined the six plaza arches (the Rider's included).
-  assert.equal(PORTALS.length, 7);
+  assert.equal(PORTALS.length, 6); // five plaza (Styx deleted Dec 26) + Skyscraper Hub
   // Walking into it is the same vortex travel as every other arch:
   // the portal registry, not a special case.
   assert.equal(nearestPortal(rider.x, rider.z).key, 'ghost-rider', 'standing in the arch finds it');

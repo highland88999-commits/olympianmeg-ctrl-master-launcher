@@ -76,12 +76,12 @@ test('the Gates stand at the bridge, the landmark on the far bank', () => {
   assert.ok(PIT.z < RIVER.zMin, 'Landmark is on the far (north) bank');
 });
 
-test('7 portal arches, unique keys/routes/labels, all live routes', () => {
-  assert.equal(PORTALS.length, 7);
+test('6 portal arches, unique keys/routes/labels, all live routes', () => {
+  assert.equal(PORTALS.length, 6); // Styx arch deleted Dec 26 with its realm
   const keys = new Set(PORTALS.map((p) => p.key));
   const routes = new Set(PORTALS.map((p) => p.route));
-  assert.equal(keys.size, 7);
-  assert.equal(routes.size, 7);
+  assert.equal(keys.size, 6);
+  assert.equal(routes.size, 6);
   for (const p of PORTALS) {
     assert.ok(p.label.length > 0, `${p.key} has a plain-words label`);
     assert.ok(p.route.startsWith('/'), `${p.key} route starts with /`);
@@ -93,7 +93,7 @@ test('7 portal arches, unique keys/routes/labels, all live routes', () => {
   // routes that already exist — never to a sibling nether-realm.
   assert.ok(PORTALS.some((p) => p.route === '/nether-realm'), 'an arch leads home to Hades');
   // The Rider's arch (Merlin, Dec 5 ~19:44): /hell leads to the
-  // Rider's world — the sixth arch, east end of the arc.
+  // Rider's world — east end of the arc.
   const rider = PORTALS.find((p) => p.key === 'ghost-rider');
   assert.ok(rider, 'an arch leads to the Rider');
   assert.equal(rider.route, '/ghost-rider');
@@ -106,7 +106,7 @@ test('portal arc rings the plaza on the far bank', () => {
   for (const p of PORTALS) {
     assert.ok(p.z < RIVER.zMin, `${p.key} is on the far bank`);
     assert.ok(dist(p.x, p.z, 0, 0) < WORLD_RADIUS, `${p.key} is inside the world`);
-    // The six plaza arches sit ~55m from the landmark; the
+    // The five plaza arches sit ~55m from the landmark; the
     // Skyscraper Hub arch stands alone on the pit's far side.
     if (p.key !== 'skyscraper') {
       assert.ok(approx(dist(p.x, p.z, PIT.x, PIT.z), 55, 0.5),
@@ -253,15 +253,15 @@ test('makeWorld dressing stays out of the river, plaza, and spawn', () => {
 
 // --- fire: real light, Earth 2 torch style ----------------------------------
 
-test('makeTorches lights the route: 54 flames, 8 real lights', () => {
-  // 54: every portal arch is flanked by 2 torches — the Rider's
+test('makeTorches lights the route: 52 flames, 8 real lights', () => {
+  // 52: every portal arch is flanked by 2 torches (Styx pair gone Dec 26) — the Rider's
   // arch (the sixth, Dec 5 ~19:44) and the Skyscraper Hub arch
   // (the seventh, Dec 22, 2026) each bring 2 more, both yellow,
   // both unlit, so the 8-light budget is unchanged.
   const torches = makeTorches();
-  assert.equal(torches.length, 54);
+  assert.equal(torches.length, 52);
   assert.equal(torches.filter((t) => t.hue === 'ember').length, 18);
-  assert.equal(torches.filter((t) => t.hue === 'yellow').length, 36);
+  assert.equal(torches.filter((t) => t.hue === 'yellow').length, 34); // Styx arch pair gone Dec 26
   assert.equal(torches.filter((t) => t.lit).length, TORCH_LIGHT_BUDGET);
   assert.equal(TORCH_LIGHT_BUDGET, 8, '8 torch lights + 4 region lights = 12 total');
 });

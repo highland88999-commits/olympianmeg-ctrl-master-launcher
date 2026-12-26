@@ -51,7 +51,7 @@ const memStore = () => {
 test('the law is 10 minutes and 1 km', () => {
   assert.equal(DECAY_DURATION_MS, 10 * 60 * 1000);
   assert.equal(DECAY_RANGE_M, 1000);
-  assert.equal(SPOT_RADIUS_M, 50, 'infection is ~50 m around decayed ground; the carrier field stays 1 km');
+  assert.equal(SPOT_RADIUS_M, 35, 'infection radius exactly 35 m (Merlin Dec 26); carrier field stays 1 km');
   assert.equal(SPOT_SPACING_M, 200);
 });
 
@@ -165,7 +165,7 @@ test('spot ids quantize to the 200 m grid', () => {
 
 test('a spot lives until the carrier expiry, then it is dead ground', () => {
   const spot = createSpot({ carrierId: 'c1', world: '/middle-earth', x: 0, z: 0, expiresAt: NOW + 600000, nowMs: NOW });
-  assert.equal(spot.radiusM, 50);
+  assert.equal(spot.radiusM, 35);
   assert.equal(isSpotLive(spot, NOW + 599999), true);
   assert.equal(isSpotLive(spot, NOW + 600000), false, 'dead at the carrier expiry — the reset law');
 });
@@ -190,12 +190,12 @@ function liveSpot(carrierId, x, z, expiresAt) {
 
 test('inside a live spot field: infected', () => {
   const spots = [liveSpot('c1', 0, 0, NOW + 600000)];
-  const hit = findInfection('/middle-earth', { x: 40, z: 0 }, spots, NOW, 'me');
-  assert.ok(hit, '40 m inside a 50 m field infects');
+  const hit = findInfection('/middle-earth', { x: 35, z: 0 }, spots, NOW, 'me');
+  assert.ok(hit, '35 m edge of the exactly-35 m field infects');
   assert.equal(hit.spot.carrierId, 'c1');
-  assert.equal(hit.distanceM, 40);
-  assert.equal(findInfection('/middle-earth', { x: 60, z: 0 }, spots, NOW, 'me'), null,
-    '60 m is past the 50 m field — no infection');
+  assert.equal(hit.distanceM, 35);
+  assert.equal(findInfection('/middle-earth', { x: 35.01, z: 0 }, spots, NOW, 'me'), null,
+    'past exactly 35 m — no infection');
 });
 
 test('outside every live spot: not infected', () => {

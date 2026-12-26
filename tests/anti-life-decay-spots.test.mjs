@@ -56,7 +56,7 @@ test('a live row maps to a spot', () => {
   assert.equal(s.world, '/middle-earth');
   assert.equal(s.x, 10);
   assert.equal(s.z, 20);
-  assert.equal(s.radiusM, 50);
+  assert.equal(s.radiusM, 35, 'row stored at old 50 m clamps to exactly 35');
   assert.equal(s.carrierId, 'c1');
   assert.equal(s.expiresAt, new Date(NOW + 600000).toISOString());
   assert.equal(sanitizeSpotRow(row(), NOW).id, s.id, 'alias agrees');
@@ -73,7 +73,7 @@ test('unusable rows map to null — never a phantom spot', () => {
   const weird = mapRowToSpot(row({ x: 'abc', radius_m: 'nope' }), NOW);
   assert.ok(weird, 'bad numbers fall back, the row survives');
   assert.equal(weird.x, 0);
-  assert.equal(weird.radiusM, 50, 'radius falls back to the 50 m infection law');
+  assert.equal(weird.radiusM, 35, 'radius falls back to the exactly-35 m law');
 });
 
 test('merge dedupes by id, drops expired, newest expiry wins', () => {
@@ -94,7 +94,7 @@ test('the SQL stages the spots table with a live-read window and a purge', () =>
   assert.ok(sql.includes('create table if not exists public.anti_life_decay_spots'), 'table declared');
   assert.ok(sql.includes('expires_at > now()'), 'reads see live spots only');
   assert.ok(sql.includes('purge_expired_decay_spots'), 'purge function staged');
-  assert.ok(sql.includes("radius_m > 0 and radius_m <= 50"), 'radius capped at the 50 m infection law');
+  assert.ok(sql.includes("radius_m > 0 and radius_m <= 35"), 'radius capped at the exactly-35 m law');
   assert.ok(sql.includes('anti_life_decay_spots_world_live_idx'), 'world+expiry index');
 });
 

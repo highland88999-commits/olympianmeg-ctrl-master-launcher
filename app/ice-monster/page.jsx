@@ -177,7 +177,7 @@ export default function IceMonsterPage() {
         LOCK targets a creature — locked melee lands full, locked
         shots land half. JUMP bottom-right, 1ST/3RD swaps view,
         CHARACTER picks who you hunt as. If Anti-Life decay is on you,
-        everything within 50 m drains — prey included.
+        everything within 35 m drains — prey included.
       </p>
       <p style={{ margin: '8px 0' }}>Stick down:</p>
       <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
@@ -259,7 +259,7 @@ export default function IceMonsterPage() {
         )}
         {hud.carrier && (
           <div className="mt-1 text-[10px] font-bold tracking-wider text-red-300">
-            ANTI-LIFE: everything within 50 m is draining
+            ANTI-LIFE: everything within 35 m is draining
           </div>
         )}
       </div>

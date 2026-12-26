@@ -118,11 +118,11 @@ test('no other checked world root carries a layer above the heartbeat', () => {
   }
 });
 
-test('the decay law is untouched by this fix (10 minutes, 1 km, 50 m infection)', () => {
+test('the decay law is untouched by this fix (10 minutes, 1 km, exactly 35 m infection)', () => {
   const lingering = read('../lib/anti-life/lingering.js');
   assert.ok(/DECAY_DURATION_MS = 10 \* 60 \* 1000/.test(lingering), '10-minute timer unchanged');
   assert.ok(/DECAY_RANGE_M = 1000/.test(lingering), '1 km field unchanged');
-  assert.ok(/SPOT_RADIUS_M = 50/.test(lingering), '50 m infection radius unchanged');
+  assert.ok(/SPOT_RADIUS_M = 35/.test(lingering), 'exactly 35 m infection radius (Merlin Dec 26)');
 });
 
 test('no /life exemption sneaks in with this fix (that question stays open, his call)', () => {

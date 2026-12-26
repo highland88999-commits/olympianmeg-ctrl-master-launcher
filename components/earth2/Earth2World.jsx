@@ -12000,9 +12000,12 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         </div>
       )}
 
-      {/* Grappling hook — KINETIC (Merlin, 2026-11-03) + HOOK
-          BUTTON FLOW (Merlin, 2026-11-13): while his rusty hook
-          is owned, a 🪝 button rides bottom-right — right-thumb
+      {/* Grappling hook — KINETIC + HOOK BUTTON FLOW + UNIVERSAL
+          GRAPPLE (Merlin Dec 26 2026 sweep): the 🪝 orb rides
+          bottom-right for EVERY walker on foot, owned or not —
+          grapple is universal in all 3D realms, Earth 2 first.
+          Owning the rusty hook only auto-equips its viewmodel;
+          without it the hook throws from the eye. Right-thumb
           reachable, clear of the joystick — on foot only (never
           driving, never building). First press auto-equips the
           hook. TAP THE BUTTON to arm the gun: the button turns
@@ -12012,7 +12015,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
           to stand the gun down. Tap the button mid-flight or
           mid-pull to cut loose. It needs 3 seconds to reel back
           in between throws. */}
-      {grappleAvailable && !driving && !buildMode && (
+      {!driving && !buildMode && (
         <button
           key="grapple-hook-btn"
           type="button"

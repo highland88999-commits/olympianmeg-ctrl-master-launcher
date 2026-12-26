@@ -59,8 +59,8 @@ export default function LabyrinthPage() {
   const [tokensLeft, setTokensLeft] = useState(STAGES[0].tokens);
   const [seconds, setSeconds] = useState(0);
   const [exitOpen, setExitOpen] = useState(false);
-  // Wave 5: the resolved profile character for the player token
-  // (null = the native glowing orb, exactly as before).
+  // The resolved selected character — its actual model walks
+  // the maze (null = native glowing orb fallback).
   const [tokenCharacter, setTokenCharacter] = useState(null);
   const [infoShown, setInfoShown] = useState(true);
   const [credit, setCredit] = useState(null); // {state:'pending'|'granted'|'signed-out'|'capped'|'failed', gold}
@@ -99,16 +99,15 @@ export default function LabyrinthPage() {
   // (Re)create the 3D scene whenever a new game is built.
   useEffect(() => {
     if (!mountRef.current || !gameRef.current) return;
-    // Wave 5: the player token is the user's profile character
-    // (pick chain: surface override > profile default > native orb).
+    // The player is the user's selected character model
+    // (pick chain: travelling > surface override > profile).
     const character = resolveSurfaceCharacter('labyrinth');
     setTokenCharacter(character);
     const scene = createLabyrinthScene(mountRef.current, gameRef.current, {
       stageIndex,
       darkness: STAGES[stageIndex]?.darkness || 0,
       reducedMotion: reducedMotionRef.current,
-      characterPreview: character ? character.preview : null,
-      characterName: character ? character.name : null,
+      characterId: character ? character.id : null,
     });
     sceneRef.current = scene;
     return () => {
@@ -341,7 +340,7 @@ export default function LabyrinthPage() {
           </div>
           {tokenCharacter && (
             <p className="text-xs text-teal-300 mt-3">
-              Walking as <span className="font-bold">{tokenCharacter.name}</span> — your profile character is your token in the maze.
+              Walking as <span className="font-bold">{tokenCharacter.name}</span> — your selected character's actual model walks the maze.
             </p>
           )}
           <BigButton onClick={() => startStage(0)}>Enter the maze</BigButton>

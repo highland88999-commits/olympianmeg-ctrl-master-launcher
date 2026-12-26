@@ -5,13 +5,12 @@
  * and the Watching Eye (the eye-tracking motif from the second source repo) that
  * tracks the player's movement. Restrained bloom, full dispose.
  *
- * WAVE 5 (characters-everywhere): when options.characterPreview is
- * set (the page resolves the user's profile character through the
- * pick chain), the player's token becomes that character — a
- * circular preview billboard riding the orb's glide. The orb is the
- * fallback and the stand-in until the image arrives: on load the
- * billboard fades in and the orb yields; on any failure the orb
- * simply stays, exactly as before. Visual swap only — movement,
+ * ACTUAL MODEL (Merlin Dec 26 2026): the player is the selected
+ * character's real GLB model (travelling embodiment, pick chain
+ * resolved by the page as options.characterId), walking the maze
+ * with gait — never a circle-orb avatar / preview billboard. The
+ * glowing orb is only the fallback while the model loads or when
+ * no character is selected. Visual swap only — movement,
  * collision and the maze logic in maze.js never see this.
  */
 import * as THREE from 'three';
@@ -21,6 +20,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { stoneWallTexture, floorTexture } from './painters.js';
 import { labyrinthWrapFor, labyrinthStageSurfaces } from '../../lib/labyrinth/wraps.js';
+import { createTravellingEmbodiment } from '../../lib/characters/travelling-embodiment.js';
 
 export const CELL = 4;
 const WALL_H = 3;
@@ -197,66 +197,17 @@ export function createLabyrinthScene(container, game, options = {}) {
   scene.add(player);
   const playerTarget = player.position.clone();
 
-  // --- Wave 5: profile-character billboard on the player token ---
-  // A circular-cropped preview on a camera-facing sprite that rides
-  // the orb's position each frame (a sibling, not a child, so the
-  // orb can hide without hiding it). The teal ring keeps the token
-  // readable as "you" against the dark maze. The sprite stays
-  // hidden until its texture actually arrives; on any load failure
-  // it removes itself and the orb simply stays — the pre-Wave-5
-  // scene, unchanged.
-  let playerSprite = null;
-  if (options.characterPreview) {
-    const S = 256;
-    const disc = document.createElement('canvas');
-    disc.width = disc.height = S;
-    const dctx = disc.getContext('2d');
-    dctx.beginPath();
-    dctx.arc(S / 2, S / 2, S / 2 - 6, 0, Math.PI * 2);
-    dctx.fillStyle = '#0b2b26';
-    dctx.fill();
-    dctx.lineWidth = 10;
-    dctx.strokeStyle = '#39ffdd';
-    dctx.stroke();
-    const discTex = new THREE.CanvasTexture(disc);
-    discTex.colorSpace = THREE.SRGBColorSpace;
-    const sprite = new THREE.Sprite(
-      new THREE.SpriteMaterial({ map: discTex, transparent: true, depthWrite: false })
-    );
-    sprite.scale.set(1.7, 1.7, 1);
-    sprite.position.copy(player.position);
-    sprite.visible = false;
-    scene.add(sprite);
-    playerSprite = sprite;
-
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      if (disposed) return;
-      // "Cover"-fit the (square) roster preview into the disc.
-      const side = Math.min(img.naturalWidth, img.naturalHeight) || S;
-      const sx0 = ((img.naturalWidth || S) - side) / 2;
-      const sy0 = ((img.naturalHeight || S) - side) / 2;
-      dctx.save();
-      dctx.beginPath();
-      dctx.arc(S / 2, S / 2, S / 2 - 12, 0, Math.PI * 2);
-      dctx.clip();
-      dctx.drawImage(img, sx0, sy0, side, side, 6, 6, S - 12, S - 12);
-      dctx.restore();
-      discTex.needsUpdate = true;
-      sprite.visible = true;
-      player.visible = false; // the orb yields to the character
-    };
-    img.onerror = () => {
-      // Fallback is the native orb — remove the sprite, change
-      // nothing else.
-      scene.remove(sprite);
-      sprite.material.map.dispose();
-      sprite.material.dispose();
-      if (playerSprite === sprite) playerSprite = null;
-    };
-    img.src = options.characterPreview;
-  }
+  // --- Actual selected character model (Merlin Dec 26) ---
+  // Real roster GLB via the travelling embodiment; the orb
+  // yields only while the model is actually on stage.
+  const traveller = createTravellingEmbodiment({
+    parent: scene,
+    surface: 'labyrinth',
+    characterId: options.characterId ?? null,
+    procSize: { x: 1.1, y: 2.2, z: 1.1 },
+  });
+  let playerYaw = Math.PI; // face into the maze (-Z) at spawn
+  const lastPlayerPos = player.position.clone();
 
   // --- Tokens ---
   const tokenGeo = new THREE.OctahedronGeometry(0.42);
@@ -399,15 +350,20 @@ export function createLabyrinthScene(container, game, options = {}) {
     }
     player.position.y = 0.6 + (reducedMotion ? 0 : Math.sin(t * 3) * 0.08);
     playerLight.position.copy(player.position).y += 1.2;
-    // Wave 5: the character billboard rides the orb's glide + bob,
-    // lifted so the disc stands on the cell like a token.
-    if (playerSprite) {
-      playerSprite.position.set(
-        player.position.x,
-        player.position.y + 0.55,
-        player.position.z
-      );
-    }
+    // Actual model walks the glide: yaw from real travel
+    // direction (handle faces +Z), speed drives idle/walk.
+    const mdx = player.position.x - lastPlayerPos.x;
+    const mdz = player.position.z - lastPlayerPos.z;
+    const moved = Math.hypot(mdx, mdz);
+    if (moved > 0.001) playerYaw = Math.atan2(mdx, mdz);
+    lastPlayerPos.copy(player.position);
+    const showing = traveller.update({
+      x: player.position.x, y: 0, z: player.position.z,
+      yaw: playerYaw,
+      speed: dt > 0 ? moved / dt : 0,
+      dt, now: t,
+    });
+    player.visible = !showing;
 
     // Tokens bob / spin
     if (!reducedMotion) {
@@ -463,6 +419,7 @@ export function createLabyrinthScene(container, game, options = {}) {
   window.addEventListener('resize', resize);
 
   function dispose() {
+    traveller.dispose();
     contextGuard.dispose();
     disposed = true;
     cancelAnimationFrame(raf);

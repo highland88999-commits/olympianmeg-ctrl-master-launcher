@@ -52,7 +52,7 @@ ok(bossEnraged(30, 100) && !bossEnraged(50, 100), 'enrage under a third');
 }
 
 // --- anti-life kill field ---
-ok(KILL_RADIUS_M === SPOT_RADIUS_M && KILL_RADIUS_M === 50, 'kill radius = 50 m spot');
+ok(KILL_RADIUS_M === SPOT_RADIUS_M && KILL_RADIUS_M === 35, 'kill radius exactly 35 m (Merlin Dec 26)');
 ok(DRAIN_HP_PER_SEC > 0 && secondsToKill(100, 0) >= 45, 'slow kill: 100 HP takes 45s+');
 ok(drainForTick(1) === DRAIN_HP_PER_SEC, 'tick drain');
 ok(DEATH_ORIGIN === 'hell' && DEATH_ROUTE === '/land-of-the-dead?from=hell',

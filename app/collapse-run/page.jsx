@@ -20,6 +20,7 @@ import { createRunRenderer } from './run3d.js';
 import { pickVortexWraps } from '@/lib/vortex/wraps';
 import VortexTubeRide from '@/app/nexus-vortex/components/VortexTubeRide.jsx';
 import { CHARACTERS } from '@/lib/characters/roster';
+import { resolveSurfaceCharacter } from '@/lib/characters/embodiment';
 import {
   LANDING_PERSPECTIVE_KEY, LANDING_CHARACTER_KEY, LANDING_DEFAULT_PERSPECTIVE,
 } from '@/lib/fintrac-explanation';
@@ -39,7 +40,7 @@ export default function CollapseRunPage() {
   const [countdown, setCountdown] = useState(3);
   const [levelName, setLevelName] = useState('');
   const [riderPrefs, setRiderPrefs] = useState({
-    perspective: LANDING_DEFAULT_PERSPECTIVE, characterPreview: null,
+    perspective: LANDING_DEFAULT_PERSPECTIVE, characterPreview: null, characterId: null,
   });
   const [webglFailed, setWebglFailed] = useState(false);
   const lastLevelRef = useRef(1);
@@ -119,7 +120,7 @@ export default function CollapseRunPage() {
           prefs[LANDING_PERSPECTIVE_KEY] === '1st' || prefs[LANDING_PERSPECTIVE_KEY] === '3rd'
             ? prefs[LANDING_PERSPECTIVE_KEY] : LANDING_DEFAULT_PERSPECTIVE;
         const character = CHARACTERS.find((c) => c.id === prefs[LANDING_CHARACTER_KEY]) || null;
-        setRiderPrefs({ perspective, characterPreview: character ? character.preview : null });
+        setRiderPrefs({ perspective, characterPreview: character ? character.preview : null, characterId: character ? character.id : null });
       } catch { /* defaults stand */ }
     })();
   }, []);
@@ -139,7 +140,10 @@ export default function CollapseRunPage() {
       return;
     }
     rendererRef.current = renderer;
-    if (riderPrefs.characterPreview) renderer.setCharacter(riderPrefs.characterPreview);
+    // Actual selected character model: travelling pick chain
+    // first, landing-pref character as fallback.
+    const picked = resolveSurfaceCharacter('collapse-run');
+    renderer.setCharacter(picked ? picked.id : riderPrefs.characterId);
     startLoop();
     return () => {
       cancelAnimationFrame(loopRaf.current);
@@ -149,12 +153,13 @@ export default function CollapseRunPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // The runner wears the user's selected character (prefs load async).
+  // The runner IS the user's selected character model (prefs
+  // load async; travelling pick already applied at mount).
   useEffect(() => {
-    if (riderPrefs.characterPreview) {
-      rendererRef.current?.setCharacter(riderPrefs.characterPreview);
+    if (riderPrefs.characterId && !resolveSurfaceCharacter('collapse-run')) {
+      rendererRef.current?.setCharacter(riderPrefs.characterId);
     }
-  }, [riderPrefs.characterPreview]);
+  }, [riderPrefs.characterId]);
 
   const warpDone = useCallback(() => {
     const g = gameRef.current;

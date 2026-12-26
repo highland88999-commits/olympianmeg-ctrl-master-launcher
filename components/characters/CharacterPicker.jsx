@@ -215,8 +215,9 @@ export default function CharacterPicker({ surface, onPick, accent = '#ffffff', s
             // STATS/INFO row and the bottom joystick/JUMP row.
             // Same law as the ControlsCore INFO overlay
             // (84px columns, top 118). Scrolls inside; the
-            // roster grid below drops to 2 columns at phone
-            // width instead of painting over the buttons.
+            // roster grid below is exactly 3 smaller columns
+            // (Merlin Dec 26) fitting between the side orbs
+            // with no overlap instead of 2 big columns.
             position: 'fixed', left: '50%', top: 118,
             transform: 'translateX(-50%)', zIndex: 9000,
             width: 'min(360px, calc(100vw - 168px))',
@@ -285,14 +286,14 @@ export default function CharacterPicker({ surface, onPick, accent = '#ffffff', s
           )}
 
           <div style={{
-            display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(88px, 1fr))', gap: 6,
+            display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 5,
           }}>
             {listEmbodiments().map((e) => (
               <CharacterToken
                 key={e.id}
                 embodiment={e}
                 variant="token"
-                size={52}
+                size={36}
                 selected={effectiveId === e.id}
                 onClick={() => choose(e.id)}
               />

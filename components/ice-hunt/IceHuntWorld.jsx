@@ -19,7 +19,7 @@
 // Dec 25 PvP hunt lives on the page beside this world, untouched.
 //
 // Anti-Life kill field: if the decay is on the hunter, every
-// creature within its 50 m radius drains too — everything dies
+// creature within its 35 m radius drains too — everything dies
 // in its radius, prey included.
 //
 // Numbers are derived (lib/ice-hunt/hunt.js), flagged to ratify.

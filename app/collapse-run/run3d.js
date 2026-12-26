@@ -5,6 +5,7 @@
 
 import * as THREE from 'three';
 import { pathCurve, TILE_M, TRACK_HALF } from './engine.js';
+import { createTravellingEmbodiment } from '../../lib/characters/travelling-embodiment.js';
 import {
   wrapForLevel, WRAP_SLOT_FLOOR, WRAP_SLOT_OBSTRUCTION, WRAP_SLOT_SOLID,
   WRAP_SLOT_CEILING,
@@ -49,34 +50,6 @@ function loadVortexTexture(url) {
   }).finally(() => TEX_LOADING.delete(url));
   TEX_LOADING.set(url, p);
   return p;
-}
-
-// Circular character badge from a preview PNG (previews are RGB-on-black,
-// no alpha — the feathered circular clip handles that, same treatment as
-// the vortex rider medallion).
-function makeCharacterTexture(img) {
-  const S = 256;
-  const c = document.createElement('canvas');
-  c.width = c.height = S;
-  const g = c.getContext('2d');
-  g.save();
-  g.beginPath();
-  g.arc(S / 2, S / 2, S / 2 - 4, 0, Math.PI * 2);
-  g.clip();
-  const scale = Math.max(S / img.width, S / img.height);
-  const w = img.width * scale;
-  const h = img.height * scale;
-  g.drawImage(img, (S - w) / 2, (S - h) / 2, w, h);
-  g.restore();
-  g.globalCompositeOperation = 'destination-in';
-  const feather = g.createRadialGradient(S / 2, S / 2, S / 2 - 26, S / 2, S / 2, S / 2);
-  feather.addColorStop(0, 'rgba(0,0,0,1)');
-  feather.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = feather;
-  g.fillRect(0, 0, S, S);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
 }
 
 export function createRunRenderer(mount, palette) {
@@ -131,12 +104,11 @@ export function createRunRenderer(mount, palette) {
   const solidGeo = new THREE.BoxGeometry(2.2, 2.4, 2.2);
   const obsMeshes = new Map(); // obstacle object -> mesh
 
-  // The runner (Merlin Dec 21): runs FORWARDS, back and backpack
-  // to the user, camera behind. A real little body facing -Z
-  // (away from camera): head, torso, swinging arms/legs, and the
-  // backpack on the +Z side the user actually sees. The selected
-  // character's preview rides the backpack display panel — never
-  // a front-facing badge staring back at the player.
+  // The runner: ACTUAL selected character model (Merlin Dec 26
+  // 2026) — real roster GLB via travelling embodiment, running
+  // forwards away from camera, never a circle-orb avatar or a
+  // preview badge. The procedural body below is only the
+  // fallback while the model loads / with no selection.
   const runnerMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(palette.runner), roughness: 0.55,
     emissive: new THREE.Color(palette.runner), emissiveIntensity: 0.25,
@@ -171,7 +143,11 @@ export function createRunRenderer(mount, palette) {
   // No yaw flip: backpack sits on +Z (camera side), so the
   // body faces -Z — forwards, away from the user.
   scene.add(runner);
-  let characterUrl = null;
+  const traveller = createTravellingEmbodiment({
+    parent: scene,
+    surface: 'collapse-run',
+    procSize: { x: 0.95, y: 2.15, z: 0.95 },
+  });
   let gaitPhase = 0;
   // Soft glow disc under the runner.
   const glowGeo = new THREE.CircleGeometry(0.9, 24);
@@ -182,20 +158,9 @@ export function createRunRenderer(mount, palette) {
   glow.rotation.x = -Math.PI / 2;
   scene.add(glow);
 
-  /** Selected character preview rides the backpack display. */
-  function setCharacter(previewUrl) {
-    if (!previewUrl || previewUrl === characterUrl) return;
-    characterUrl = previewUrl;
-    const img = new Image();
-    img.onload = () => {
-      try {
-        packDisplayMat.map = makeCharacterTexture(img);
-        packDisplayMat.color.set(0xffffff);
-        packDisplayMat.needsUpdate = true;
-      } catch { /* glowing panel stands */ }
-    };
-    img.onerror = () => { /* glowing panel stands */ };
-    img.src = previewUrl;
+  /** Selected character by roster id — actual GLB model. */
+  function setCharacter(characterId) {
+    if (characterId) traveller.setCharacter(characterId);
   }
 
   let pal = palette;
@@ -312,6 +277,14 @@ export function createRunRenderer(mount, palette) {
     runner.position.x = g.lateral;
     runner.position.y = Math.abs(Math.cos(gaitPhase)) * 0.09 * Math.min(1, g.speed / 9);
     runner.rotation.set(-0.1, -g.lateralVel * 0.035, -g.lateralVel * 0.025);
+    // Actual model runs the track (handle faces +Z; runner
+    // faces -Z away from camera, so yaw = PI + steer lean).
+    const showing = traveller.update({
+      x: runner.position.x, y: runner.position.y, z: 0,
+      yaw: Math.PI - g.lateralVel * 0.035,
+      speed: g.speed, dt, now: time,
+    });
+    runner.visible = !showing;
     glow.position.set(g.lateral, 0.32, 0);
 
     // Camera BEHIND and above (Merlin Dec 21): pulled back so
@@ -440,6 +413,7 @@ export function createRunRenderer(mount, palette) {
   window.addEventListener('resize', onResize);
 
   function dispose() {
+    traveller.dispose();
     window.removeEventListener('resize', onResize);
     tileGeo.dispose();
     obsGeo.dispose();

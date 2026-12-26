@@ -17,4 +17,11 @@ for (let i = 0; i < STAGES.length; i++) {
   assert.ok(gold >= 1 && gold <= LABYRINTH_REWARD_FLAGGED.capPerStage, `gold ${gold}`);
 }
 assert.ok(labyrinthGoldFor({ stageIndex: 8, moves: 10, seconds: 10 }) > labyrinthGoldFor({ stageIndex: 0, moves: 200, seconds: 600 }));
+// Actual selected character model, never circle-orb avatar (Dec 26).
+import { readFileSync } from 'node:fs';
+const sceneSrc = readFileSync(new URL('../app/labyrinth/scene.js', import.meta.url), 'utf8');
+assert.ok(sceneSrc.includes('createTravellingEmbodiment'), 'real GLB travelling model');
+assert.ok(!sceneSrc.includes('playerSprite'), 'no circular preview billboard');
+assert.ok(!sceneSrc.includes('characterPreview'), 'no preview-image avatar');
+assert.ok(sceneSrc.includes('player.visible = !showing'), 'orb only fallback while model loads');
 console.log('labyrinth tests pass');
