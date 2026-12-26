@@ -98,7 +98,6 @@ export const SATELLITES: SatelliteEntry[] = [
   { key: "omega", route: "/omega", pos: "APHRODITE", section: "AI PROGRAMS", constellation: "THOTH" },
   { key: "omega-hub", route: "/omega-hub", pos: "APHRODITE", section: "AI PROGRAMS", constellation: "THOTH" },
   { key: "omega-mansion", route: "/omega-mansion", pos: "APHRODITE", section: "AI PROGRAMS", constellation: "THOTH" },
-  { key: "omega-mind", route: "/omega-mind", pos: "ATHENA", section: "AI PROGRAMS", constellation: "THOTH" },
   { key: "truman", route: "/truman", pos: "APHRODITE", section: "AI PROGRAMS", constellation: "THOTH" },
   { key: "flying-dutchman", route: "/flying-dutchman", pos: "HERMES", section: "AI PROGRAMS", constellation: "THOTH" },
   { key: "aquarium", route: "/aquarium", pos: "ARTEMIS", section: "OBSERVATORY", constellation: "ARGUS" },
@@ -309,7 +308,7 @@ export const SATELLITES: SatelliteEntry[] = [
   { key: "sun-base", route: "/sun-base", pos: "ARTEMIS", section: "OBSERVATORY", constellation: "ARGUS" },
   // EARTH-BOLT (Bolt, the living Earth-bolt — the CGI Earth-bolt who
   // answers any question through Gemini) sits with the ATHENA wisdom
-  // row beside omega-mind: THOTH/AI PROGRAMS.
+  // row in the ATHENA wisdom set: THOTH/AI PROGRAMS.
   { key: "earth-bolt", route: "/earth-bolt", pos: "ATHENA", section: "AI PROGRAMS", constellation: "THOTH" },
   { key: "alien", route: "/alien", pos: "DIONYSUS", section: "GAMES", constellation: "ZEUS" },
   { key: "predator", route: "/predator", pos: "DIONYSUS", section: "GAMES", constellation: "ZEUS" },

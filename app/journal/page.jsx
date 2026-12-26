@@ -25,11 +25,19 @@
 // Export carries everything. Streak calendar, daily prompt, search
 // across tags/mood/weather, circle orbs for every action, subtitle
 // kept clear of the master portal.
+//
+// Unified Dec 26 2026: Omega Mind was a duplicate journal, so it
+// is deleted and its one unique surface — the thought lattice and
+// local simulated dream — lives here. Thinking saves nothing by
+// itself; "Use in entry" feeds this page's one composer, and any
+// legacy device thoughts can be moved into the account journal.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import JournalEntryCard from "@/components/journal/JournalEntryCard";
+import JournalOrb from "@/components/journal/JournalOrb";
+import ThoughtLattice from "@/components/journal/ThoughtLattice";
 import ToggleSwitch from "@/components/journal/ToggleSwitch";
 import { normalizeLayout, normalizeOrder } from "@/lib/journal/entries";
 import {
@@ -39,6 +47,9 @@ import {
   exportMarkdown, exportJson,
 } from "@/lib/journal/chronicle";
 import { wrapBackground } from "@/lib/journal/wraps";
+import {
+  LEGACY_THOUGHT_KEY, parseLegacyThoughts, legacyThoughtEntry,
+} from "@/lib/journal/lattice";
 
 const PREFS_KEY = "olympus:journal:prefs:v1";
 const CUSTOM_KEY = "olympus:journal:custom:v1";
@@ -54,36 +65,7 @@ function saveJson(key, value) {
   try { window.localStorage.setItem(key, JSON.stringify(value)); } catch { /* ignore */ }
 }
 
-// Plain circle orb, glyph inside, label beneath — every action.
-function Orb({ label, glyph, onClick, href, active, disabled, testId, ariaLabel, accent }) {
-  const style = {
-    width: 56, height: 56, borderRadius: "50%", flexShrink: 0,
-    display: "flex", alignItems: "center", justifyContent: "center",
-    background: active
-      ? "radial-gradient(circle at 35% 30%, #fff3c4, #ffd700 45%, #c9962e 80%)"
-      : "radial-gradient(circle at 35% 30%, #3a2f1a, #1c160c 72%)",
-    color: active ? "#201600" : (accent || "#e8c15a"),
-    border: `2px solid ${active ? "#f5c542" : "rgba(232,193,90,0.45)"}`,
-    fontSize: 22, fontWeight: 800, cursor: "pointer",
-    textDecoration: "none", boxSizing: "border-box", padding: 0,
-    opacity: disabled ? 0.45 : 1,
-    boxShadow: active ? "0 0 14px rgba(255,200,60,0.35)" : "none",
-  };
-  const inner = href ? (
-    <a href={href} data-testid={testId} aria-label={ariaLabel || label} style={style}>{glyph}</a>
-  ) : (
-    <button type="button" onClick={onClick} disabled={disabled} data-testid={testId}
-      aria-label={ariaLabel || label} aria-pressed={active != null ? Boolean(active) : undefined} style={style}>
-      {glyph}
-    </button>
-  );
-  return (
-    <span style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", gap: 4, width: 76 }}>
-      {inner}
-      <span style={{ fontSize: 12, color: "#cbbd97", textAlign: "center", lineHeight: 1.25, maxWidth: 76, overflowWrap: "anywhere" }}>{label}</span>
-    </span>
-  );
-}
+const Orb = JournalOrb;
 
 async function getToken() {
   try {
@@ -129,6 +111,8 @@ export default function JournalPage() {
   const [custom, setCustom] = useState(() => normalizeCustom({}));
   const [metaById, setMetaById] = useState({});
   const [showCustomize, setShowCustomize] = useState(false);
+  const [showLattice, setShowLattice] = useState(false);
+  const [legacyThoughts, setLegacyThoughts] = useState([]);
   const [draftMood, setDraftMood] = useState(null);
   const [draftWeather, setDraftWeather] = useState(null);
   const [draftTags, setDraftTags] = useState("");
@@ -143,6 +127,14 @@ export default function JournalPage() {
     setLayout(prefs.layout);
     setCustom(normalizeCustom(loadJson(CUSTOM_KEY, {})));
     setMetaById(loadJson(META_KEY, {}));
+    // Thoughts filed in the deleted duplicate stay discoverable:
+    // load them for migration and open the lattice when any exist.
+    try {
+      const legacy = parseLegacyThoughts(
+        window.localStorage.getItem(LEGACY_THOUGHT_KEY));
+      setLegacyThoughts(legacy);
+      if (legacy.length) setShowLattice(true);
+    } catch { /* storage blocked — account journal still works */ }
   }, []);
 
   const updateCustom = useCallback((patch) => {
@@ -247,6 +239,31 @@ export default function JournalPage() {
     });
   }
 
+  async function createEntry({ title: entryTitle, body: entryBody, meta }) {
+    const res = await authedFetch("/api/journal", {
+      method: "POST",
+      body: JSON.stringify({ title: entryTitle || null, body: entryBody, meta }),
+    });
+    const data = res ? await res.json().catch(() => null) : null;
+    if (data && data.setupRequired) {
+      setPhase("setup");
+      return null;
+    }
+    if (!res || !res.ok || !data || !data.ok) {
+      setNotice((data && data.error) || "That entry could not be saved.");
+      return null;
+    }
+    if (data.entry && data.entry.id) {
+      // Device copy either way: the fallback when metaStored is
+      // false (account columns not landed yet), a mirror when true.
+      saveMeta(data.entry.id, meta);
+      if (data.metaStored === false) {
+        setNotice("Entry saved. Mood, weather, tags, photo and stickers are kept on this device until account sync setup finishes.");
+      }
+    }
+    return data;
+  }
+
   async function handleCreate() {
     if (busy || !body.trim()) return;
     setBusy(true);
@@ -256,27 +273,8 @@ export default function JournalPage() {
         mood: draftMood, weather: draftWeather, tags: parseTags(draftTags),
         photo: draftPhoto, stickers: draftStickers,
       };
-      const res = await authedFetch("/api/journal", {
-        method: "POST",
-        body: JSON.stringify({ title: title.trim() || null, body, meta }),
-      });
-      const data = res ? await res.json().catch(() => null) : null;
-      if (data && data.setupRequired) {
-        setPhase("setup");
-        return;
-      }
-      if (!res || !res.ok || !data || !data.ok) {
-        setNotice((data && data.error) || "That entry could not be saved.");
-        return;
-      }
-      if (data.entry && data.entry.id) {
-        // Device copy either way: the fallback when metaStored is
-        // false (account columns not landed yet), a mirror when true.
-        saveMeta(data.entry.id, meta);
-        if (data.metaStored === false) {
-          setNotice("Entry saved. Mood, weather, tags, photo and stickers are kept on this device until account sync setup finishes.");
-        }
-      }
+      const data = await createEntry({ title: title.trim(), body, meta });
+      if (!data) return;
       setTitle("");
       setBody("");
       setDraftMood(null);
@@ -286,6 +284,50 @@ export default function JournalPage() {
       setDraftStickers([]);
       setQuery("");
       setDebouncedQuery("");
+      await loadEntries("", order);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function useLatticeThought(text) {
+    const clean = String(text || "").trim();
+    if (!clean) return;
+    setBody((prev) => (prev.trim() ? `${prev.trim()}\n\n${clean}` : clean));
+    setNotice(phase === "ready"
+      ? "Thought placed in the entry box below — add the entry when ready."
+      : "Thought placed in the entry box. Sign in to save it in your journal.");
+  }
+
+  function forgetLegacyThought(id) {
+    setLegacyThoughts((prev) => {
+      const next = prev.filter((thought) => thought.id !== id);
+      try {
+        if (next.length) {
+          window.localStorage.setItem(LEGACY_THOUGHT_KEY, JSON.stringify(next));
+        } else {
+          window.localStorage.removeItem(LEGACY_THOUGHT_KEY);
+        }
+      } catch { /* storage blocked — list still updates for this visit */ }
+      return next;
+    });
+  }
+
+  async function importLegacyThought(thought) {
+    if (busy || phase !== "ready" || !thought) return;
+    setBusy(true);
+    setNotice("");
+    try {
+      const entry = legacyThoughtEntry(thought);
+      const data = await createEntry({
+        title: entry.title,
+        body: entry.body,
+        meta: normalizeMeta({ tags: ["thought-lattice"] }),
+      });
+      if (!data) return;
+      // Only forget the device copy after the account save lands.
+      forgetLegacyThought(thought.id);
+      setNotice("Thought moved into your account journal.");
       await loadEntries("", order);
     } finally {
       setBusy(false);
@@ -447,10 +489,11 @@ export default function JournalPage() {
           <div className="min-w-0">
             <h1 className="text-3xl font-bold tracking-tight" style={{ color: cover.accent }}>📓 Journal</h1>
             <p className="text-sm" style={{ color: cover.ink, maxWidth: 420 }}>
-              Your parchment chronicle — entries kept in your account,
-              timestamped automatically.
+              Your parchment chronicle and thought lattice — entries kept
+              in your account, timestamped automatically.
             </p>
           </div>
+          <Orb label="Lattice" glyph="∿" active={showLattice} onClick={() => setShowLattice(!showLattice)} testId="journal-lattice-toggle" accent={cover.accent} />
           <Orb label="Customize" glyph="✎" active={showCustomize} onClick={() => setShowCustomize(!showCustomize)} testId="journal-customize" accent={cover.accent} />
           <Orb label="Export" glyph="⇩" onClick={() => downloadExport("md")} testId="journal-export" ariaLabel="Export journal as Markdown" accent={cover.accent} />
           <Orb label="Export JSON" glyph="{}" onClick={() => downloadExport("json")} testId="journal-export-json" ariaLabel="Export journal as JSON" accent={cover.accent} />
@@ -515,6 +558,23 @@ export default function JournalPage() {
               </div>
             </div>
           </section>
+        )}
+
+        {showLattice && (
+          <ThoughtLattice
+            legacyThoughts={legacyThoughts}
+            canImport={phase === "ready"}
+            busy={busy}
+            onUseThought={useLatticeThought}
+            onImportLegacy={importLegacyThought}
+            onForgetLegacy={forgetLegacyThought}
+          />
+        )}
+
+        {notice && phase !== "ready" && phase !== "error" && (
+          <p className="rounded-lg border border-sky-300/30 bg-sky-400/10 px-3 py-2 text-sm text-sky-100">
+            {notice}
+          </p>
         )}
 
         {phase === "loading" && (

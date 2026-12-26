@@ -72,7 +72,6 @@ export const WORLDS = [
   { key: "data-management", title: "Diagnostics", route: "/data-management", god: "ATHENA" },
   { key: "playbook", title: "E-Book Reader", route: "/playbook", god: "ATHENA" },
   { key: "meet-the-gods", title: "God Guide", route: "/meet-the-gods", god: "ATHENA" },
-  { key: "omega-mind", title: "Journal", route: "/omega-mind", god: "ATHENA" },
   { key: "languages", title: "Languages", route: "/languages", god: "ATHENA" },
   { key: "olympian-education", title: "Lessons", route: "/olympian-education", god: "ATHENA" },
   { key: "holoframe", title: "Monitor Array", route: "/holoframe", god: "ATHENA" },

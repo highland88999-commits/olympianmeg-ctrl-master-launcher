@@ -11,7 +11,7 @@ const GRID_SIZE = 40; // 40x40 city blocks
 const slabMaterial = new THREE.MeshStandardMaterial({ color: "#111111", roughness: 0.9, metalness: 0.1 });
 const lineMaterial = new THREE.LineBasicMaterial({ color: "#00ffff", transparent: true, opacity: 0.3 });
 
-// 🚀 OPTIMIZATION: React.memo prevents existing plots from re-rendering when Omega Mind calls a new one
+// 🚀 OPTIMIZATION: React.memo prevents existing plots from re-rendering when a new plot is called
 export const Plot = memo(({ gridX, gridZ, spanX = 1, spanZ = 1, name, children }) => {
     
     // MEMOIZED GEOMETRY: Locks math into the GPU cache

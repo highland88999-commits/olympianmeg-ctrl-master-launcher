@@ -12,9 +12,9 @@ test('menu offers GROUND first, built floors honest, current marked', () => {
   const d = elevatorDestinations(103);
   assert.equal(d[0].floor, 0);
   assert.match(d[0].label, /GROUND/);
-  // Merlin Dec 23 2026: 292 floors, one per /x realm,
+  // Merlin Dec 23 2026: 291 floors, one per /x realm,
   // grouped god planet sections.
-  assert.equal(d.length, 295); // Ground + 292 realm floors + flame + Miles
+  assert.equal(d.length, 294); // Ground + 291 realm floors + flame + Miles
   assert.equal(d.find((x) => x.floor === 103).current, true);
   assert.equal(d.find((x) => x.floor === 103).built, true);
   assert.ok(!d.some((x) => x.floor >= 1 && x.floor <= 98)); // no old floors
