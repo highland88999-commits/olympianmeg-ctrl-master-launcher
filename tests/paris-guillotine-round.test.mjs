@@ -102,12 +102,15 @@ test('middle-earth horse everywhere a horse can be summoned', () => {
 
 test('guillotine daylight, steel blade, prone face-down, basket', () => {
   const scene = read('app/guillotine/scene.js');
-  assert.doesNotMatch(scene, /0xff44cc|0xff66dd/);
-  assert.match(scene, /ruin-steel-plates\.jpg/);
-  assert.match(scene, /ruin-weathered-wood\.jpg/);
+  // Machine construction lives in the shared builder now (Dec 26:
+  // the same machine stands behind the Paris spawn).
+  const machine = read('lib/guillotine/machine.js');
+  assert.doesNotMatch(scene + machine, /0xff44cc|0xff66dd/);
+  assert.match(machine, /ruin-steel-plates\.jpg/);
+  assert.match(machine, /ruin-weathered-wood\.jpg/);
   assert.match(scene, /HemisphereLight\(0xcfe4ff/);
-  assert.match(scene, /HEAD_PRONE = new THREE\.Euler\(Math\.PI \/ 2/);
-  assert.match(scene, /basketWall/);
+  assert.match(machine, /HEAD_PRONE = new THREE\.Euler\(Math\.PI \/ 2/);
+  assert.match(machine, /basketWall/);
   assert.match(scene, /inBasket/);
   const painters = read('app/guillotine/painters.js');
   assert.match(painters, /#5f9fd8/); // daylight sky

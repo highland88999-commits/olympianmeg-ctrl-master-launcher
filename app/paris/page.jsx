@@ -149,7 +149,10 @@ export default function ParisPage() {
                 de la Révolution it held the guillotine: Louis XVI on 21 January 1793,
                 Marie Antoinette that October, {PARIS_RESEARCH.concordeGuillotinings.toLocaleString()}{' '}
                 executions here in all. The Luxor Obelisk rose at its centre in 1836.
-                The scaffold to the west marks the site — the GUILLOTINE orb opens the game.
+                The scaffold to the west marks the site. Turn around: the
+                guillotine machine itself — the exact machine from the
+                guillotine game, torches and all — stands solid behind
+                where you spawn. The GUILLOTINE orb still opens the game.
               </p>
               <p style={{ margin: '0 0 8px' }}>
                 Around you: {PARIS_RESEARCH.arrondissements} arrondissements in their

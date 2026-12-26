@@ -264,6 +264,7 @@ export default function LandOfTheDeadPage() {
           hudRef={hudRef}
           onRegion={onRegion}
           onReturn={floorReturn.returnToOrigin}
+          onHellPortal={() => { window.location.assign('/hell'); }}
           souls={standing}
           poseRef={poseRef}
           copyKey={copy.key}
@@ -334,6 +335,10 @@ export default function LandOfTheDeadPage() {
           <div className="row">
             <span className="name">The Grey Mere</span>
             <span className="line">Still water, grey as slate. Nothing drinks from it.</span>
+          </div>
+          <div className="row">
+            <span className="name">The Hell Portal</span>
+            <span className="line">East of the Arrival Field, a burning arch labelled HELL — walk through it to return to Hell. Anti-Life victims wake in the copy of these fields under Hell.</span>
           </div>
           <div className="row">
             <span className="name">The Pale Gate</span>

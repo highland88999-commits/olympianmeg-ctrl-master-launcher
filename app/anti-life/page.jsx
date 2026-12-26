@@ -139,7 +139,7 @@ export default function AntiLifePage() {
           {lingering && (
             <div className="text-[11px] sm:text-xs text-neutral-400 mt-0.5 tracking-wider">
               LINGERING: <span className="text-red-400 font-bold">{lingering}</span>
-              <span className="text-neutral-500"> — follows you when you leave</span>
+              <span className="text-neutral-500"> — follows you when you leave, draining your life; death wakes you in the Land of the Dead under Hell</span>
             </div>
           )}
           {reducedMotion && (
@@ -195,7 +195,10 @@ export default function AntiLifePage() {
           <span className="relative text-xs sm:text-sm text-neutral-400 mt-4 max-w-md leading-relaxed">
             An interactive study of impermanence. A living world of woods and towers —
             your passage moves time forward, and nothing that fades here is mourned.
-            Everything passes, as everything does.
+            Everything passes, as everything does. Warning: the decay follows you
+            out for 10 minutes and now slowly drains the life of everything in its
+            radius — you included. Die of it and you wake in the Land of the Dead
+            under Hell.
           </span>
           <span className="relative mt-6 px-6 py-3 rounded-full border border-red-500/50 text-red-300 text-xs sm:text-sm tracking-[0.25em] uppercase inline-flex items-center gap-2.5">
             {!ready ? (

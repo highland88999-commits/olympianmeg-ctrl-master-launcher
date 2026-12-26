@@ -1,381 +1,293 @@
-// Ice Monster — "the frost behemoth" pocket universe.
-// Port of highland88999-commits/Ice-Monster. Cinematic flow: tap to begin,
-// tap to descend to the ice floor, then touch-and-hold the behemoth to calm
-// it. As trust grows the behemoth slows, its breath settles, and the ground
-// tremor eases; at full trust it kneels to you.
+// Ice Monster — OPEN-WORLD HUNTING (Merlin, Dec 26 2026).
+// An endless snowy world to hunt in with the home (Skyscraper)
+// controls: waves of mini ice monsters (Duat-style battle pacing)
+// plus the big Frost Behemoth roaming the glacier — slam,
+// frost breath, enrage. The old trust game is honoured in the
+// kill: beaten, the Behemoth kneels before it shatters.
+// Placement: Hestia (synced in the placements batch).
 "use client";
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Canvas } from '@react-three/fiber';
 import { BackButton } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { grantAchievement } from '@/lib/achievements/award';
 import AchievementBanner from '@/components/achievements/AchievementBanner';
-import { createMachine, STATES } from './stateMachine.js';
-import { createIceMonsterScene } from './scene.js';
+import { useSceneContextGuard } from '@/components/SceneContextGuard';
+import ControlsCore from '@/components/world/ControlsCore';
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
+import { combatHudProps, useCombatMode } from '@/components/combat/useCombatMode';
+import CharacterDroneSwarm from '@/components/drones/CharacterDroneSwarm';
+import IceHuntWorld from '@/components/ice-hunt/IceHuntWorld';
+import { toggleViewMode } from '@/lib/world/camera-law';
+import { BACK_MODE_STORAGE_KEY, normalizeBackMode } from '@/lib/skyscraper/movement';
 
-const RING_C = 2 * Math.PI * 52; // progress ring circumference (r=52)
-
-// --- DIONYSUS interior treatment ---
-const IM_BG = '/images/ice-monster/bg.webp';
-const ICE_TILE = '/images/shared/ice-crystal-tile.webp';
-function BehemothGlyph({ size = 40, className = '' }) {
-  // Abstract frost-behemoth eye: no text, inline SVG, zero image weight.
-  return (
-    <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden="true" className={className}>
-      <path d="M4 24 24 8l20 16-20 16Z" fill="rgba(0,213,255,0.18)" stroke="#aef6ff" strokeWidth="1.6" />
-      <circle cx="24" cy="24" r="5.5" fill="#aef6ff" opacity="0.9" />
-      <circle cx="24" cy="24" r="9.5" stroke="#aef6ff" strokeWidth="1" opacity="0.5" />
-    </svg>
-  );
-}
-
-const COPY = {
-  [STATES.IDLE]: { title: 'THE FROST BEHEMOTH', sub: 'Tap to awaken' },
-  [STATES.APPROACH]: { title: 'THE FROST BEHEMOTH', sub: 'Tap to descend to the ice floor' },
-  [STATES.ENTERING]: { title: '', sub: '' },
-  [STATES.INSIDE]: { title: '', sub: 'Touch the behemoth and hold on to calm it' },
-  [STATES.CALMING]: { title: '', sub: 'Keep holding…' },
-  [STATES.TRUSTED]: { title: '', sub: 'The behemoth trusts you' },
-};
+const ACCENT = '#7fe3ff';
+const PANEL = '/textures/worlds-creatures-dark/ice-monster-panel.jpg';
+const LETTER = '/textures/worlds-creatures-dark/ice-monster-letter.jpg';
+const ORBS = '/textures/worlds-creatures-dark/ice-monster-orbs.jpg';
+const SPAWN = { x: 0, z: 0, yaw: 0 };
 
 export default function IceMonsterPage() {
-  const canvasRef = useRef(null);
-  const machineRef = useRef(null);
-  const sceneRef = useRef(null);
-  const holdingRef = useRef(false);
-  const activeRafRef = useRef(0);
-  const meterRafRef = useRef(0);
-  const ringFgRef = useRef(null);
-  const tremorBarRef = useRef(null);
-  const trustBarRef = useRef(null);
-  const lastPctRef = useRef(-1);
-  const bannerShownRef = useRef(false);
+  const sceneGuard = useSceneContextGuard({ label: 'ICE MONSTER' });
+  const playerRef = useRef({ x: SPAWN.x, z: SPAWN.z, y: 0, yaw: SPAWN.yaw, heading: SPAWN.yaw });
+  const inputRef = useRef({ x: 0, y: 0, run: false, jumpQueued: false, lookDx: 0, lookDy: 0, backMode: 'turn-run' });
+  const keysRef = useRef(new Set());
+  const lookRef = useRef({ id: null, x: 0, y: 0 });
+  const fireRef = useRef(null);
+  const lockFrameRef = useRef(null);
+  const restartRef = useRef(null);
+  const [viewMode, setViewMode] = useState('third');
+  const [backMode, setBackMode] = useState('turn-run');
+  const [pickedId, setPickedId] = useState(null);
+  const [reduced, setReduced] = useState(false);
+  const [hud, setHud] = useState({ wave: 1, aliveMinis: 0, kills: 0, bossHp: 0, bossMax: 0, bossDist: null, message: '', carrier: false });
+  const [deathNote, setDeathNote] = useState('');
+  const [celebrateKey, setCelebrateKey] = useState(null);
+  const firstBloodRef = useRef(false);
 
-  const [phase, setPhase] = useState(STATES.IDLE);
-  const [reducedMotion, setReducedMotion] = useState(false);
-  const [trustBanner, setTrustBanner] = useState(false);
-
-  const [celebrateKey, setCelebrateKey] = useState(null); // achievement celebration
-
-  // Fire-and-forget achievement grant. Signed-in users only (guests earn
-  // nothing server-side); the banner shows only when the server confirms
-  // a fresh award (awarded=false means already held — no repeat celebration).
   const getToken = async () => {
     try {
       const { data } = await supabase.auth.getSession();
       return data?.session?.access_token || null;
     } catch { return null; }
   };
-  const award = (key) => {
+  const award = useCallback((key) => {
     grantAchievement(key, getToken).then((r) => {
       if (r && r.awarded) setCelebrateKey((cur) => cur ?? key);
     }).catch(() => {});
-  };
-  // NOTE: this is a TRUST game, not a boss fight — there is no damage, no
-  // defeat, and the monster never hurts the player. ice-monster-first-blood
-  // ("land your first hit") is NOT wired: no damage mechanic exists. Monster
-  // Slayer maps to the behemoth kneeling (TRUSTED, the game's only win);
-  // Flawless Hunt fires with it because no damage can ever be taken — any
-  // trust completion is damage-free by construction.
-
-  useEffect(() => {
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    setReducedMotion(mq.matches);
-    const machine = createMachine();
-    machineRef.current = machine;
-    const scene = createIceMonsterScene(canvasRef.current, {
-      reducedMotion: mq.matches,
-      onZoomComplete: () => {
-        machine.zoomComplete();
-        setPhase(machine.getState());
-      },
-    });
-    sceneRef.current = scene;
-
-    // Lightweight always-on meter loop: tremor + trust bars only.
-    const meter = () => {
-      const m = machineRef.current;
-      const s = sceneRef.current;
-      if (m && s) {
-        if (tremorBarRef.current) {
-          tremorBarRef.current.style.width = `${Math.round(s.getTremor() * 100)}%`;
-        }
-        if (trustBarRef.current) {
-          trustBarRef.current.style.width = `${Math.round(m.getTrust() * 100)}%`;
-        }
-      }
-      meterRafRef.current = requestAnimationFrame(meter);
-    };
-    meterRafRef.current = requestAnimationFrame(meter);
-
-    return () => {
-      cancelAnimationFrame(activeRafRef.current);
-      cancelAnimationFrame(meterRafRef.current);
-      scene.dispose();
-      sceneRef.current = null;
-    };
   }, []);
 
-  // Runs while the behemoth is being calmed or trusted.
-  const stopActiveLoop = () => cancelAnimationFrame(activeRafRef.current);
-  const startActiveLoop = () => {
-    stopActiveLoop();
-    let last = performance.now();
-    const tick = (now) => {
-      const machine = machineRef.current;
-      const scene = sceneRef.current;
-      if (!machine || !scene) return;
-      const dt = (now - last) / 1000;
-      last = now;
-      const next = machine.update(dt, holdingRef.current);
+  useEffect(() => {
+    try {
+      setReduced(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      setBackMode(normalizeBackMode(window.localStorage.getItem(BACK_MODE_STORAGE_KEY)));
+    } catch { /* defaults stand */ }
+  }, []);
+  useEffect(() => { inputRef.current.backMode = backMode; }, [backMode]);
+  const chooseBackMode = useCallback((mode) => {
+    const next = normalizeBackMode(mode);
+    setBackMode(next);
+    try { window.localStorage.setItem(BACK_MODE_STORAGE_KEY, next); } catch { /* optional */ }
+  }, []);
 
-      if (next === STATES.CALMING) {
-        const t = machine.getTrust();
-        scene.setTrust(t);
-        const pct = Math.round(t * 100);
-        if (pct !== lastPctRef.current) {
-          lastPctRef.current = pct;
-          if (ringFgRef.current) {
-            ringFgRef.current.style.strokeDashoffset = String(RING_C * (1 - t));
-          }
-        }
-      } else if (next === STATES.TRUSTED) {
-        scene.setTrust(1);
-        if (!bannerShownRef.current) {
-          bannerShownRef.current = true;
-          setTrustBanner(true);
-        }
-        award('ice-monster-monster-slayer');
-        award('ice-monster-flawless-hunt');
-        setPhase(STATES.INSIDE);
-        return; // loop ends; the behemoth kneels and settles
-      } else if (next === STATES.INSIDE) {
-        // Released early (trust ratcheted) — keep the partial trust.
-        setPhase(STATES.INSIDE);
-        return; // loop ends
+  const registerFire = useCallback((fn) => { fireRef.current = fn; }, []);
+  const registerLockFrame = useCallback((fn) => { lockFrameRef.current = fn; }, []);
+  const combat = useCombatMode({
+    realm: 'ice-monster',
+    targetElement: 'ice',
+    getLockFrame: () => (lockFrameRef.current ? lockFrameRef.current() : null),
+    onFire: (profile) => {
+      const result = fireRef.current ? fireRef.current(profile) : { hit: false };
+      if (result && result.hit && !firstBloodRef.current) {
+        firstBloodRef.current = true;
+        award('ice-monster-first-blood');
       }
+      return result;
+    },
+    onJump: () => { inputRef.current.jumpQueued = true; },
+  });
 
-      setPhase(next);
-      activeRafRef.current = requestAnimationFrame(tick);
-    };
-    activeRafRef.current = requestAnimationFrame(tick);
-  };
-
-  const handleOverlayTap = () => {
-    const machine = machineRef.current;
-    const scene = sceneRef.current;
-    if (!machine || !scene) return;
-    const before = machine.getState();
-    machine.tap();
-    const after = machine.getState();
-    if (after !== before) {
-      if (after === STATES.ENTERING) scene.beginZoom();
-      setPhase(after);
-    }
-  };
-
-  const handleCanvasDown = (e) => {
-    const machine = machineRef.current;
-    const scene = sceneRef.current;
-    if (!machine || !scene || machine.getState() !== STATES.INSIDE) return;
-    const x = e.clientX ?? (e.touches && e.touches[0] && e.touches[0].clientX);
-    const y = e.clientY ?? (e.touches && e.touches[0] && e.touches[0].clientY);
-    if (x == null || y == null) return;
-    if (!scene.hitBehemoth(x, y)) return;
-
-    if (reducedMotion) {
-      // Calm mode: trust instantly — the behemoth kneels and rests.
-      machine.beginCalm();
-      while (machine.getState() === STATES.CALMING) machine.update(0.1, true);
-      machine.update(0.1, false); // TRUSTED -> INSIDE
-      scene.setTrust(1);
-      if (!bannerShownRef.current) {
-        bannerShownRef.current = true;
-        setTrustBanner(true);
-      }
+  const onKill = useCallback(({ boss, bossKills }) => {
+    if (boss) {
       award('ice-monster-monster-slayer');
-      award('ice-monster-flawless-hunt');
-      setPhase(machine.getState());
-      return;
+      if (bossKills >= 1) award('ice-monster-flawless-hunt');
     }
+  }, [award]);
+  const onPlayerDeath = useCallback(() => {
+    playerRef.current.x = SPAWN.x;
+    playerRef.current.z = SPAWN.z;
+    setDeathNote('The glacier took you. You wake at the hunting camp — the wave hunts on.');
+    setTimeout(() => setDeathNote(''), 6000);
+  }, []);
 
-    const wasWary = machine.getTrust() < 1;
-    const next = machine.beginCalm();
-    holdingRef.current = true;
-    lastPctRef.current = -1;
-    setPhase(next);
-    if (wasWary && next === STATES.CALMING) {
-      startActiveLoop();
-    }
+  const applyKeys = useCallback(() => {
+    const k = keysRef.current;
+    inputRef.current.y = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0);
+    inputRef.current.x = (k.has('d') || k.has('arrowright') ? 1 : 0) - (k.has('a') || k.has('arrowleft') ? 1 : 0);
+    inputRef.current.run = k.has('shift');
+  }, []);
+  useEffect(() => {
+    const down = (e) => {
+      const key = String(e.key || '').toLowerCase();
+      if (key === ' ' || key === 'spacebar') {
+        e.preventDefault();
+        if (!e.repeat) inputRef.current.jumpQueued = true;
+        return;
+      }
+      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(key)) {
+        e.preventDefault();
+        keysRef.current.add(key);
+        applyKeys();
+      }
+    };
+    const up = (e) => {
+      keysRef.current.delete(String(e.key || '').toLowerCase());
+      applyKeys();
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+    };
+  }, [applyKeys]);
+
+  const onPointerDown = (e) => {
+    if (lookRef.current.id !== null) return;
+    if (e.target && e.target.closest && e.target.closest('button, a, input, select, textarea')) return;
+    lookRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  };
+  const onPointerMove = (e) => {
+    const look = lookRef.current;
+    if (look.id === null || e.pointerId !== look.id) return;
+    inputRef.current.lookDx += e.clientX - look.x;
+    inputRef.current.lookDy += e.clientY - look.y;
+    lookRef.current = { id: look.id, x: e.clientX, y: e.clientY };
+  };
+  const onPointerUp = (e) => {
+    if (lookRef.current.id === e.pointerId) lookRef.current = { id: null, x: 0, y: 0 };
   };
 
-  const handleRelease = () => {
-    holdingRef.current = false;
-  };
+  const info = (
+    <div style={{
+      borderRadius: 16, border: `1px solid ${ACCENT}`, padding: '14px 16px',
+      fontSize: 13.5, lineHeight: 1.55,
+      backgroundImage: `linear-gradient(rgba(2,14,24,0.88), rgba(2,14,24,0.92)), url(${PANEL})`,
+      backgroundSize: 'cover', backgroundPosition: 'center',
+    }}>
+      <div style={{
+        fontSize: 20, fontWeight: 900, letterSpacing: 3,
+        backgroundImage: `url(${LETTER})`, backgroundSize: 'cover',
+        WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent',
+      }}>
+        ICE MONSTER — THE HUNT
+      </div>
+      <p style={{ margin: '8px 0' }}>
+        An open snowy world with no walls. Waves of mini ice monsters
+        hunt you; the Frost Behemoth roams beyond them — it slams,
+        breathes frost, and enrages when wounded. Clear the wave and
+        the boss for the next, bigger wave. Beaten, the Behemoth
+        kneels before it shatters.
+      </p>
+      <p style={{ margin: '8px 0' }}>
+        Home controls: joystick walks true to your view, swipe to look
+        (the camera stays where you put it), ATTACK opens your weapon,
+        LOCK targets a creature — locked melee lands full, locked
+        shots land half. JUMP bottom-right, 1ST/3RD swaps view,
+        CHARACTER picks who you hunt as. If Anti-Life decay is on you,
+        everything within 50 m drains — prey included.
+      </p>
+      <p style={{ margin: '8px 0' }}>Stick down:</p>
+      <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
+        <OrbButton accent={ACCENT} art={ORBS} size={64} active={backMode === 'turn-run'}
+          ariaLabel="Walking backwards: turn and run" onClick={() => chooseBackMode('turn-run')}>
+          <OrbLabel>TURN &amp; RUN</OrbLabel>
+        </OrbButton>
+        <OrbButton accent={ACCENT} art={ORBS} size={64} active={backMode === 'backpedal'}
+          ariaLabel="Walking backwards: backpedal facing forward" onClick={() => chooseBackMode('backpedal')}>
+          <OrbLabel>BACKPEDAL</OrbLabel>
+        </OrbButton>
+      </div>
+    </div>
+  );
 
-  const copy = COPY[phase] || COPY[STATES.IDLE];
-  const showOverlay = phase === STATES.IDLE || phase === STATES.APPROACH;
-  const showHint = phase === STATES.INSIDE;
-  const showRing = phase === STATES.CALMING;
-  const showPanel = phase === STATES.INSIDE || phase === STATES.CALMING;
-
+  const bossFrac = hud.bossMax > 0 ? Math.max(0, Math.min(1, hud.bossHp / hud.bossMax)) : 0;
   return (
-    <div className="fixed inset-0 bg-[#01050a] overflow-hidden select-none" style={{ touchAction: 'none' }}>
-      {/* Ambient backdrop behind the 3D canvas (shows while the scene boots + through translucent overlays) */}
-      <div aria-hidden="true" className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(${IM_BG})` }} />
-      <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-[#01050a]/70 via-[#01050a]/55 to-[#01050a]/85" />
-      <canvas
-        ref={canvasRef}
-        className="absolute inset-0 w-full h-full block outline-none"
-        onPointerDown={handleCanvasDown}
-        onPointerUp={handleRelease}
-        onPointerCancel={handleRelease}
-        onPointerLeave={handleRelease}
-        aria-label="The frost behemoth. An interactive 3D scene."
-      />
+    <main
+      className="fixed inset-0 overflow-hidden bg-[#06121e] text-white select-none"
+      style={{ touchAction: 'none' }}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+    >
+      <div className="absolute inset-0">
+        <Canvas
+          dpr={[1, 2]}
+          gl={{ antialias: false, powerPreference: 'high-performance' }}
+          camera={{ fov: 62, near: 0.1, far: 1400, position: [0, 2.65, 4.2] }}
+          onCreated={sceneGuard.onCreated}
+          style={{ width: '100%', height: '100%' }}
+        >
+          <IceHuntWorld
+            kind="monster"
+            playerRef={playerRef}
+            inputRef={inputRef}
+            viewMode={viewMode}
+            registerFire={registerFire}
+            registerLockFrame={registerLockFrame}
+            onHud={setHud}
+            onKill={onKill}
+            onPlayerDeath={onPlayerDeath}
+            reduced={reduced}
+            restartRef={restartRef}
+          />
+          <CharacterDroneSwarm anchorRef={playerRef} />
+        </Canvas>
+      </div>
 
-      {/* Back */}
       <BackButton label="Worlds" />
 
-      {/* Intro overlay */}
-      {showOverlay && (
-        <button
-          onClick={handleOverlayTap}
-          className="absolute inset-0 z-20 flex flex-col items-center justify-center text-center icemonster-landing cursor-pointer"
-          style={{ touchAction: 'manipulation' }}
-          aria-label={copy.sub}
-        >
-          <BehemothGlyph className="mb-2 opacity-90" />
-          <span className="icemonster-title text-white px-5">{copy.title}</span>
-          <span className="icemonster-ticker mt-6">{copy.sub}</span>
-        </button>
-      )}
-
-      {/* Inside hint */}
-      {showHint && (
-        <div className="absolute bottom-[12%] left-0 right-0 z-20 text-center pointer-events-none px-6">
-          <span className="icemonster-hint">{copy.sub}</span>
+      {/* Hunt HUD: wave, pack, boss — bottom centre, clear of the
+          joystick (bottom-left) and ATTACK column (bottom-right). */}
+      <div
+        className="pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 rounded-2xl border px-4 py-2 text-center"
+        style={{
+          bottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)',
+          width: 'min(430px, 54vw)',
+          borderColor: 'rgba(127,227,255,0.45)',
+          backgroundImage: `linear-gradient(rgba(2,14,24,0.82), rgba(2,14,24,0.82)), url(${PANEL})`,
+          backgroundSize: 'cover',
+        }}
+        aria-live="polite"
+      >
+        <div className="text-[11px] font-black tracking-[0.22em] text-cyan-100">
+          WAVE {hud.wave} · MINIS {hud.aliveMinis} · FELLED {hud.kills}
+          {hud.bossDist != null ? ` · BEHEMOTH ${hud.bossDist} m` : ''}
         </div>
-      )}
-
-      {/* Calming progress ring */}
-      {showRing && (
-        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center pointer-events-none">
-          <div className="relative w-[132px] h-[132px]">
-            <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90">
-              <circle cx="60" cy="60" r="52" fill="none" stroke="rgba(0,242,255,0.15)" strokeWidth="8" />
-              <circle
-                ref={ringFgRef}
-                cx="60" cy="60" r="52" fill="none"
-                stroke="#00e5ff" strokeWidth="8" strokeLinecap="round"
-                strokeDasharray={RING_C}
-                strokeDashoffset={RING_C}
-                style={{ filter: 'drop-shadow(0 0 6px #00e5ff)', transition: 'stroke-dashoffset 80ms linear' }}
-              />
-            </svg>
-            <span className="absolute inset-0 flex items-center justify-center text-cyan-100 text-xs tracking-[0.25em] uppercase">
-              Calming
-            </span>
+        {hud.bossMax > 0 && (
+          <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/10">
+            <div className="h-full rounded-full bg-orange-400" style={{ width: `${bossFrac * 100}%` }} />
           </div>
-          <span className="icemonster-hint mt-4">{copy.sub}</span>
-        </div>
-      )}
-
-      {/* Trust banner (dismissible) */}
-      {trustBanner && (
-        <div className="absolute top-[10%] left-0 right-0 z-20 text-center px-6 pointer-events-none">
-          <div className="icemonster-banner">The behemoth trusts you</div>
-          <div className="icemonster-hint mt-3">It kneels. The ground is still.</div>
-          <button
-            onClick={() => setTrustBanner(false)}
-            className="pointer-events-auto mt-5 min-h-[44px] px-6 rounded-full bg-black/60 border border-cyan-400/40 text-cyan-100 text-sm tracking-widest uppercase hover:bg-cyan-400/20 inline-flex items-center gap-2"
-            style={{ touchAction: 'manipulation' }}
-          >
-            <BehemothGlyph size={16} />
-            Keep watching
-          </button>
-        </div>
-      )}
-
-      {/* Tremor + trust panel */}
-      {showPanel && (
-        <div
-          className="absolute bottom-6 right-4 z-20 bg-black/60 border border-cyan-400/30 rounded-lg px-4 py-3 backdrop-blur-sm w-[210px]"
-          style={{ backgroundImage: `url(${ICE_TILE})`, backgroundSize: '128px 128px', backgroundBlendMode: 'overlay' }}
-        >
-          <label className="block text-[11px] tracking-[0.25em] uppercase text-cyan-200 mb-1">
-            Ground tremor
-          </label>
-          <div className="h-[8px] rounded-full bg-white/10 overflow-hidden mb-3" aria-hidden="true">
-            <div ref={tremorBarRef} className="h-full rounded-full bg-cyan-300/80" style={{ width: '0%' }} />
+        )}
+        {(deathNote || hud.message) && (
+          <div className="mt-1 text-[11px] font-semibold text-cyan-50/95">
+            {deathNote || hud.message}
           </div>
-          <label className="block text-[11px] tracking-[0.25em] uppercase text-cyan-200 mb-1">
-            Trust
-          </label>
-          <div className="h-[8px] rounded-full bg-white/10 overflow-hidden" aria-hidden="true">
-            <div ref={trustBarRef} className="h-full rounded-full bg-emerald-300/90" style={{ width: '0%' }} />
+        )}
+        {hud.carrier && (
+          <div className="mt-1 text-[10px] font-bold tracking-wider text-red-300">
+            ANTI-LIFE: everything within 50 m is draining
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
-      {reducedMotion && (
-        <div className="absolute bottom-4 right-4 z-20 text-[10px] tracking-widest uppercase text-zinc-500 pointer-events-none">
-          Calm mode
-        </div>
-      )}
-
-      <style>{`
-        .icemonster-landing {
-          background:
-            radial-gradient(ellipse 60% 45% at 50% 38%, rgba(0,213,255,0.10), transparent 70%),
-            radial-gradient(ellipse 45% 35% at 72% 70%, rgba(80,220,255,0.08), transparent 70%),
-            radial-gradient(ellipse 50% 40% at 28% 72%, rgba(120,255,200,0.08), transparent 70%),
-            linear-gradient(rgba(1,10,20,0.55), rgba(1,1,3,0.92));
-        }
-        .icemonster-title {
-          font-size: clamp(1.8rem, 8.5vw, 3.6rem);
-          letter-spacing: 0.3em;
-          text-indent: 0.3em;
-          text-shadow: 0 0 18px rgba(0,213,255,0.85), 0 0 46px rgba(140,255,255,0.5);
-          animation: icemonster-float 4.5s ease-in-out infinite;
-        }
-        .icemonster-ticker {
-          font-size: clamp(0.85rem, 3.5vw, 1.15rem);
-          letter-spacing: 0.3em;
-          text-indent: 0.3em;
-          color: #c9f6ff;
-          text-shadow: 0 0 12px rgba(0,213,255,0.7);
-          animation: icemonster-pulse 1.6s ease-in-out infinite;
-        }
-        .icemonster-hint {
-          font-size: clamp(0.8rem, 3.2vw, 1.1rem);
-          letter-spacing: 0.25em;
-          text-indent: 0.25em;
-          color: #aef6ff;
-          text-shadow: 0 0 12px rgba(0,213,255,0.8);
-          animation: icemonster-hintfade 9s forwards;
-        }
-        .icemonster-banner {
-          font-size: clamp(1.2rem, 5vw, 2.2rem);
-          letter-spacing: 0.3em;
-          text-indent: 0.3em;
-          color: #eaffff;
-          text-shadow: 0 0 16px rgba(0,213,255,0.9), 0 0 44px rgba(255,255,255,0.5);
-        }
-        @keyframes icemonster-float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
-        @keyframes icemonster-pulse { 0%,100% { opacity: 0.45; } 50% { opacity: 1; } }
-        @keyframes icemonster-hintfade { 0%,70% { opacity: 1; } 100% { opacity: 0.35; } }
-        @media (prefers-reduced-motion: reduce) {
-          .icemonster-title, .icemonster-ticker { animation: none; }
-        }
-      `}</style>
-      {/* Safari bottom-bar clearance */}
-      <div aria-hidden="true" className="player-clear" />
+      <ControlsCore
+        world="ice-monster"
+        accent={ACCENT}
+        onMove={(x, y) => { inputRef.current.x = x; inputRef.current.y = y; }}
+        onJump={() => { inputRef.current.jumpQueued = true; }}
+        viewMode={viewMode}
+        onToggleView={() => setViewMode((v) => toggleViewMode(v))}
+        onCharacterPick={setPickedId}
+        infoTitle="ICE MONSTER"
+        info={info}
+        columnBottom={24}
+      >
+        <OrbButton accent={ACCENT} art={ORBS} size={72} ariaLabel="Restart the hunt at wave 1"
+          onClick={() => { if (restartRef.current) restartRef.current(); }}>
+          <OrbLabel>REHUNT</OrbLabel>
+        </OrbButton>
+      </ControlsCore>
+      <span hidden data-picked-character={pickedId || ''} />
+      <AttackOrbCombat {...combatHudProps(combat, { bottom: 162, right: 16 })} />
       <AchievementBanner
         achievementKey={celebrateKey}
         show={!!celebrateKey}
         onDismiss={() => setCelebrateKey(null)}
       />
-    </div>
+    </main>
   );
 }

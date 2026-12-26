@@ -41,6 +41,8 @@ import { useEffect, useMemo, useRef } from 'react';
 import CharacterDroneSwarm from '@/components/drones/CharacterDroneSwarm'; // drones follow the character in world (Dec 23 2026)
 import AfterlifeWeather from '@/components/AfterlifeWeather'; // copy wears its origin realm's weather (Dec 24 2026)
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Html } from '@react-three/drei';
+import { HELL_PORTAL_NAME, HELL_PORTAL_POS, isInHellPortal } from '@/lib/anti-life/kill-field';
 import * as THREE from 'three';
 import {
   lookTurnForDrag,
@@ -571,7 +573,76 @@ function ReturnPortal({ onReturn, playerRef }) {
   );
 }
 
-export default function LandOfTheDeadScene({ moveRef, jumpRef, hudRef, onRegion, onReturn, souls = [], poseRef, copyKey = 'the-fields' }) {
+// THE HELL PORTAL (Merlin, Dec 26 2026): Anti-Life victims spawn
+// in this copy under Hell; this arch, east of the Arrival Field,
+// is the portal back to Hell — clearly labelled, walk through it.
+// The floor-drop return portal (0,-10) is untouched; Hell's own
+// pit portal to the skyscraper is untouched.
+function HellPortal({ playerRef, onHellPortal }) {
+  const firedRef = useRef(false);
+  const wrapTex = useMemo(() => {
+    try {
+      const t = new THREE.TextureLoader().load('/textures/worlds-creatures-dark/anti-life-hero.jpg');
+      t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    } catch { return null; }
+  }, []);
+  useFrame(() => {
+    const p = playerRef && playerRef.current;
+    if (!p) return;
+    const inside = isInHellPortal(p.x, p.z);
+    if (inside && !firedRef.current) {
+      firedRef.current = true;
+      if (onHellPortal) onHellPortal();
+    } else if (!inside) {
+      firedRef.current = false;
+    }
+  });
+  return (
+    <group position={[HELL_PORTAL_POS.x, 0, HELL_PORTAL_POS.z]} name="hell-portal">
+      {/* ember disc on the ash */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.06, 0]}>
+        <circleGeometry args={[2.6, 36]} />
+        <meshStandardMaterial color="#3a0d08" emissive="#ff3b1f" emissiveIntensity={0.55} roughness={1} />
+      </mesh>
+      {/* two black pillars + lintel, anti-life wrap mirrored emissive */}
+      {[-2.2, 2.2].map((x) => (
+        <mesh key={x} position={[x, 3.4, 0]}>
+          <boxGeometry args={[0.9, 6.8, 0.9]} />
+          <meshStandardMaterial color="#17100e" roughness={0.9}
+            map={wrapTex || undefined} emissiveMap={wrapTex || undefined}
+            emissive="#7a1a08" emissiveIntensity={0.5} />
+        </mesh>
+      ))}
+      <mesh position={[0, 7.1, 0]}>
+        <boxGeometry args={[5.8, 0.9, 1]} />
+        <meshStandardMaterial color="#17100e" roughness={0.9}
+          map={wrapTex || undefined} emissiveMap={wrapTex || undefined}
+          emissive="#7a1a08" emissiveIntensity={0.5} />
+      </mesh>
+      {/* the burning doorway itself */}
+      <mesh position={[0, 3.3, 0]}>
+        <planeGeometry args={[3.6, 6.6]} />
+        <meshBasicMaterial color="#ff5a2a" transparent opacity={0.34}
+          side={THREE.DoubleSide} depthWrite={false}
+          map={wrapTex || undefined} />
+      </mesh>
+      <Html center position={[0, 8.3, 0]} zIndexRange={[20, 0]}
+        style={{ pointerEvents: 'none' }}>
+        <div style={{
+          background: 'rgba(20,4,2,0.82)', border: '1px solid #ff5a2a',
+          borderRadius: 999, padding: '5px 14px', color: '#ffd9c9',
+          fontSize: 13, fontWeight: 900, letterSpacing: 3, whiteSpace: 'nowrap',
+        }}>
+          {HELL_PORTAL_NAME} — PORTAL BACK TO HELL
+        </div>
+      </Html>
+    </group>
+  );
+}
+
+export default function LandOfTheDeadScene({ moveRef, jumpRef, hudRef, onRegion, onReturn, onHellPortal, souls = [], poseRef, copyKey = 'the-fields' }) {
   const world = useMemo(() => makeWorld(20261116), []);
   // MOON WRAP (Merlin's photo, Nov 17): the equirectangular lunar
   // surface on the moon sphere — shared with the hub moon, procedural
@@ -623,6 +694,8 @@ export default function LandOfTheDeadScene({ moveRef, jumpRef, hudRef, onRegion,
       {/* FLOOR-DROP RETURN (WS-C, Nov 16): the portal in the floor that
           carries the user back to the realm they dropped from. */}
       <ReturnPortal onReturn={onReturn} playerRef={playerRef} />
+      {/* HELL PORTAL (Dec 26): back to Hell, east of spawn. */}
+      <HellPortal playerRef={playerRef} onHellPortal={onHellPortal} />
       <LandOfTheDeadRig moveRef={moveRef} jumpRef={jumpRef} hudRef={hudRef} onRegion={onRegion} playerRef={playerRef} poseRef={poseRef} />
           <CharacterDroneSwarm anchorRef={playerRef} />
     </Canvas>

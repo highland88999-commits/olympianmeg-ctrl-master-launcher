@@ -20,7 +20,7 @@ import {
   FURNITURE_COLOURS, ILE_DE_LA_CITE, ILE_SAINT_LOUIS, METRO_LINES,
   METRO_MEZZ_Y, METRO_PLATFORM_Y, METRO_STATIONS, PARIS_BRIDGES,
   PARIS_CHUNK_M, PARIS_HEIGHT_SCALE, PARIS_LANDMARKS, PARIS_WRAP_CATALOG,
-  SEINE_HALF_WIDTH, SEINE_POINTS, SPAWN, VEHICLE_TYPES, arrondissementAt,
+  PARIS_GUILLOTINE, SEINE_HALF_WIDTH, SEINE_POINTS, SPAWN, VEHICLE_TYPES, arrondissementAt,
   boulevardLength, boulevardPoint, catacombsNearestFeature,
   catacombsWalls, createMetroSim, createParisPedestrians,
   createParisTraffic, eiffelLegPositions, eiffelStairHeight,
@@ -32,6 +32,8 @@ import {
   updateParisTraffic,
 } from '@/lib/paris/city';
 import { buildHorseFigure, updateHorseFigure, horseSpeed, HORSE_SEAT_EYE_M } from '@/lib/horse/figure';
+import { buildGuillotineMachine, buildGuillotineTorches } from '@/lib/guillotine/machine';
+import { TORCH_POSITIONS, torchFlicker } from '@/app/guillotine/torches.js';
 import { createGrappleHost } from '@/lib/world/grapple-host';
 import { ECOSYSTEM_VEHICLES, ecosystemVehicle, pickEcosystemVehicle } from '@/lib/world/ecosystem-vehicles';
 import { vehicleEntryPose, hijackConsequence, ENTRY_DURATION_S } from '@/lib/world/vehicle-entry';
@@ -175,6 +177,33 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
     scene.add(underLight);
     const world = new THREE.Group(); scene.add(world);
     const contactHoleGroup = new THREE.Group(); world.add(contactHoleGroup);
+    // THE GUILLOTINE MACHINE BEHIND SPAWN (Merlin, Dec 26 2026):
+    // the exact /guillotine machine from the shared builder, as a
+    // physical solid object 10 m behind where the user spawns,
+    // front facing the spawn. /guillotine itself is NOT deleted —
+    // Merlin reviews Paris first, then rules. Torch flames flicker
+    // on the same curve as /guillotine (no extra point lights:
+    // Paris already lights its plaza). Solids live in
+    // parisGuillotineSolids() (lib/paris/city.js).
+    const guillotineWrapTex = (url) => {
+      const t = new THREE.TextureLoader().load(url);
+      t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    };
+    const { machine: guillotineMachine } =
+      buildGuillotineMachine(THREE, guillotineWrapTex);
+    const { torchGroup: guillotineTorches, torchFlames: guillotineFlames } =
+      buildGuillotineTorches(THREE, TORCH_POSITIONS, { lights: false });
+    const guillotineGroup = new THREE.Group();
+    guillotineGroup.add(guillotineMachine, guillotineTorches);
+    guillotineGroup.scale.setScalar(PARIS_GUILLOTINE.scale);
+    guillotineGroup.position.set(PARIS_GUILLOTINE.x,
+      parisGroundHeight(PARIS_GUILLOTINE.x, PARIS_GUILLOTINE.z),
+      PARIS_GUILLOTINE.z);
+    guillotineGroup.rotation.y = PARIS_GUILLOTINE.rotY;
+    guillotineGroup.name = 'guillotine-machine-behind-spawn';
+    world.add(guillotineGroup);
     const resize = () => {
       const w = mount.clientWidth || window.innerWidth;
       const h = mount.clientHeight || window.innerHeight;
@@ -1678,6 +1707,11 @@ export default function ParisScene({ inputRef, modeRef, combatRef, registerFire,
       const mounted = !fly && level === 'surface'
         && horseRef && horseRef.current.status === 'mounted';
       const zone = parisZone(player.x, player.z);
+      // Guillotine torch flames flicker on the /guillotine curve.
+      for (let i = 0; i < guillotineFlames.length; i++) {
+        const f = torchFlicker(i, t);
+        guillotineFlames[i].scale.set(f, 0.85 + f * 0.3, f);
+      }
 
       if (transit && transit.action) {
         const action = transit.action; transit.action = null;

@@ -17,6 +17,12 @@
 // carrier's spots die with it, and the only way back is the return
 // to Anti-Life. The chain never renews itself.
 //
+// KILL FIELD (Merlin, Dec 26 2026): the decay now slowly kills.
+// While it is on you it drains the universal vitals (shield
+// first); death clears the carrier and spawns you in the Land of
+// the Dead under Hell (origin 'hell'), where the Hell portal is
+// the way back. The drain pauses in the Land of the Dead itself.
+//
 // The sync client no-ops cleanly when the spots table is missing:
 // the carrier still decays their own view, nobody else is infected,
 // nothing errors. No fake contagion, ever.
@@ -28,6 +34,7 @@ import { usePathname } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import {
   POSITION_EVENT,
+  clearCarrier,
   elapsedFraction,
   findInfection,
   formatRemaining,
@@ -38,6 +45,11 @@ import {
   remainingMs,
 } from '@/lib/anti-life/lingering';
 import { createDecaySpotsClient } from '@/lib/anti-life/decay-spots';
+import {
+  DEATH_ORIGIN, DEATH_ROUTE, drainForTick, drainRunsOn, reportKillField,
+} from '@/lib/anti-life/kill-field';
+import { vitalsDamage } from '@/lib/vitals/bridge';
+import { FLOOR_DROP_STORAGE_KEY } from '@/lib/world/floor-drop';
 
 const ASH_COUNT = 42;
 
@@ -204,6 +216,23 @@ export default function LingeringDecayHeartbeat() {
 
       if (active) {
         wasActiveRef.current = true;
+        // KILL FIELD: one second of drain through the universal
+        // vitals. Death -> Land of the Dead under Hell.
+        if (drainRunsOn(world)) {
+          try {
+            const pos = latestPosRef.current;
+            if (pos && pos.world === world) reportKillField(world, pos.x, pos.y, pos.z);
+            const verdict = vitalsDamage(drainForTick(1), { weaponClass: 'anti-life', realm: world });
+            if (verdict && verdict.dead) {
+              clearCarrier(window.localStorage);
+              carrierRef.current = null;
+              wasActiveRef.current = false;
+              try { window.sessionStorage.setItem(FLOOR_DROP_STORAGE_KEY, DEATH_ORIGIN); } catch { /* URL carries it too */ }
+              window.location.assign(DEATH_ROUTE);
+              return;
+            }
+          } catch { /* vitals unavailable — decay visuals still stand */ }
+        }
         // Moving while a carrier decays the ground behind us.
         try {
           if (clientRef.current) void clientRef.current.update(stored);
@@ -288,7 +317,7 @@ export default function LingeringDecayHeartbeat() {
         style={{ zIndex: HEARTBEAT_PILL_Z }}
         role="status"
       >
-        ☠ LINGERING DECAY {formatRemaining(view.remainingMs)} — everything within 1 km withers
+        ☠ LINGERING DECAY {formatRemaining(view.remainingMs)} — it is draining your life; death sends you to the Land of the Dead under Hell
         {view.justInfected && (
           <span className="block text-[10px] font-semibold tracking-normal text-red-300/90">
             caught from decayed ground — a fresh 10 minutes

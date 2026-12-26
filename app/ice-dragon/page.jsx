@@ -1,94 +1,73 @@
-// Ice Dragon — "the glacial dragon" pocket universe, now PvP
-// (Merlin, Dec 25 2026): pick a friend and set the dragon on
-// them anywhere in Olympus. It finds them by presence realm
-// and flies there (lib/hunters/navigation); the root-mounted
-// HunterOverlay brings it onto their screen to fight.
-// Port of highland88999-commits/Ice-Dragon. Cinematic flow: tap to begin,
-// tap to descend to the ice floor, then touch-and-hold the dragon to wake
-// it. At full wakefulness the dragon takes a flight loop around the glacier.
-// An altitude slider gives real control of the dragon's flight height.
+// Ice Dragon — OPEN-WORLD DRAGON HUNTING (Merlin, Dec 26 2026),
+// with the Dec 25 PvP hunt PRESERVED beside it: pick a friend and
+// set the dragon on them anywhere in Olympus (friends picker,
+// hunter navigation, HunterOverlay on their screen). The open
+// world adds the hunt itself: the Glacial Dragon circles, strafes
+// with frost breath, swoops and lands to fight, escorted by ice
+// drakes — home (Skyscraper) controls throughout.
 "use client";
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Canvas } from '@react-three/fiber';
 import { BackButton } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { grantAchievement } from '@/lib/achievements/award';
 import AchievementBanner from '@/components/achievements/AchievementBanner';
-import { createMachine, STATES } from './stateMachine.js';
-import { createIceDragonScene } from './scene.js';
+import { useSceneContextGuard } from '@/components/SceneContextGuard';
+import ControlsCore from '@/components/world/ControlsCore';
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
+import { combatHudProps, useCombatMode } from '@/components/combat/useCombatMode';
+import CharacterDroneSwarm from '@/components/drones/CharacterDroneSwarm';
+import IceHuntWorld from '@/components/ice-hunt/IceHuntWorld';
+import { toggleViewMode } from '@/lib/world/camera-law';
+import { BACK_MODE_STORAGE_KEY, normalizeBackMode } from '@/lib/skyscraper/movement';
 import { fetchFriends } from '@/lib/friends';
 import { realmLabel } from '@/lib/hunters/navigation';
 
-const RING_C = 2 * Math.PI * 52; // progress ring circumference (r=52)
-
-// --- DIONYSUS interior treatment ---
-const ID_BG = '/images/ice-dragon/bg.webp';
-const ICE_TILE = '/images/shared/ice-crystal-tile.webp';
-const ID_PANEL = '/textures/worlds-creatures-dark/ice-dragon-panel.jpg';
-const ID_ORBS = '/textures/worlds-creatures-dark/ice-dragon-orbs.jpg';
-const ID_LETTER = '/textures/worlds-creatures-dark/ice-dragon-letter.jpg';
-function IceGlyph({ size = 40, className = '' }) {
-  // Abstract glacial-dragon spark: no text, inline SVG, zero image weight.
-  return (
-    <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden="true" className={className}>
-      <path d="M24 3 29 19 45 24 29 29 24 45 19 29 3 24 19 19Z" fill="rgba(0,229,255,0.25)" stroke="#aef6ff" strokeWidth="1.6" />
-      <path d="M24 12 26.5 21.5 36 24 26.5 26.5 24 36 21.5 26.5 12 24 21.5 21.5Z" fill="#aef6ff" opacity="0.9" />
-    </svg>
-  );
-}
-
-const COPY = {
-  [STATES.IDLE]: { title: 'THE GLACIAL DRAGON', sub: 'Tap to awaken' },
-  [STATES.APPROACH]: { title: 'THE GLACIAL DRAGON', sub: 'Tap to descend to the ice floor' },
-  [STATES.ENTERING]: { title: '', sub: '' },
-  [STATES.INSIDE]: { title: '', sub: 'Touch the dragon and hold on to wake it' },
-  [STATES.WAKING]: { title: '', sub: 'Keep holding…' },
-  [STATES.FLYING]: { title: '', sub: 'The dragon flies' },
-};
+const ACCENT = '#7fe3ff';
+const PANEL = '/textures/worlds-creatures-dark/ice-dragon-panel.jpg';
+const LETTER = '/textures/worlds-creatures-dark/ice-dragon-letter.jpg';
+const ORBS = '/textures/worlds-creatures-dark/ice-dragon-orbs.jpg';
+const SPAWN = { x: 0, z: 0, yaw: 0 };
 
 export default function IceDragonPage() {
-  const canvasRef = useRef(null);
-  const machineRef = useRef(null);
-  const sceneRef = useRef(null);
-  const holdingRef = useRef(false);
-  const activeRafRef = useRef(0);
-  const ringFgRef = useRef(null);
-  const lastPctRef = useRef(-1);
-  const bannerShownRef = useRef(false);
-
-  const [phase, setPhase] = useState(STATES.IDLE);
-  const [reducedMotion, setReducedMotion] = useState(false);
+  const sceneGuard = useSceneContextGuard({ label: 'ICE DRAGON' });
+  const playerRef = useRef({ x: SPAWN.x, z: SPAWN.z, y: 0, yaw: SPAWN.yaw, heading: SPAWN.yaw });
+  const inputRef = useRef({ x: 0, y: 0, run: false, jumpQueued: false, lookDx: 0, lookDy: 0, backMode: 'turn-run' });
+  const keysRef = useRef(new Set());
+  const lookRef = useRef({ id: null, x: 0, y: 0 });
+  const fireRef = useRef(null);
+  const lockFrameRef = useRef(null);
+  const restartRef = useRef(null);
+  const altitudeRef = useRef(800);
+  const [viewMode, setViewMode] = useState('third');
+  const [backMode, setBackMode] = useState('turn-run');
+  const [pickedId, setPickedId] = useState(null);
+  const [reduced, setReduced] = useState(false);
   const [altitude, setAltitude] = useState(800);
-  const [awakeBanner, setAwakeBanner] = useState(false);
-  // PvP hunt (Dec 25): friends picker + outgoing hunt status.
+  const [hud, setHud] = useState({ wave: 1, aliveMinis: 0, kills: 0, bossHp: 0, bossMax: 0, bossDist: null, message: '', carrier: false });
+  const [deathNote, setDeathNote] = useState('');
+  const [celebrateKey, setCelebrateKey] = useState(null);
+  const wokeRef = useRef(false);
+  // PvP hunt (Dec 25, preserved): friends picker + outgoing status.
   const [pvpOpen, setPvpOpen] = useState(false);
-  const [friends, setFriends] = useState(null); // null = loading
+  const [friends, setFriends] = useState(null);
   const [pvpNote, setPvpNote] = useState('');
   const [outgoing, setOutgoing] = useState(null);
   const [sendingId, setSendingId] = useState(null);
 
-  const [celebrateKey, setCelebrateKey] = useState(null); // achievement celebration
-  const flightsRef = useRef(0);
-
-  // Fire-and-forget achievement grant. Signed-in users only (guests earn
-  // nothing server-side); the banner shows only when the server confirms
-  // a fresh award (awarded=false means already held — no repeat celebration).
   const getToken = async () => {
     try {
       const { data } = await supabase.auth.getSession();
       return data?.session?.access_token || null;
     } catch { return null; }
   };
-  const award = (key) => {
+  const award = useCallback((key) => {
     grantAchievement(key, getToken).then((r) => {
       if (r && r.awarded) setCelebrateKey((cur) => cur ?? key);
     }).catch(() => {});
-  };
-  const awardFlightLoop = () => {
-    flightsRef.current += 1;
-    award('ice-dragon-sky-rider');
-    if (flightsRef.current >= 5) award('ice-dragon-glacier-king');
-  };
+  }, []);
 
   const loadPvp = async () => {
     const token = await getToken();
@@ -156,263 +135,234 @@ export default function IceDragonPage() {
   };
 
   useEffect(() => {
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    setReducedMotion(mq.matches);
-    const machine = createMachine();
-    machineRef.current = machine;
-    const scene = createIceDragonScene(canvasRef.current, {
-      reducedMotion: mq.matches,
-      onZoomComplete: () => {
-        machine.zoomComplete();
-        setPhase(machine.getState());
-      },
-    });
-    sceneRef.current = scene;
-    scene.setAltitude(800);
-    return () => {
-      cancelAnimationFrame(activeRafRef.current);
-      scene.dispose();
-      sceneRef.current = null;
-    };
+    try {
+      setReduced(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      setBackMode(normalizeBackMode(window.localStorage.getItem(BACK_MODE_STORAGE_KEY)));
+    } catch { /* defaults stand */ }
+  }, []);
+  useEffect(() => { inputRef.current.backMode = backMode; }, [backMode]);
+  const chooseBackMode = useCallback((mode) => {
+    const next = normalizeBackMode(mode);
+    setBackMode(next);
+    try { window.localStorage.setItem(BACK_MODE_STORAGE_KEY, next); } catch { /* optional */ }
   }, []);
 
-  // Runs while the dragon is waking or flying.
-  const stopActiveLoop = () => cancelAnimationFrame(activeRafRef.current);
-  const startActiveLoop = () => {
-    stopActiveLoop();
-    let last = performance.now();
-    const tick = (now) => {
-      const machine = machineRef.current;
-      const scene = sceneRef.current;
-      if (!machine || !scene) return;
-      const dt = (now - last) / 1000;
-      last = now;
-      const prev = machine.getState();
-      const next = machine.update(dt, holdingRef.current);
-
-      if (next === STATES.WAKING) {
-        const w = machine.getWakefulness();
-        scene.setWakefulness(w);
-        const pct = Math.round(w * 100);
-        if (pct !== lastPctRef.current) {
-          lastPctRef.current = pct;
-          if (ringFgRef.current) {
-            ringFgRef.current.style.strokeDashoffset = String(RING_C * (1 - w));
-          }
-        }
-      } else if (next === STATES.FLYING) {
-        if (prev === STATES.WAKING) award('ice-dragon-first-wake');
-        scene.setFlying(true);
-        scene.setWakefulness(1);
-        scene.setFlightProgress(machine.getFlightProgress());
-      } else if (next === STATES.INSIDE) {
-        // Wake released early (ratcheted), or the flight just finished.
-        scene.setFlying(false);
-        if (prev === STATES.FLYING && !bannerShownRef.current) {
-          bannerShownRef.current = true;
-          setAwakeBanner(true);
-        }
-        if (prev === STATES.FLYING) awardFlightLoop();
-        setPhase(STATES.INSIDE);
-        return; // loop ends
-      }
-
-      setPhase(next);
-      activeRafRef.current = requestAnimationFrame(tick);
-    };
-    activeRafRef.current = requestAnimationFrame(tick);
-  };
-
-  const handleOverlayTap = () => {
-    const machine = machineRef.current;
-    const scene = sceneRef.current;
-    if (!machine || !scene) return;
-    const before = machine.getState();
-    machine.tap();
-    const after = machine.getState();
-    if (after !== before) {
-      if (after === STATES.ENTERING) scene.beginZoom();
-      setPhase(after);
-    }
-  };
-
-  const handleCanvasDown = (e) => {
-    const machine = machineRef.current;
-    const scene = sceneRef.current;
-    if (!machine || !scene || machine.getState() !== STATES.INSIDE) return;
-    const x = e.clientX ?? (e.touches && e.touches[0] && e.touches[0].clientX);
-    const y = e.clientY ?? (e.touches && e.touches[0] && e.touches[0].clientY);
-    if (x == null || y == null) return;
-    if (!scene.hitDragon(x, y)) return;
-
-    if (reducedMotion) {
-      // Calm mode: wake instantly, skip the flight — the dragon rests, awake.
-      let s = machine.beginWake();
-      let flew = false;
-      while (machine.getState() === STATES.WAKING) machine.update(0.1, true);
-      if (machine.getState() === STATES.FLYING) {
-        flew = true;
-        while (machine.getState() === STATES.FLYING) machine.update(8.0, true);
-      }
-      scene.setWakefulness(1);
-      setPhase(machine.getState());
-      if (flew) {
+  const registerFire = useCallback((fn) => { fireRef.current = fn; }, []);
+  const registerLockFrame = useCallback((fn) => { lockFrameRef.current = fn; }, []);
+  const combat = useCombatMode({
+    realm: 'ice-dragon',
+    targetElement: 'ice',
+    getLockFrame: () => (lockFrameRef.current ? lockFrameRef.current() : null),
+    onFire: (profile) => {
+      const result = fireRef.current ? fireRef.current(profile) : { hit: false };
+      if (result && result.hit && !wokeRef.current) {
+        wokeRef.current = true;
         award('ice-dragon-first-wake');
-        awardFlightLoop();
       }
-      return;
-    }
+      return result;
+    },
+    onJump: () => { inputRef.current.jumpQueued = true; },
+  });
 
-    const wasAsleep = machine.getWakefulness() < 1;
-    const next = machine.beginWake();
-    holdingRef.current = true;
-    lastPctRef.current = -1;
-    setPhase(next);
-    if (wasAsleep && next === STATES.WAKING) {
-      startActiveLoop();
-    } else if (next === STATES.FLYING) {
-      scene.setFlying(true);
-      scene.setWakefulness(1);
-      startActiveLoop();
+  const onKill = useCallback(({ boss, bossKills }) => {
+    if (boss) {
+      award('ice-dragon-sky-rider');
+      if (bossKills >= 5) award('ice-dragon-glacier-king');
     }
+  }, [award]);
+  const onPlayerDeath = useCallback(() => {
+    playerRef.current.x = SPAWN.x;
+    playerRef.current.z = SPAWN.z;
+    setDeathNote('Frost took you. You wake at the hunting camp — the dragon still circles.');
+    setTimeout(() => setDeathNote(''), 6000);
+  }, []);
+
+  const applyKeys = useCallback(() => {
+    const k = keysRef.current;
+    inputRef.current.y = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0);
+    inputRef.current.x = (k.has('d') || k.has('arrowright') ? 1 : 0) - (k.has('a') || k.has('arrowleft') ? 1 : 0);
+    inputRef.current.run = k.has('shift');
+  }, []);
+  useEffect(() => {
+    const down = (e) => {
+      const key = String(e.key || '').toLowerCase();
+      if (key === ' ' || key === 'spacebar') {
+        e.preventDefault();
+        if (!e.repeat) inputRef.current.jumpQueued = true;
+        return;
+      }
+      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(key)) {
+        e.preventDefault();
+        keysRef.current.add(key);
+        applyKeys();
+      }
+    };
+    const up = (e) => {
+      keysRef.current.delete(String(e.key || '').toLowerCase());
+      applyKeys();
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+    };
+  }, [applyKeys]);
+
+  const onPointerDown = (e) => {
+    if (lookRef.current.id !== null) return;
+    if (e.target && e.target.closest && e.target.closest('button, a, input, select, textarea')) return;
+    lookRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
   };
-
-  const handleRelease = () => {
-    holdingRef.current = false;
+  const onPointerMove = (e) => {
+    const look = lookRef.current;
+    if (look.id === null || e.pointerId !== look.id) return;
+    inputRef.current.lookDx += e.clientX - look.x;
+    inputRef.current.lookDy += e.clientY - look.y;
+    lookRef.current = { id: look.id, x: e.clientX, y: e.clientY };
+  };
+  const onPointerUp = (e) => {
+    if (lookRef.current.id === e.pointerId) lookRef.current = { id: null, x: 0, y: 0 };
   };
 
   const handleAltitude = (e) => {
     const v = parseInt(e.target.value, 10);
     setAltitude(v);
-    const scene = sceneRef.current;
-    if (scene) scene.setAltitude(v);
+    altitudeRef.current = v;
   };
 
-  const copy = COPY[phase] || COPY[STATES.IDLE];
-  const showOverlay = phase === STATES.IDLE || phase === STATES.APPROACH;
-  const showHint = phase === STATES.INSIDE;
-  const showRing = phase === STATES.WAKING;
-  const showFlight = phase === STATES.FLYING;
-  const showPanel = phase === STATES.INSIDE || phase === STATES.WAKING || phase === STATES.FLYING;
+  const info = (
+    <div style={{
+      borderRadius: 16, border: `1px solid ${ACCENT}`, padding: '14px 16px',
+      fontSize: 13.5, lineHeight: 1.55,
+      backgroundImage: `linear-gradient(rgba(2,14,24,0.88), rgba(2,14,24,0.92)), url(${PANEL})`,
+      backgroundSize: 'cover', backgroundPosition: 'center',
+    }}>
+      <div style={{
+        fontSize: 20, fontWeight: 900, letterSpacing: 3,
+        backgroundImage: `url(${LETTER})`, backgroundSize: 'cover',
+        WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent',
+      }}>
+        ICE DRAGON — THE HUNT
+      </div>
+      <p style={{ margin: '8px 0' }}>
+        An open snowy world with no walls. The Glacial Dragon circles
+        high, strafes you with frost breath, swoops low and lands to
+        fight — that is when melee can reach it. Ice drakes escort
+        it in waves. Bring it down and a stronger one takes the sky.
+        The flight-height slider (REALM orb) sets how high it cruises.
+      </p>
+      <p style={{ margin: '8px 0' }}>
+        PvP still lives here: the PvP orb (REALM panel) sets the
+        dragon on a friend anywhere in Olympus. Home controls:
+        joystick walks true to your view, swipe to look, ATTACK opens
+        your weapon, LOCK targets — locked melee full, locked shots
+        half. If Anti-Life decay is on you, everything within 50 m
+        drains — prey included.
+      </p>
+      <p style={{ margin: '8px 0' }}>Stick down:</p>
+      <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
+        <OrbButton accent={ACCENT} art={ORBS} size={64} active={backMode === 'turn-run'}
+          ariaLabel="Walking backwards: turn and run" onClick={() => chooseBackMode('turn-run')}>
+          <OrbLabel>TURN &amp; RUN</OrbLabel>
+        </OrbButton>
+        <OrbButton accent={ACCENT} art={ORBS} size={64} active={backMode === 'backpedal'}
+          ariaLabel="Walking backwards: backpedal facing forward" onClick={() => chooseBackMode('backpedal')}>
+          <OrbLabel>BACKPEDAL</OrbLabel>
+        </OrbButton>
+      </div>
+    </div>
+  );
 
+  const bossFrac = hud.bossMax > 0 ? Math.max(0, Math.min(1, hud.bossHp / hud.bossMax)) : 0;
   return (
-    <div className="fixed inset-0 bg-[#01050a] overflow-hidden select-none" style={{ touchAction: 'none' }}>
-      {/* Ambient backdrop behind the 3D canvas (shows while the scene boots + through translucent overlays) */}
-      <div aria-hidden="true" className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(${ID_BG})` }} />
-      <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-[#01050a]/70 via-[#01050a]/55 to-[#01050a]/85" />
-      <canvas
-        ref={canvasRef}
-        className="absolute inset-0 w-full h-full block outline-none"
-        onPointerDown={handleCanvasDown}
-        onPointerUp={handleRelease}
-        onPointerCancel={handleRelease}
-        onPointerLeave={handleRelease}
-        aria-label="The glacial dragon. An interactive 3D scene."
-      />
+    <main
+      className="fixed inset-0 overflow-hidden bg-[#06121e] text-white select-none"
+      style={{ touchAction: 'none' }}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+    >
+      <div className="absolute inset-0">
+        <Canvas
+          dpr={[1, 2]}
+          gl={{ antialias: false, powerPreference: 'high-performance' }}
+          camera={{ fov: 62, near: 0.1, far: 1400, position: [0, 2.65, 4.2] }}
+          onCreated={sceneGuard.onCreated}
+          style={{ width: '100%', height: '100%' }}
+        >
+          <IceHuntWorld
+            kind="dragon"
+            playerRef={playerRef}
+            inputRef={inputRef}
+            viewMode={viewMode}
+            registerFire={registerFire}
+            registerLockFrame={registerLockFrame}
+            onHud={setHud}
+            onKill={onKill}
+            onPlayerDeath={onPlayerDeath}
+            reduced={reduced}
+            altitudeRef={altitudeRef}
+            restartRef={restartRef}
+          />
+          <CharacterDroneSwarm anchorRef={playerRef} />
+        </Canvas>
+      </div>
 
       {/* Back to the Fortress — the dragon was reached through a
-          Fortress mountain-face portal, so the return leads back
-          there (Merlin, Dec 2). Sits below the browser-chrome zone,
-          never under the floating Search pill. */}
+          Fortress mountain-face portal (Merlin, Dec 2). */}
       <div className="fixed left-3.5 top-[76px] z-30">
         <BackButton label="BACK TO THE FORTRESS" href="/fortress-of-solitude" />
       </div>
 
-      {/* Intro overlay */}
-      {showOverlay && (
-        <button
-          onClick={handleOverlayTap}
-          className="absolute inset-0 z-20 flex flex-col items-center justify-center text-center icedragon-landing cursor-pointer"
-          style={{ touchAction: 'manipulation' }}
-          aria-label={copy.sub}
-        >
-          <IceGlyph className="mb-2 opacity-90" />
-          <span className="icedragon-title text-white px-5">{copy.title}</span>
-          <span className="icedragon-ticker mt-6">{copy.sub}</span>
-        </button>
-      )}
-
-      {/* Inside hint */}
-      {showHint && (
-        <div className="absolute bottom-[12%] left-0 right-0 z-20 text-center pointer-events-none px-6">
-          <span className="icedragon-hint">{copy.sub}</span>
-        </div>
-      )}
-
-      {/* Waking progress ring */}
-      {showRing && (
-        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center pointer-events-none">
-          <div className="relative w-[132px] h-[132px]">
-            <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90">
-              <circle cx="60" cy="60" r="52" fill="none" stroke="rgba(0,242,255,0.15)" strokeWidth="8" />
-              <circle
-                ref={ringFgRef}
-                cx="60" cy="60" r="52" fill="none"
-                stroke="#00e5ff" strokeWidth="8" strokeLinecap="round"
-                strokeDasharray={RING_C}
-                strokeDashoffset={RING_C}
-                style={{ filter: 'drop-shadow(0 0 6px #00e5ff)', transition: 'stroke-dashoffset 80ms linear' }}
-              />
-            </svg>
-            <span className="absolute inset-0 flex items-center justify-center text-cyan-100 text-xs tracking-[0.25em] uppercase">
-              Waking
-            </span>
-          </div>
-          <span className="icedragon-hint mt-4">{copy.sub}</span>
-        </div>
-      )}
-
-      {/* Flight banner */}
-      {showFlight && (
-        <div className="absolute top-[10%] left-0 right-0 z-20 text-center px-6 pointer-events-none">
-          <div className="icedragon-banner">The dragon takes flight</div>
-          <div className="icedragon-hint mt-3">{copy.sub}</div>
-        </div>
-      )}
-
-      {/* Awake banner (dismissible) */}
-      {awakeBanner && (
-        <div className="absolute top-[10%] left-0 right-0 z-20 text-center px-6 pointer-events-none">
-          <div className="icedragon-banner">The dragon is awake</div>
-          <div className="icedragon-hint mt-3">Hold it again to send it flying.</div>
-          <button
-            onClick={() => setAwakeBanner(false)}
-            className="pointer-events-auto mt-5 min-h-[44px] px-6 rounded-full bg-black/60 border border-cyan-400/40 text-cyan-100 text-sm tracking-widest uppercase hover:bg-cyan-400/20 inline-flex items-center gap-2"
-            style={{ touchAction: 'manipulation' }}
-          >
-            <IceGlyph size={16} />
-            Keep watching
-          </button>
-        </div>
-      )}
-
-      {/* PvP orb — plain circle, bottom-left, clear of the
-          altitude panel (bottom-right) and the back button. */}
-      <button
-        type="button"
-        aria-label="PvP — set the dragon on a friend"
-        onClick={() => { setPvpOpen((v) => !v); if (!pvpOpen) loadPvp(); }}
-        className="absolute bottom-6 left-4 z-30 flex h-16 w-16 items-center justify-center rounded-full border border-cyan-200/70 text-[11px] font-black tracking-widest text-white shadow-[0_10px_30px_rgba(0,0,0,0.55)]"
+      {/* Hunt HUD bottom centre, clear of joystick + ATTACK. */}
+      <div
+        className="pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 rounded-2xl border px-4 py-2 text-center"
         style={{
-          backgroundImage: `linear-gradient(rgba(4,40,60,0.4), rgba(4,40,60,0.4)), url(${ID_ORBS})`,
-          backgroundSize: 'cover', touchAction: 'manipulation',
+          bottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)',
+          width: 'min(430px, 54vw)',
+          borderColor: 'rgba(127,227,255,0.45)',
+          backgroundImage: `linear-gradient(rgba(2,14,24,0.82), rgba(2,14,24,0.82)), url(${PANEL})`,
+          backgroundSize: 'cover',
         }}
+        aria-live="polite"
       >
-        PvP
-      </button>
+        <div className="text-[11px] font-black tracking-[0.22em] text-cyan-100">
+          WAVE {hud.wave} · DRAKES {hud.aliveMinis} · FELLED {hud.kills}
+          {hud.bossDist != null ? ` · DRAGON ${hud.bossDist} m` : ''}
+        </div>
+        {hud.bossMax > 0 && (
+          <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/10">
+            <div className="h-full rounded-full bg-orange-400" style={{ width: `${bossFrac * 100}%` }} />
+          </div>
+        )}
+        {(deathNote || hud.message) && (
+          <div className="mt-1 text-[11px] font-semibold text-cyan-50/95">
+            {deathNote || hud.message}
+          </div>
+        )}
+        {hud.carrier && (
+          <div className="mt-1 text-[10px] font-bold tracking-wider text-red-300">
+            ANTI-LIFE: everything within 50 m is draining
+          </div>
+        )}
+      </div>
 
+      {/* PvP panel (Dec 25 system, preserved) — opens above the HUD. */}
       {pvpOpen && (
         <div
-          className="absolute bottom-24 left-4 z-30 max-h-[62vh] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-cyan-300/40 px-4 py-3 shadow-[0_18px_50px_rgba(0,0,0,0.65)]"
+          className="absolute left-1/2 z-30 max-h-[52vh] w-[min(22rem,calc(100vw-2rem))] -translate-x-1/2 overflow-y-auto rounded-2xl border border-cyan-300/40 px-4 py-3 shadow-[0_18px_50px_rgba(0,0,0,0.65)]"
           style={{
-            backgroundImage: `linear-gradient(rgba(2,12,22,0.82), rgba(2,12,22,0.82)), url(${ID_PANEL})`,
+            bottom: 'calc(env(safe-area-inset-bottom, 0px) + 132px)',
+            backgroundImage: `linear-gradient(rgba(2,12,22,0.88), rgba(2,12,22,0.88)), url(${PANEL})`,
             backgroundSize: 'cover', touchAction: 'pan-y',
           }}
         >
           <div
             className="text-sm font-black tracking-[0.2em]"
             style={{
-              backgroundImage: `url(${ID_LETTER})`, backgroundSize: 'cover',
+              backgroundImage: `url(${LETTER})`, backgroundSize: 'cover',
               WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent',
             }}
           >
@@ -459,7 +409,7 @@ export default function IceDragonPage() {
                   onClick={() => sendDragon(friend)}
                   className="min-h-[44px] shrink-0 rounded-full border border-cyan-200/60 px-3 text-[11px] font-black tracking-wider text-white disabled:opacity-40"
                   style={{
-                    backgroundImage: `linear-gradient(rgba(4,40,60,0.35), rgba(4,40,60,0.35)), url(${ID_ORBS})`,
+                    backgroundImage: `linear-gradient(rgba(4,40,60,0.35), rgba(4,40,60,0.35)), url(${ORBS})`,
                     backgroundSize: 'cover', touchAction: 'manipulation',
                   }}
                 >
@@ -480,14 +430,33 @@ export default function IceDragonPage() {
         </div>
       )}
 
-      {/* Altitude slider */}
-      {showPanel && (
+      <ControlsCore
+        world="ice-dragon"
+        accent={ACCENT}
+        onMove={(x, y) => { inputRef.current.x = x; inputRef.current.y = y; }}
+        onJump={() => { inputRef.current.jumpQueued = true; }}
+        viewMode={viewMode}
+        onToggleView={() => setViewMode((v) => toggleViewMode(v))}
+        onCharacterPick={setPickedId}
+        infoTitle="ICE DRAGON"
+        info={info}
+        columnBottom={24}
+      >
+        <OrbButton accent={ACCENT} art={ORBS} size={72} active={pvpOpen}
+          ariaLabel="PvP — set the dragon on a friend"
+          onClick={() => { setPvpOpen((v) => !v); if (!pvpOpen) loadPvp(); }}>
+          <OrbLabel>PvP</OrbLabel>
+        </OrbButton>
+        <OrbButton accent={ACCENT} art={ORBS} size={72} ariaLabel="Restart the hunt at wave 1"
+          onClick={() => { if (restartRef.current) restartRef.current(); }}>
+          <OrbLabel>REHUNT</OrbLabel>
+        </OrbButton>
         <div
-          className="absolute bottom-6 right-4 z-20 bg-black/60 border border-cyan-400/30 rounded-lg px-4 py-3 backdrop-blur-sm"
-          style={{ backgroundImage: `url(${ICE_TILE})`, backgroundSize: '128px 128px', backgroundBlendMode: 'overlay' }}
+          className="rounded-2xl border border-cyan-400/30 px-3 py-2"
+          style={{ backgroundImage: `linear-gradient(rgba(2,12,22,0.8), rgba(2,12,22,0.8)), url(${PANEL})`, backgroundSize: 'cover' }}
         >
-          <label htmlFor="alt-slider" className="block text-[11px] tracking-[0.25em] uppercase text-cyan-200 mb-2">
-            Flight height
+          <label htmlFor="alt-slider" className="block text-[10px] tracking-[0.22em] uppercase text-cyan-200">
+            Dragon flight height
           </label>
           <input
             id="alt-slider"
@@ -496,70 +465,18 @@ export default function IceDragonPage() {
             max={4000}
             value={altitude}
             onChange={handleAltitude}
-            className="w-[180px] accent-cyan-300 cursor-pointer min-h-[44px]"
+            className="w-[160px] accent-cyan-300 cursor-pointer min-h-[44px]"
             aria-label="Dragon flight height"
           />
         </div>
-      )}
-
-      {reducedMotion && (
-        <div className="absolute bottom-4 right-4 z-20 text-[10px] tracking-widest uppercase text-zinc-500 pointer-events-none">
-          Calm mode
-        </div>
-      )}
-
-      <style>{`
-        .icedragon-landing {
-          background:
-            radial-gradient(ellipse 60% 45% at 50% 38%, rgba(0,229,255,0.10), transparent 70%),
-            radial-gradient(ellipse 45% 35% at 72% 70%, rgba(80,220,255,0.08), transparent 70%),
-            radial-gradient(ellipse 50% 40% at 28% 72%, rgba(120,255,200,0.08), transparent 70%),
-            linear-gradient(rgba(1,10,20,0.55), rgba(1,1,3,0.92));
-        }
-        .icedragon-title {
-          font-size: clamp(1.8rem, 8.5vw, 3.6rem);
-          letter-spacing: 0.3em;
-          text-indent: 0.3em;
-          text-shadow: 0 0 18px rgba(0,229,255,0.85), 0 0 46px rgba(140,255,255,0.5);
-          animation: icedragon-float 4.5s ease-in-out infinite;
-        }
-        .icedragon-ticker {
-          font-size: clamp(0.85rem, 3.5vw, 1.15rem);
-          letter-spacing: 0.3em;
-          text-indent: 0.3em;
-          color: #c9f6ff;
-          text-shadow: 0 0 12px rgba(0,229,255,0.7);
-          animation: icedragon-pulse 1.6s ease-in-out infinite;
-        }
-        .icedragon-hint {
-          font-size: clamp(0.8rem, 3.2vw, 1.1rem);
-          letter-spacing: 0.25em;
-          text-indent: 0.25em;
-          color: #aef6ff;
-          text-shadow: 0 0 12px rgba(0,229,255,0.8);
-          animation: icedragon-hintfade 9s forwards;
-        }
-        .icedragon-banner {
-          font-size: clamp(1.2rem, 5vw, 2.2rem);
-          letter-spacing: 0.3em;
-          text-indent: 0.3em;
-          color: #eaffff;
-          text-shadow: 0 0 16px rgba(0,229,255,0.9), 0 0 44px rgba(255,255,255,0.5);
-        }
-        @keyframes icedragon-float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
-        @keyframes icedragon-pulse { 0%,100% { opacity: 0.45; } 50% { opacity: 1; } }
-        @keyframes icedragon-hintfade { 0%,70% { opacity: 1; } 100% { opacity: 0.35; } }
-        @media (prefers-reduced-motion: reduce) {
-          .icedragon-title, .icedragon-ticker { animation: none; }
-        }
-      `}</style>
-      {/* Safari bottom-bar clearance */}
-      <div aria-hidden="true" className="player-clear" />
+      </ControlsCore>
+      <span hidden data-picked-character={pickedId || ''} />
+      <AttackOrbCombat {...combatHudProps(combat, { bottom: 162, right: 16 })} />
       <AchievementBanner
         achievementKey={celebrateKey}
         show={!!celebrateKey}
         onDismiss={() => setCelebrateKey(null)}
       />
-    </div>
+    </main>
   );
 }
