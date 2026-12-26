@@ -210,7 +210,7 @@ t('duat Ground() has no scratched ref', !fnBody(duat, 'Ground').includes('scratc
 const ABSENT = [
   ['Star Wars landmarks (worker refused)', 'app/star-wars/landmarks.js'],
   ['Ghost Rider (no metal structure)', 'app/ghost-rider/world3d.js'],
-  ['Life (2D canvas, no surface)', 'app/life/canvas.js'],
+  ['Life 3D world (catalog life wraps, not scratched)', 'components/life/LifeWorld.jsx'],
   ['Anti-Life (2D canvas, no surface)', 'app/anti-life/canvas.js'],
   ['ARES prison (bars are blue energy)', 'app/ares/prison/world3d.jsx'],
   ['Fortress of Solitude (vault UI, no 3D scene)', 'app/fortress-of-solitude/page.tsx'],

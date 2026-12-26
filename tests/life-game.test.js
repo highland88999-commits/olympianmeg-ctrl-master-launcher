@@ -195,18 +195,20 @@ function stripComments(src) {
   t('game.js: no telemetry/fetch', !/central_telemetry|phone.?home|fetch\(|supabase|https?:\/\//i.test(gcode));
   t('game.js: exports pure logic', /export function (levelParams|createGame|stepGame|spawnBlocker)/.test(gameSrc));
 
-  const canvasSrc = readFileSync('app/life/canvas.js', 'utf8');
-  t('canvas: tick hook', /opts\.tick/.test(canvasSrc));
-  t('canvas: overlay hook', /opts\.overlay/.test(canvasSrc));
-  t('canvas: game HUD passthrough', /getGameHud/.test(canvasSrc));
-  t('canvas: pilot gates camera drag', /state\.playing/.test(canvasSrc));
+  // Dec 26 2026: Life converted to a 3D game — the 2D canvas
+  // renderer is gone, the matrix + pilot stand in a Three.js space.
+  const worldSrc = readFileSync('components/life/LifeWorld.jsx', 'utf8');
+  t('3d world: three scene', /WebGLRenderer/.test(worldSrc) && /TorusGeometry/.test(worldSrc));
+  t('3d world: pilot wired into the scene', /createPilot/.test(worldSrc));
+  t('3d world: matrix bodies keep bodyAngle sync', /bodyPose/.test(worldSrc));
+  t('3d world: drag tilt gated while flying', /pilot\.playing/.test(worldSrc));
 
   const pageSrc = readFileSync('app/life/page.jsx', 'utf8');
   t('page: procedurally generates its matrix per visit', /createProceduralMatrix\(\)/.test(pageSrc));
   t('page: the old fixed seed is gone', !/createMatrix\(20260927\)/.test(pageSrc));
   t('page: generated seed is shown in the HUD', /SEED:/.test(pageSrc) && /s\.seed/.test(pageSrc));
-  t('page: pilot wired', /createPilot/.test(pageSrc));
-  t('page: play button', /Pilot the spark/.test(pageSrc));
+  t('page: pilot wired through the 3D world', /LifeWorld/.test(pageSrc));
+  t('page: play orb', /PILOT/.test(pageSrc) && /guide your spark/.test(pageSrc));
   t('page: game-over panel', /Fly again/.test(pageSrc));
   t('page: hull pips', /Hull/.test(pageSrc));
 }

@@ -40,6 +40,13 @@ const nextConfig = {
         permanent: true,
       },
       {
+        // Merlin, Dec 26 2026 wrote /training-grounds (plural);
+        // the ground's route is singular. Land his spelling on it.
+        source: '/training-grounds',
+        destination: '/training-ground',
+        permanent: true,
+      },
+      {
         source: '/portal-room',
         destination: '/?concourse=1&portals3d=1',
         permanent: true,
