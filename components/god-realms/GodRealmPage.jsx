@@ -22,10 +22,9 @@
 // Themed per god by catalogued graphics: <slug>-sky/-ground/
 // -centrepiece/-border.jpg (public/textures/god-planets).
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import CharacterDroneSwarm from '@/components/drones/CharacterDroneSwarm'; // drones follow the character in world (Dec 23 2026)
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Text } from '@react-three/drei';
 import * as THREE from 'three';
 import OrbButton from '@/components/world/OrbButton';
 import { useHorseMount, HorseOrbs, HorseFigureR3F } from '@/components/horse/HorseMount';
@@ -54,6 +53,7 @@ import {
 import {
   GOD_REALM_LIGHTING,
   godGlowForDistance,
+  godGlowT,
   godGlowWrap,
   godHaloOpacity,
 } from '@/lib/god-realms/glow';
@@ -92,6 +92,74 @@ function makeHaloTexture() {
   return tex;
 }
 
+// Portal title wrap (Merlin Dec 26 2026): NO archway over the
+// doorway. Every portal title in every god realm wears ONE
+// unified graphic — the shared gold shimmer — clipped into the
+// letters, with the god's accent glow behind it, so it stands
+// out in every realm and reads from spawn distance. The title
+// material brightness rides the same distance glow law as the
+// frame (floor near, max moving away, fog off).
+export const PORTAL_TITLE_WRAP = '/textures/god-planets/shared-portal-shimmer.jpg';
+function makeTitleTexture(title, accent) {
+  const font = '900 120px system-ui, -apple-system, sans-serif';
+  const meas = document.createElement('canvas').getContext('2d');
+  meas.font = font;
+  const textW = Math.ceil(meas.measureText(title).width);
+  const w = textW + 160;
+  const h = 220;
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const draw = (img) => {
+    const g = canvas.getContext('2d');
+    g.clearRect(0, 0, w, h);
+    g.font = font;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    // God-accent glow passes behind the letters.
+    g.shadowColor = accent;
+    g.shadowBlur = 42;
+    g.fillStyle = accent;
+    for (let i = 0; i < 3; i += 1) g.fillText(title, w / 2, h / 2);
+    g.shadowBlur = 0;
+    // Letters filled with the unified graphic.
+    const off = document.createElement('canvas');
+    off.width = w; off.height = h;
+    const og = off.getContext('2d');
+    if (img) {
+      // Mirrored tiling so the graphic never seams inside a letter.
+      const tile = 220;
+      for (let x = 0, col = 0; x < w; x += tile, col += 1) {
+        og.save();
+        if (col % 2 === 1) { og.translate(x + tile, 0); og.scale(-1, 1); og.drawImage(img, 0, 0, tile, h); }
+        else og.drawImage(img, x, 0, tile, h);
+        og.restore();
+      }
+    } else {
+      og.fillStyle = '#ffe9a8';
+      og.fillRect(0, 0, w, h);
+    }
+    og.globalCompositeOperation = 'destination-in';
+    og.font = font;
+    og.textAlign = 'center';
+    og.textBaseline = 'middle';
+    og.fillText(title, w / 2, h / 2);
+    g.drawImage(off, 0, 0);
+    // Bright rim so the wrap reads against any sky.
+    g.lineWidth = 3;
+    g.strokeStyle = 'rgba(255,244,214,0.9)';
+    g.strokeText(title, w / 2, h / 2);
+    tex.needsUpdate = true;
+  };
+  draw(null);
+  const img = new Image();
+  img.onload = () => draw(img);
+  img.src = PORTAL_TITLE_WRAP;
+  return { tex, aspect: w / h };
+}
+
 function GodPortal({ portal, videoTex, borderTex, accent, onFrameMaterial, onTapPortal, shimmerTex, haloTex, thresholdTex, columnTex }) {
   const half = PORTAL_WIDTH / 2;
   const frameMat = (key) => (mat) => { if (mat) onFrameMaterial(portal.key, key, mat); };
@@ -99,6 +167,10 @@ function GodPortal({ portal, videoTex, borderTex, accent, onFrameMaterial, onTap
     ? { map: borderTex, emissiveMap: borderTex, emissive: '#ffffff', emissiveIntensity: 0.6, roughness: 0.45, metalness: 0.35 }
     : { color: accent, emissive: accent, emissiveIntensity: 0.55, roughness: 0.4, metalness: 0.6 };
   const tap = (e) => { e.stopPropagation(); onTapPortal(portal); };
+  const titleTex = useMemo(() => makeTitleTexture(portal.title, accent), [portal.title, accent]);
+  useEffect(() => () => titleTex.tex.dispose(), [titleTex]);
+  const titleH = Math.min(1.7, 14 / titleTex.aspect);
+  const titleW = titleH * titleTex.aspect;
   return (
     <group position={[portal.x, 0, portal.z]} rotation={[0, portal.ry, 0]}>
       <mesh position={[0, 0.09, 0]}>
@@ -120,11 +192,7 @@ function GodPortal({ portal, videoTex, borderTex, accent, onFrameMaterial, onTap
           <spriteMaterial ref={frameMat('halo')} map={haloTex} color={accent} transparent opacity={0.2} depthWrite={false} blending={THREE.AdditiveBlending} fog={false} />
         </sprite>
       )}
-      {/* Portal arch trim over the lintel, on the glow ramp. */}
-      <mesh position={[0, PORTAL_HEIGHT + 0.17, 0.1]} onClick={tap}>
-        <torusGeometry args={[half + 0.35, 0.16, 10, 32, Math.PI]} />
-        <meshStandardMaterial ref={frameMat('arch')} {...borderProps} />
-      </mesh>
+      {/* No archway over the portal (Merlin Dec 26 2026). */}
       <mesh position={[-half, PORTAL_HEIGHT / 2, 0]} onClick={tap}>
         <boxGeometry args={[0.35, PORTAL_HEIGHT, 0.35]} />
         <meshStandardMaterial ref={frameMat('left')} {...borderProps} />
@@ -157,19 +225,15 @@ function GodPortal({ portal, videoTex, borderTex, accent, onFrameMaterial, onTap
           <meshBasicMaterial map={videoTex} side={THREE.DoubleSide} toneMapped={false} fog={false} />
         </mesh>
       )}
-      <Suspense fallback={null}>
-        <Text
-          position={[0, PORTAL_HEIGHT + 1.4, 0]}
-          fontSize={1.5}
-          color="#ffe9a8"
-          anchorX="center"
-          anchorY="middle"
-          outlineWidth={0.06}
-          outlineColor="#3a2503"
-        >
-          {portal.title}
-        </Text>
-      </Suspense>
+      {haloTex && (
+        <sprite position={[0, PORTAL_HEIGHT + 1.15, -0.35]} scale={[titleW * 1.2, 3.4, 1]}>
+          <spriteMaterial ref={frameMat('titleHalo')} map={haloTex} color={accent} transparent opacity={0.3} depthWrite={false} blending={THREE.AdditiveBlending} fog={false} />
+        </sprite>
+      )}
+      <mesh position={[0, PORTAL_HEIGHT + 1.15, 0.05]} onClick={tap}>
+        <planeGeometry args={[titleW, titleH]} />
+        <meshBasicMaterial ref={frameMat('title')} map={titleTex.tex} transparent side={THREE.DoubleSide} depthWrite={false} fog={false} toneMapped={false} />
+      </mesh>
     </group>
   );
 }
@@ -316,12 +380,18 @@ function GodRealmScene({ god, slug, accent, portals, playerRef, inputRef, onEnte
     for (const portal of portals) {
       const d = Math.hypot(portal.x - p.x, portal.z - p.z);
       const glow = borderGlowForDistance(d);
-      for (const part of ['plinth', 'left', 'right', 'lintel', 'arch']) {
+      for (const part of ['plinth', 'left', 'right', 'lintel']) {
         const mat = frameMatsRef.current.get(`${portal.key}:${part}`);
         if (mat) mat.emissiveIntensity = glow;
       }
       const haloMat = frameMatsRef.current.get(`${portal.key}:halo`);
       if (haloMat) haloMat.opacity = godHaloOpacity(d);
+      // Title glow: same distance law — brighter moving away,
+      // so titles read across the ring from spawn.
+      const titleMat = frameMatsRef.current.get(`${portal.key}:title`);
+      if (titleMat) titleMat.color.setScalar(0.85 + 0.5 * godGlowT(d));
+      const titleHaloMat = frameMatsRef.current.get(`${portal.key}:titleHalo`);
+      if (titleHaloMat) titleHaloMat.opacity = godHaloOpacity(d) * 1.15;
     }
   });
 
