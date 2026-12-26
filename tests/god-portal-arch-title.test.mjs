@@ -17,6 +17,8 @@ ok(src.includes("PORTAL_TITLE_WRAP = '/textures/god-planets/shared-portal-shimme
 ok(src.includes("destination-in"), 'graphic clipped into letters');
 ok(src.includes('col % 2 === 1'), 'mirrored tiling in letters');
 ok(src.includes('shadowColor = accent'), 'god accent glow behind title');
+ok(src.includes('createRadialGradient') && src.includes("rgba(3,5,10,0)"), 'frameless feathered backing behind title words');
+ok(!src.includes('strokeRect'), 'backing has no frame');
 ok(src.includes("frameMat('title')") && src.includes('godGlowT(d)'), 'title brightness on distance law');
 ok(src.includes("frameMat('titleHalo')"), 'title halo glow');
 ok(src.includes('fog={false} toneMapped={false}'), 'title reads from distance (no fog dimming)');

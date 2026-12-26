@@ -207,14 +207,20 @@ export default function CharacterPicker({ surface, onPick, accent = '#ffffff', s
             background: 'rgba(8,9,13,0.94)', border: `1px solid ${border}`,
             borderRadius: 12, padding: 10,
           } : {
-            // Viewport-safe sheet (Merlin Dec 20: selection went
-            // off screen — orb hosts sit at the left edge and a
-            // right-anchored panel painted past it). Fixed,
-            // centred, safe-area bounded, scrolls inside.
-            position: 'fixed', left: '50%', top: '50%',
-            transform: 'translate(-50%, -50%)', zIndex: 9000,
-            width: 'min(360px, calc(100vw - 24px))',
-            maxHeight: 'calc(100dvh - 48px)', overflowY: 'auto',
+            // Between the functions (Merlin Dec 26 2026, his
+            // red outline): the sheet lives in the clear middle
+            // band — clear of the left orb column (MESSAGE/
+            // DIRECTORY/F99 MAP/LOBBY/NEXUS, left 14..70), the
+            // right column (INFO/PACK/GRAPPLE/1ST), the top
+            // STATS/INFO row and the bottom joystick/JUMP row.
+            // Same law as the ControlsCore INFO overlay
+            // (84px columns, top 118). Scrolls inside; the
+            // roster grid below drops to 2 columns at phone
+            // width instead of painting over the buttons.
+            position: 'fixed', left: '50%', top: 118,
+            transform: 'translateX(-50%)', zIndex: 9000,
+            width: 'min(360px, calc(100vw - 168px))',
+            maxHeight: 'calc(100dvh - 238px)', overflowY: 'auto',
             overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch',
             background: 'rgba(8,9,13,0.97)', border: `1px solid ${border}`,
             borderRadius: 16, padding: 12,
@@ -279,7 +285,7 @@ export default function CharacterPicker({ surface, onPick, accent = '#ffffff', s
           )}
 
           <div style={{
-            display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6,
+            display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(88px, 1fr))', gap: 6,
           }}>
             {listEmbodiments().map((e) => (
               <CharacterToken

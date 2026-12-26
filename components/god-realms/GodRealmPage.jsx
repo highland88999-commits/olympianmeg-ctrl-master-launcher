@@ -118,6 +118,22 @@ function makeTitleTexture(title, accent) {
     g.font = font;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
+    // Frameless backing (Merlin Dec 26 2026): a soft dark wash
+    // feathered to nothing at its edges — no frame, no hard
+    // border — behind the words so the title reads against
+    // every realm's sky, bright or busy.
+    g.save();
+    g.translate(w / 2, h / 2);
+    g.scale(1, (h * 0.46) / Math.max(1, w / 2));
+    const wash = g.createRadialGradient(0, 0, 0, 0, 0, w / 2);
+    wash.addColorStop(0, 'rgba(3,5,10,0.85)');
+    wash.addColorStop(0.72, 'rgba(3,5,10,0.72)');
+    wash.addColorStop(1, 'rgba(3,5,10,0)');
+    g.fillStyle = wash;
+    g.beginPath();
+    g.arc(0, 0, w / 2, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
     // God-accent glow passes behind the letters.
     g.shadowColor = accent;
     g.shadowBlur = 42;

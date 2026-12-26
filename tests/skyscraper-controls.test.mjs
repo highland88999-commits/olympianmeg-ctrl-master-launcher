@@ -40,7 +40,9 @@ test('release resets anchor and velocity', () => {
 test('picker panel is viewport-safe fixed sheet with close', () => {
   const src = readFileSync(new URL('../components/characters/CharacterPicker.jsx', import.meta.url), 'utf8');
   assert.match(src, /position: 'fixed'/);
-  assert.match(src, /calc\(100vw - 24px\)/);
+  assert.match(src, /calc\(100vw - 168px\)/, 'panel fits between the orb columns, never over buttons');
+  assert.match(src, /top: 118/, 'panel clears the top STATS/INFO row');
+  assert.match(src, /calc\(100dvh - 238px\)/, 'panel clears the bottom joystick/JUMP row');
   assert.match(src, /Close character selection/);
   assert.doesNotMatch(src, /right: 0,\s*\n\s*width: 'min\(330px/);
 });
