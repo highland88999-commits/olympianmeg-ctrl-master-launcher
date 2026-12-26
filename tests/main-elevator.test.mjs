@@ -18,17 +18,20 @@ import {
 import { GOD_MENUS } from '../lib/god-menus.js';
 
 const EXPECTED = {
-  Annwn: ['/annwn', '/aquarium', '/atlantis', '/flying-dutchman', '/perfect-storm', '/abyssal-voyage', '/tidal-rush', '/water-slide', '/battleship', '/aethelgard', '/swamp-run', '/blade-runner', '/earth-2', '/jupiter-2'],
-  Aphrodite: ['/heaven', '/agora'],
-  Apollo: ['/music', '/live-recordings', '/social-media-cheat-code', '/light-particle-engine', '/hyperion-gravitas', '/maestro'],
+  Annwn: ['/annwn', '/aquarium', '/atlantis-2', '/flying-dutchman', '/perfect-storm', '/abyssal-voyage', '/tidal-rush', '/water-slide', '/battleship', '/aethelgard', '/swamp-run', '/blade-runner', '/earth-2', '/jupiter-2'],
+  Aphrodite: ['/agora', '/magic-mirror'],
+  Apollo: ['/holoframe', '/music', '/live-recordings', '/social-media-cheat-code', '/light-particle-engine', '/hyperion-gravitas', '/maestro', '/to-infinity-and-beyond', '/convergence', '/pearl', '/northern-lights'],
   Ares: ['/colosseum', '/kombat', '/enyo', '/hollow-earth', '/star-wars', '/middle-earth', '/raptor-rush', '/chess', '/hamunaptra', '/alien', '/predator', '/alien-predator', '/zeus-v-hades', '/hawkins'],
-  Athena: ['/venus-wifi'],
-  Dionysus: ['/earth-3', '/earth-4', '/mars-1', '/mars-2', '/jupiter-1'],
-  Hermes: ['/hermes', '/store', '/fortress-of-solitude', '/greeting-globes'],
+  Artemis: ['/argo', '/starforge', '/neon-void', '/omega-pinball', '/dk-hero', '/orbital-ascent', '/astra', '/starblood', '/tornado', '/arachnid-weaver'],
+  Athena: ['/venus-wifi', '/order-67'],
+  Dionysus: ['/earth-3', '/earth-4', '/mars-1', '/mars-2', '/jupiter-1', '/nova', '/sun-base'],
+  Diyu: ['/omega-500'],
+  Hermes: ['/alexandria', '/hermes', '/store', '/fortress-of-solitude', '/greeting-globes', '/keepsakes', '/museum'],
+  Utilities: ['/notepad', '/calculator', '/calendar', '/compass', '/earth-bolt', '/hygieia'],
 };
-const EMPTY = ['Artemis', 'Diyu', 'Duat', 'Hades', 'Helheim', 'Hell',
-  'Hephaestus', 'Hestia', 'Kur', 'Mictlan', 'Naraka', 'Nav', 'Orun',
-  'Plutus', 'Utilities', 'Xibalba', 'Yomi'];
+const EMPTY = ['Duat', 'Hades', 'Helheim', 'Hell', 'Hephaestus',
+  'Hestia', 'Kur', 'Mictlan', 'Naraka', 'Nav', 'Orun', 'Plutus',
+  'Xibalba', 'Yomi'];
 
 test('register: 24 gods once, max 14, placements exact, empty gods empty', () => {
   assert.equal(PLANET_PORTALS.length, 24);
@@ -41,8 +44,8 @@ test('register: 24 gods once, max 14, placements exact, empty gods empty', () =>
     assert.equal(portalsOnPlanet(god).length, 0, `${god} empty after clear`);
     assert.equal(godRealmPortals(god.toUpperCase()).length, 0, god);
   }
-  assert.equal(PLACED_PORTAL_COUNT, 46);
-  assert.equal(RENDERABLE_PORTAL_COUNT, 44);
+  assert.equal(PLACED_PORTAL_COUNT, 74);
+  assert.equal(RENDERABLE_PORTAL_COUNT, 71);
 });
 
 test('no route on two planets; every rendered route exists on disk', () => {
@@ -58,11 +61,11 @@ test('no route on two planets; every rendered route exists on disk', () => {
       assert.equal(portal.key, slug);
     }
   }
-  assert.equal(seen.size, 44);
+  assert.equal(seen.size, 71);
 });
 
-test('earth-3 and mars-1 placed but held: no route, never rendered', () => {
-  assert.deepEqual([...PLACED_NO_ROUTE], ['/earth-3', '/mars-1']);
+test('earth-3, mars-1, keepsakes placed but held: no route, never rendered', () => {
+  assert.deepEqual([...PLACED_NO_ROUTE], ['/earth-3', '/mars-1', '/keepsakes']);
   for (const route of PLACED_NO_ROUTE) {
     const slug = route.slice(1);
     const hasPage = ['page.jsx', 'page.tsx', 'page.js'].some((f) =>
@@ -73,14 +76,16 @@ test('earth-3 and mars-1 placed but held: no route, never rendered', () => {
   const dionysus = PLANET_PORTALS.find((p) => p.god === 'Dionysus');
   assert.deepEqual([...dionysus.heldNoRoute], ['/earth-3', '/mars-1']);
   assert.deepEqual(dionysus.portals.map((p) => p.route),
-    ['/earth-4', '/mars-2', '/jupiter-1']);
+    ['/earth-4', '/mars-2', '/jupiter-1', '/nova', '/sun-base']);
+  const hermes = PLANET_PORTALS.find((p) => p.god === 'Hermes');
+  assert.deepEqual([...hermes.heldNoRoute], ['/keepsakes']);
 });
 
 test('portal clear: god-realm portals come only from the register', () => {
   // Sports Complex entrance cleared from Ares; menus intact.
   assert.ok(!godRealmPortals('ARES').some((p) => p.key === 'sports-complex'));
   assert.equal(godRealmPortals('ARES').length, 14);
-  assert.equal(godRealmPortals('APOLLO').length, 6);
+  assert.equal(godRealmPortals('APOLLO').length, 11);
   assert.equal(GOD_MENUS.length, 24);
   assert.ok(GOD_MENUS.find((m) => m.god === 'ARES').satellites.includes('sports-complex'),
     'GOD_MENUS untouched — programs stay reachable');
