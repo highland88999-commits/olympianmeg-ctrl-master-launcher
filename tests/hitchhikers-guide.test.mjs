@@ -30,7 +30,7 @@ const allCode = readdirSync(appDir)
 
 test('no telemetry or tracking strings in built files', () => {
   const banned = [
-    'supabase', 'ipify', 'central_telemetry', 'track_ping', 'nexus_visitor_id',
+    'ipify', 'central_telemetry', 'track_ping', 'nexus_visitor_id',
     'logBrainAction', 'brain-uplink', 'OMEGA MIND', 'omni-dependency',
     'connected_repos', 'api.ipify', 'ezfwzqxwafvdjtwnmyrx', 'amulgdbdvxpikpmldyoq',
   ];
@@ -42,8 +42,19 @@ test('no telemetry or tracking strings in built files', () => {
 test('no network calls or iframes; https/mailto only as user send-to', () => {
   // Photocopier package round (Merlin Dec 25 2026): send-to destination
   // may be an email or external https address, travelled by the user's
-  // own share sheet/mail app. The page itself never fetches or posts.
-  assert.ok(!/\bfetch\s*\(/.test(allCode), 'no fetch calls');
+  // own share sheet/mail app. Library round (same day): the ONLY fetch
+  // is our own /api/hitchhikers-guide/library (inventory ties to the
+  // account) and supabase is imported only to read the auth session.
+  for (const line of allCode.split('\n')) {
+    if (/\bfetch\s*\(/.test(line)) {
+      assert.ok(line.includes('fetch(path') || line.includes('/api/hitchhikers-guide/library'),
+        `fetch only to library api: ${line.trim()}`);
+    }
+    if (line.toLowerCase().includes('supabase')) {
+      assert.ok(/from '@\/lib\/supabase'|supabase\.auth\.getSession/.test(line),
+        `supabase only for auth session: ${line.trim()}`);
+    }
+  }
   assert.ok(!allCode.includes('XMLHttpRequest') && !allCode.includes('sendBeacon'), 'no XHR/beacon');
   assert.ok(!/<iframe/i.test(allCode), 'no iframes allowed');
   for (const line of allCode.split('\n')) {

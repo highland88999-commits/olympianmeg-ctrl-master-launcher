@@ -15,8 +15,14 @@
 // them as a zip of actual duplicate files, Record a showcase clip,
 // Send to an email / @friend / external address, declare gift gold on
 // the package (declared only - no gold moves until the wallet gift
-// system exists). three.js 3D view over pure orbital physics; files
-// stay on the device, sending rides the user's share sheet/mail app.
+// system exists). Library round (Merlin, Dec 25 2026): stock the
+// hole with a quantity ("I have 8 tomatoes"), every copy gets its
+// own SKU, share the listing to friends / Agora / Alexandria, and
+// each transaction makes the black hole spit one copy out and
+// notify the seller (SQL staged, not run - honest offline until
+// Merlin green-lights it). three.js 3D view over pure orbital
+// physics; files stay on the device, sending rides the user's
+// share sheet/mail app.
 "use client";
 
 import { useEffect, useRef, useState } from 'react';
@@ -54,6 +60,7 @@ import {
   showcaseFileName,
   MAX_RECORD_SECONDS,
 } from './photocopier-package.js';
+import { supabase } from '@/lib/supabase';
 import {
   INTERCEPTOR_GREEN,
   INTERCEPTOR_TAGLINE,
@@ -135,6 +142,15 @@ export default function HitchhikersGuidePage() {
   const [giftGold, setGiftGold] = useState('');
   const [packStatus, setPackStatus] = useState('');
   const [recording, setRecording] = useState(0); // seconds left, 0 = idle
+  // Photocopier library: stock, share, spit out.
+  const [libTitle, setLibTitle] = useState('');
+  const [libKind, setLibKind] = useState('physical');
+  const [libQty, setLibQty] = useState('8');
+  const [libPrice, setLibPrice] = useState('');
+  const [libDest, setLibDest] = useState({ friends: false, agora: true, alexandria: false });
+  const [libStatus, setLibStatus] = useState('');
+  const [myListings, setMyListings] = useState([]);
+  const [shelf, setShelf] = useState([]); // Agora/Alexandria public shelf
   const [clip, setClip] = useState(null); // {blob, name, url, seconds}
   const lastManifestRef = useRef(null);
   const [reducedMotion, setReducedMotion] = useState(false);
@@ -477,6 +493,87 @@ export default function HitchhikersGuidePage() {
     setPackStatus('Recording the print run — tap REC again to stop.');
   }
 
+  async function libraryToken() {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      return session?.access_token || null;
+    } catch { return null; }
+  }
+
+  async function libraryCall(path, opts = {}) {
+    const token = await libraryToken();
+    const res = await fetch(path, {
+      ...opts,
+      cache: 'no-store',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, data };
+  }
+
+  async function loadLibrary() {
+    const [mine, agora, alexandria] = await Promise.all([
+      libraryCall('/api/hitchhikers-guide/library?destination=mine'),
+      libraryCall('/api/hitchhikers-guide/library?destination=agora'),
+      libraryCall('/api/hitchhikers-guide/library?destination=alexandria'),
+    ]);
+    if (agora.data?.offline) {
+      setLibStatus('Library not connected yet — its SQL is staged, waiting on Merlin. Stocking opens when it runs.');
+      return;
+    }
+    if (mine.ok) setMyListings(mine.data.listings || []);
+    const seen = new Set();
+    setShelf([...(agora.data.listings || []), ...(alexandria.data.listings || [])]
+      .filter((l) => !seen.has(l.id) && seen.add(l.id)));
+  }
+
+  async function stockLibrary() {
+    const title = libTitle.trim() || (asset ? asset.name.replace(/\.[a-z0-9]+$/i, '') : '');
+    if (!title) { setLibStatus('Name it first — "Tomatoes", say.'); return; }
+    const token = await libraryToken();
+    if (!token) { setLibStatus('Sign in to stock your library — inventory ties to your account.'); return; }
+    setLibStatus('Printing copies into the hole…');
+    const destinations = Object.keys(libDest).filter((d) => libDest[d]);
+    const { ok, data } = await libraryCall('/api/hitchhikers-guide/library', {
+      method: 'POST',
+      body: JSON.stringify({
+        title, kind: libKind, quantity: Number(libQty),
+        price_gold: libPrice === '' ? 0 : Number(libPrice),
+        destinations,
+        asset_kind: asset ? asset.kind : 'other',
+        original_name: asset ? asset.name : null,
+      }),
+    });
+    setLibStatus(ok ? data.message : (data.error || 'Stocking failed.'));
+    if (ok) loadLibrary();
+  }
+
+  // The hole visibly spits: reverse gravity burst, then restore.
+  function spitVisual() {
+    if (gravityReversedRef.current) return;
+    toggleReverseGravity();
+    setTimeout(() => { if (gravityReversedRef.current) toggleReverseGravity(); }, 2600);
+  }
+
+  async function buyListing(listing) {
+    const token = await libraryToken();
+    if (!token) { setLibStatus('Sign in to buy — the copy is stamped to your account.'); return; }
+    setLibStatus(`Asking the hole for a ${listing.title}…`);
+    const { ok, data } = await libraryCall('/api/hitchhikers-guide/library', {
+      method: 'PATCH',
+      body: JSON.stringify({
+        item_id: listing.id, action: 'buy',
+        idempotency_key: `spit-${listing.id}-${Date.now()}`,
+      }),
+    });
+    if (ok) spitVisual();
+    setLibStatus(ok ? data.message : (data.error || 'The hole would not spit.'));
+    loadLibrary();
+  }
+
   function toggleReverseGravity() {
     const world = worldRef.current;
     const sign = world ? toggleGravity(world) : gravityReversedRef.current ? 1 : -1;
@@ -694,6 +791,95 @@ export default function HitchhikersGuidePage() {
             {packStatus && (
               <div className="text-[11px] text-zinc-100 mt-3" role="status">{packStatus}</div>
             )}
+
+            <div className="mt-5 pt-4" style={{ borderTop: '1px solid rgba(125,255,154,0.35)' }}>
+              <div className="text-sm font-bold tracking-[0.3em] uppercase" style={{ color: '#ffd700' }}>
+                Library
+              </div>
+              <div className="text-[11px] text-zinc-200 mt-1">
+                Say how many you have — the hole holds them, each copy with its own SKU.
+                Every sale spits one out and notifies you. 8 tomatoes? Stock 8, share to Agora.
+              </div>
+              <label className="block text-[10px] tracking-[0.25em] uppercase text-zinc-300 mt-3">
+                What are you stocking?
+                <input
+                  type="text" value={libTitle} placeholder={asset ? asset.name : 'Tomatoes'}
+                  onChange={(e) => setLibTitle(e.target.value)}
+                  className="mt-1 w-full rounded-full px-4 py-2 text-center text-sm text-white outline-none"
+                  style={{ background: 'rgba(10,8,2,0.85)', border: '1px solid rgba(255,215,0,0.6)' }}
+                />
+              </label>
+              <div className="flex items-center justify-center gap-3 mt-3">
+                <label className="text-[10px] tracking-[0.25em] uppercase text-zinc-300">
+                  I have
+                  <input
+                    type="number" min="1" max="999" inputMode="numeric" value={libQty}
+                    onChange={(e) => setLibQty(e.target.value)}
+                    className="mt-1 w-24 rounded-full px-3 py-2 text-center text-base text-white outline-none block"
+                    style={{ background: 'rgba(10,8,2,0.85)', border: '1px solid rgba(255,215,0,0.6)' }}
+                  />
+                </label>
+                <label className="text-[10px] tracking-[0.25em] uppercase text-zinc-300">
+                  Gold each
+                  <input
+                    type="number" min="0" inputMode="numeric" value={libPrice} placeholder="0 = free"
+                    onChange={(e) => setLibPrice(e.target.value)}
+                    className="mt-1 w-24 rounded-full px-3 py-2 text-center text-base text-white outline-none block"
+                    style={{ background: 'rgba(10,8,2,0.85)', border: '1px solid rgba(255,215,0,0.6)' }}
+                  />
+                </label>
+                <Orb
+                  label={libKind === 'physical' ? 'Physical' : 'Digital'}
+                  accent="#ffd700" size={62}
+                  onClick={() => setLibKind((k) => (k === 'physical' ? 'digital' : 'physical'))}
+                />
+              </div>
+              <div className="text-[10px] tracking-[0.25em] uppercase text-zinc-300 mt-3">Share to</div>
+              <div className="flex items-center justify-center gap-3 mt-2">
+                <Orb label="Friends" accent="#66e0ff" size={62} active={libDest.friends}
+                  onClick={() => setLibDest((d) => ({ ...d, friends: !d.friends }))} />
+                <Orb label="Agora" accent="#ffd700" size={62} active={libDest.agora}
+                  onClick={() => setLibDest((d) => ({ ...d, agora: !d.agora }))} />
+                <Orb label="Alexandria" accent="#ff8dff" size={62} active={libDest.alexandria}
+                  onClick={() => setLibDest((d) => ({ ...d, alexandria: !d.alexandria }))} />
+              </div>
+              <div className="flex items-center justify-center gap-3 mt-4">
+                <Orb label="Stock" accent="#7dff9a" size={68} onClick={stockLibrary}>
+                  <span aria-hidden="true" style={{ fontSize: 15, lineHeight: 1 }}>&#9673;</span>
+                </Orb>
+                <Orb label="Shelf" accent="#66e0ff" size={68} onClick={loadLibrary}>
+                  <span aria-hidden="true" style={{ fontSize: 15, lineHeight: 1 }}>&#8635;</span>
+                </Orb>
+              </div>
+              {libStatus && (
+                <div className="text-[11px] text-zinc-100 mt-3" role="status">{libStatus}</div>
+              )}
+              {myListings.length > 0 && (
+                <div className="text-left mt-3">
+                  <div className="text-[10px] tracking-[0.25em] uppercase text-zinc-300">In your hole</div>
+                  {myListings.map((l) => (
+                    <div key={l.id} className="text-[11px] text-zinc-100 mt-1">
+                      {l.title} · {l.sku} · {l.inventory_label}
+                      {l.destinations.length ? ` · shared: ${l.destinations.join(', ')}` : ' · private'}
+                    </div>
+                  ))}
+                </div>
+              )}
+              {shelf.length > 0 && (
+                <div className="text-left mt-3">
+                  <div className="text-[10px] tracking-[0.25em] uppercase text-zinc-300">Agora / Alexandria shelf</div>
+                  {shelf.map((l) => (
+                    <div key={l.id} className="flex items-center justify-between gap-2 mt-2">
+                      <div className="text-[11px] text-zinc-100">
+                        {l.title} · {l.price_gold > 0 ? `${l.price_gold} gold` : 'free'} · {l.inventory_label}
+                      </div>
+                      <Orb label={l.sold_out ? 'Gone' : 'Buy'} accent="#ffd700" size={52}
+                        onClick={() => !l.sold_out && buyListing(l)} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
 

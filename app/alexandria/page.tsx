@@ -78,6 +78,18 @@ export default function Alexandria() {
   const gridRef = useRef(null);
   const [mounted, setMounted] = useState(false);
   const [cloudOffline, setCloudOffline] = useState(false);
+  // Photocopier library shelf (Merlin, Dec 25 2026): listings shared
+  // to Alexandria from the Hitchhiker's Guide hole. Empty/offline
+  // renders nothing — the shelf never fakes stock.
+  const [photoShelf, setPhotoShelf] = useState([]);
+  useEffect(() => {
+    let alive = true;
+    fetch('/api/hitchhikers-guide/library?destination=alexandria', { cache: 'no-store' })
+      .then((r) => r.json().catch(() => ({})))
+      .then((data) => { if (alive && data.ok) setPhotoShelf(data.listings || []); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
 
   // Auth gate: runs on mount, before any library DOM exists.
   useEffect(() => {
@@ -540,6 +552,22 @@ export default function Alexandria() {
                 </div>
               ))}
             </section>
+
+            {photoShelf.length > 0 && (
+              <section className="programs-directory" aria-label="Photocopier library shelf">
+                <h2 className={`programs-heading ${orbitron.className}`}>Photocopier shelf</h2>
+                <p className="programs-intro">Shared here from the Hitchhiker&rsquo;s Guide black hole. Each copy carries its own SKU; buying spits one out of the hole and notifies the seller.</p>
+                <div className="programs-grid">
+                  {photoShelf.map((listing) => (
+                    <button key={listing.id} type="button" className="program-card" onClick={() => router.push('/hitchhikers-guide')}>
+                      <span className={`program-name ${orbitron.className}`}>{listing.title}</span>
+                      <span className="program-blurb">{listing.sku} · {listing.price_gold > 0 ? `${listing.price_gold} gold` : 'free'} · {listing.inventory_label}</span>
+                      <span className="program-open">{listing.sold_out ? 'Sold out' : 'Get a copy at the Guide →'}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
 
             <main className="library-container">
               <div className="grid" id="libraryGrid" ref={gridRef}></div>
