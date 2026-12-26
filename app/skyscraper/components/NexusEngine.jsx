@@ -394,11 +394,8 @@ function SentinelDragon({ spec, groupRef }) {
                     <capsuleGeometry args={[0.55, 1.6, 4, 8]} />
                     <meshBasicMaterial color="#140a06" transparent opacity={0.35} depthWrite={false} />
                   </mesh>}
-            {/* Perch plinth ring + ember glow */}
-            <mesh position={[0, 0.06, 0]} rotation={[Math.PI / 2, 0, 0]}>
-                <torusGeometry args={[1.55, 0.07, 8, 40]} />
-                <meshBasicMaterial color="#ff5a1e" />
-            </mesh>
+            {/* No base/plinth ring (Merlin Dec 26 2026): Sentinels
+                stand on the ground itself. Ember light stays. */}
             <pointLight position={[0, 1.6, 0]} color="#ff6a2a" intensity={3.4} distance={22} />
             {/* Label lift staggered per dragon (roster labelLift)
                 so the three SENTINEL plates never stack on each

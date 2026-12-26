@@ -26,7 +26,7 @@ import { Canvas, useFrame } from '@react-three/fiber';
 import { PLANET_SURFACE_EMISSIVE_INTENSITY } from '@/lib/ships/glow';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import {
-  DIRECTORY_PLANETS, DIRECTORY_SPECIALS, OMEGA_GLOW_SCALE,
+  DIRECTORY_PLANETS, OMEGA_GLOW_SCALE,
   OMEGA_RING_RATIO, carouselIndexForGod, classifyGesture,
   rollCarousel, searchPrograms,
 } from '@/lib/skyscraper/floor-directory';
@@ -180,7 +180,7 @@ export default function FloorDirectory({
   };
 
   const results = searchPrograms(query);
-  const planetSize = 'min(33dvh, 68vw, 300px)';
+  const planetSize = 'min(24dvh, 58vw, 240px)';
 
   // Portal to <body>: the skyscraper root is z-index 1, which
   // trapped this z-9000 dialog UNDER the global mail / STATS /
@@ -341,15 +341,31 @@ export default function FloorDirectory({
             border: '2px solid rgba(255,255,255,.45)', background: 'rgba(3,10,20,.85)',
             color: '#fff', fontSize: 16, outline: 'none', boxSizing: 'border-box',
           }} />
-        <div style={{ display: 'flex', gap: 18, justifyContent: 'center' }}>
-          {DIRECTORY_SPECIALS.map((s) => (
-            <OrbButton key={s.floor} fn={s.floor === 0 ? 'home' : 'orbit'}
-              accent={s.floor === 99 ? '#ff8c3a' : s.floor === 100 ? '#7ee0a3' : '#ffaa00'}
-              size={56} ariaLabel={`Ride elevator to ${s.label}`}
-              onClick={() => onRideFloor(s.floor)}>
-              <OrbLabel>{s.floor === 0 ? 'GROUND' : s.floor === 99 ? 'FLAME 99' : 'MILES 100'}</OrbLabel>
-            </OrbButton>
-          ))}
+        {/* Merlin Dec 26 2026: Ground stays; Flame 99 is now HUB
+            (straight to /hub); the Concourse floating icon is gone
+            and its whole function lives where Miles 100 sat; Music
+            and Settings join the row, all centred. */}
+        <div style={{ display: 'flex', gap: 10, justifyContent: 'center', alignItems: 'center', flexWrap: 'nowrap' }}>
+          <OrbButton fn="home" accent="#ffaa00" size={56} ariaLabel="Ride elevator to Ground"
+            onClick={() => onRideFloor(0)}>
+            <OrbLabel>GROUND</OrbLabel>
+          </OrbButton>
+          <OrbButton fn="orbit" accent="#ff8c3a" size={56} ariaLabel="Go to the Hub"
+            onClick={() => window.location.assign('/hub')}>
+            <OrbLabel>HUB</OrbLabel>
+          </OrbButton>
+          <OrbButton fn="portal" accent="#7ee0a3" size={56} ariaLabel="Open the Concourse"
+            onClick={() => { onClose(); window.dispatchEvent(new CustomEvent('olympus:concourse-menu', { detail: { action: 'menu' } })); }}>
+            <OrbLabel>CONCOURSE</OrbLabel>
+          </OrbButton>
+          <OrbButton art="/concourse-icons/radio.webp" accent="#38bdf8" size={56} ariaLabel="In-game music"
+            onClick={() => { onClose(); window.dispatchEvent(new CustomEvent('olympus:concourse-menu', { detail: { action: 'radio' } })); }}>
+            <OrbLabel>MUSIC</OrbLabel>
+          </OrbButton>
+          <OrbButton art="/concourse-icons/settings.webp" accent="#c4b5fd" size={56} ariaLabel="Settings"
+            onClick={() => { onClose(); window.dispatchEvent(new CustomEvent('olympus:concourse-menu', { detail: { action: 'settings' } })); }}>
+            <OrbLabel>SETTINGS</OrbLabel>
+          </OrbButton>
         </div>
       </div>
     </div>

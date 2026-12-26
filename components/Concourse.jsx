@@ -553,6 +553,22 @@ export default function Concourse() {
     return () => window.removeEventListener('olympus:seasonal-overlay', onOverlay);
   }, []);
 
+  // Directory row (Merlin Dec 26 2026): the floating Concourse icon
+  // is gone — its function lives in the Floor Directory where Miles
+  // 100 sat, with Music + Settings beside it. The directory fires
+  // this event; menu opens the portal grid, radio/settings fire
+  // their tiles exactly as the old menu did.
+  useEffect(() => {
+    const onMenu = (e) => {
+      const action = e?.detail?.action;
+      if (action === 'menu') setPortal3dOpen(true);
+      else if (action === 'radio') fireConcourseTile('radio');
+      else if (action === 'settings') { setSettingsOpen(true); setPortal3dOpen(false); }
+    };
+    window.addEventListener('olympus:concourse-menu', onMenu);
+    return () => window.removeEventListener('olympus:concourse-menu', onMenu);
+  }, []);
+
   const fireTile = useCallback(
     (tile) => {
       if (tile.id === 'tour') {
@@ -957,34 +973,8 @@ export default function Concourse() {
         bgUrl={bgPref?.kind === 'image' && bgPref.url ? bgPref.url : CONCOURSE_BG_ART}
       />
 
-      {/* Layer 1 · Concourse Orb */}
-      <button
-        ref={orbRef}
-        type="button"
-        aria-label="Open the Concourse"
-        title="The Concourse — drag to move"
-        onPointerDown={beginOrbDrag}
-        onClick={() => { if (!tapGuard()) { setPortal3dOpen(true); } }}
-        className={`ui-element pointer-events-auto fixed z-[58] flex items-center justify-center rounded-full border backdrop-blur-xl transition-shadow select-none touch-none ${
-          drag?.active && drag.kind === 'orb'
-            ? 'border-cyan-300 bg-cyan-950/80 shadow-[0_0_34px_rgba(0,242,255,0.6)]'
-            : 'border-cyan-200/40 bg-zinc-950/70 shadow-[0_10px_30px_rgba(0,0,0,0.5),0_0_22px_rgba(0,242,255,0.22)] hover:shadow-[0_10px_30px_rgba(0,0,0,0.5),0_0_30px_rgba(0,242,255,0.4)]'
-        }`}
-        style={{
-          left: orbClear.x,
-          top: orbRenderY,
-          width: SIZE,
-          height: SIZE,
-        }}
-      >
-        {/* Hub pulse glow (Merlin, Nov 27, 2026): the hub icon does
-            the same 30 s glow as the FLIGHT AXIS pill, on the same
-            clock — only while in the hub (pathname '/'). A separate
-            ring element, so the orb's own transition-shadow states
-            (drag / hover) are untouched. */}
-        {onHub && <HubPulseGlow />}
-        <OrbFace />
-      </button>
+      {/* Floating Concourse icon removed (Merlin Dec 26 2026) —
+          function lives in the Floor Directory row. */}
       {vortexOverlay}
     </>
   );

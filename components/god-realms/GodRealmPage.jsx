@@ -485,7 +485,7 @@ function GodRealmPageInner({ god }) {
     key: `god-realm-${slug}`, route: godRealmRoute(god) || '/', label: `${god} realm`,
     base: { x: APOLLO_SPAWN.x, y: 0, z: APOLLO_SPAWN.z, yaw: APOLLO_SPAWN.yaw, pitch: 0 },
     getPose: () => ({ x: playerRef.current.x, y: 0, z: playerRef.current.z, yaw: playerRef.current.yaw, pitch: 0 }),
-    setPose: (pose) => { playerRef.current.x = pose.x; playerRef.current.z = pose.z; playerRef.current.yaw = pose.yaw; },
+    setPose: (pose) => { playerRef.current.x = pose.x; playerRef.current.z = pose.z; playerRef.current.yaw = Math.hypot(pose.x, pose.z) < 7 ? APOLLO_SPAWN.yaw : pose.yaw; }, // spawn centre always faces the portals (Merlin Dec 26 footage: spawned facing a wall)
   });
   const inputRef = useRef({ fwd: 0, strafe: 0, run: false, lookDx: 0, lookDy: 0 });
   const keysRef = useRef(new Set());

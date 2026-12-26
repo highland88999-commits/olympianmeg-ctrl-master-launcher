@@ -192,7 +192,7 @@ test('directory overlaps: portal to body, planet fits phone height', () => {
   assert.ok(src.includes("from 'react-dom'") && src.includes('createPortal'));
   assert.ok(src.includes('document.body'));
   // 46dvh planet pushed NEXT under the search bar on phones.
-  assert.ok(src.includes('33dvh') && !src.includes('46dvh'));
+  assert.ok(src.includes('24dvh') && !src.includes('46dvh'));
   assert.ok(src.includes('paddingLeft: 76'), 'header clear of CLOSE orb');
 });
 
