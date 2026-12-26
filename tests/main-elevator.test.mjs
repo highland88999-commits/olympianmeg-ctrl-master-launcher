@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import {
   PLANET_PORTALS, PLANET_PORTAL_MAX, PLACED_NO_ROUTE,
   PLACED_PORTAL_COUNT, RENDERABLE_PORTAL_COUNT,
+  DELETE_BUCKET, UNDECIDED_BUCKET,
   planetHoldingRoute, portalsOnPlanet,
 } from '../lib/god-realms/planet-portals.js';
 import { godRealmPortals, godRealmPortalLayout } from '../lib/god-realms/portal-media.js';
@@ -18,20 +19,27 @@ import {
 import { GOD_MENUS } from '../lib/god-menus.js';
 
 const EXPECTED = {
-  Annwn: ['/annwn', '/aquarium', '/atlantis-2', '/flying-dutchman', '/perfect-storm', '/abyssal-voyage', '/tidal-rush', '/water-slide', '/battleship', '/aethelgard', '/swamp-run', '/blade-runner', '/earth-2', '/jupiter-2'],
-  Aphrodite: ['/agora', '/magic-mirror'],
-  Apollo: ['/holoframe', '/music', '/live-recordings', '/social-media-cheat-code', '/light-particle-engine', '/hyperion-gravitas', '/maestro', '/to-infinity-and-beyond', '/convergence', '/pearl', '/northern-lights'],
+  Annwn: ['/aquarium', '/atlantis-2', '/flying-dutchman', '/perfect-storm', '/abyssal-voyage', '/tidal-rush', '/water-slide', '/battleship', '/aethelgard', '/swamp-run', '/blade-runner', '/earth-2', '/jupiter-2'],
+  Aphrodite: ['/agora', '/sentinels', '/omega-comms', '/phone-home', '/affiliates', '/magic-mirror', '/nexus-vortex', '/achievements'],
+  Apollo: ['/holoframe', '/music', '/live-recordings', '/nexus-symbiote', '/persephone', '/social-media-cheat-code', '/light-particle-engine', '/hyperion-gravitas', '/maestro', '/to-infinity-and-beyond', '/convergence', '/pearl', '/tree', '/northern-lights'],
   Ares: ['/colosseum', '/kombat', '/enyo', '/hollow-earth', '/star-wars', '/middle-earth', '/raptor-rush', '/chess', '/hamunaptra', '/alien', '/predator', '/alien-predator', '/zeus-v-hades', '/hawkins'],
-  Artemis: ['/argo', '/starforge', '/neon-void', '/omega-pinball', '/dk-hero', '/orbital-ascent', '/astra', '/starblood', '/tornado', '/arachnid-weaver'],
-  Athena: ['/venus-wifi', '/order-67'],
-  Dionysus: ['/earth-3', '/earth-4', '/mars-1', '/mars-2', '/jupiter-1', '/nova', '/sun-base'],
-  Diyu: ['/omega-500'],
-  Hermes: ['/alexandria', '/hermes', '/store', '/fortress-of-solitude', '/greeting-globes', '/keepsakes', '/museum'],
-  Utilities: ['/notepad', '/calculator', '/calendar', '/compass', '/earth-bolt', '/hygieia'],
+  Artemis: ['/argo', '/starforge', '/neon-void', '/omega-pinball', '/dk-hero', '/orbital-ascent', '/astra', '/starblood', '/tornado', '/arachnid-weaver', '/undulatus', '/collapse-run', '/sports-complex', '/excalibur'],
+  Athena: ['/vault', '/wallet', '/request-billboard', '/dream-engine', '/venus-wifi', '/order-67', '/ar', '/cloud-gaming', '/console'],
+  Dionysus: ['/solar-suite', '/earth-3', '/earth-4', '/mars-1', '/mars-2', '/jupiter-1', '/nova', '/sun-base', '/earth-walk', '/moon', '/myriad', '/babel', '/mega-city', '/hub'],
+  Diyu: ['/omega-500', '/shadow-realm', '/neon-racer', '/checker-tracks', '/quidditch', '/training-ground', '/tetrus', '/monopoly', '/life', '/zeus-protocol', '/labyrinth', '/krampus', '/trampoline', '/iq-test'],
+  Duat: ['/grief-gully', '/social-assistance', '/housing', '/resume', '/job-board', '/education', '/business-services'],
+  Helheim: ['/hercules', '/meet-the-gods'],
+  Hell: ['/hell', '/diyu', '/nether-realm', '/helheim', '/kur', '/naraka', '/xibalba', '/yomi', '/duat', '/mictlan', '/nav', '/land-of-the-dead'],
+  Hephaestus: ['/vortex', '/world-engine', '/geometry-engine', '/nexus-model-generation'],
+  Hermes: ['/alexandria', '/hermes', '/store', '/fortress-of-solitude', '/greeting-globes', '/keepsake', '/museum', '/referral-system', '/olympus-b2b'],
+  Hestia: ['/statue-of-liberty', '/truman', '/new-earth'],
+  Nav: ['/aetheris', '/olympus-aetheris', '/waste-extraction', '/mordor-smelting', '/aura-genesis', '/lit-roads', '/beyond-the-gods', '/renewal', '/renewal-plan'],
+  Orun: ['/trifold'],
+  Utilities: ['/cloud-phone', '/browsers-castle', '/notepad', '/calculator', '/calendar', '/compass', '/weather', '/journal', '/earth-bolt', '/hygieia', '/terminal', '/plutus', '/privacy'],
+  Xibalba: ['/beehive', '/beekeeper'],
+  Yomi: ['/ad-spaces', '/miles-vault', '/hive', '/olympus-energy', '/ares'],
 };
-const EMPTY = ['Duat', 'Hades', 'Helheim', 'Hell', 'Hephaestus',
-  'Hestia', 'Kur', 'Mictlan', 'Naraka', 'Nav', 'Orun', 'Plutus',
-  'Xibalba', 'Yomi'];
+const EMPTY = ['Hades', 'Kur', 'Mictlan', 'Naraka', 'Plutus'];
 
 test('register: 24 gods once, max 14, placements exact, empty gods empty', () => {
   assert.equal(PLANET_PORTALS.length, 24);
@@ -44,8 +52,8 @@ test('register: 24 gods once, max 14, placements exact, empty gods empty', () =>
     assert.equal(portalsOnPlanet(god).length, 0, `${god} empty after clear`);
     assert.equal(godRealmPortals(god.toUpperCase()).length, 0, god);
   }
-  assert.equal(PLACED_PORTAL_COUNT, 74);
-  assert.equal(RENDERABLE_PORTAL_COUNT, 71);
+  assert.equal(PLACED_PORTAL_COUNT, 167);
+  assert.equal(RENDERABLE_PORTAL_COUNT, 165);
 });
 
 test('no route on two planets; every rendered route exists on disk', () => {
@@ -61,11 +69,11 @@ test('no route on two planets; every rendered route exists on disk', () => {
       assert.equal(portal.key, slug);
     }
   }
-  assert.equal(seen.size, 71);
+  assert.equal(seen.size, 165);
 });
 
-test('earth-3, mars-1, keepsakes placed but held: no route, never rendered', () => {
-  assert.deepEqual([...PLACED_NO_ROUTE], ['/earth-3', '/mars-1', '/keepsakes']);
+test('placed-but-no-route held out of rendering, buckets exact', () => {
+  assert.deepEqual([...PLACED_NO_ROUTE], ['/earth-3', '/mars-1']);
   for (const route of PLACED_NO_ROUTE) {
     const slug = route.slice(1);
     const hasPage = ['page.jsx', 'page.tsx', 'page.js'].some((f) =>
@@ -74,25 +82,34 @@ test('earth-3, mars-1, keepsakes placed but held: no route, never rendered', () 
     assert.equal(planetHoldingRoute(route), null);
   }
   const dionysus = PLANET_PORTALS.find((p) => p.god === 'Dionysus');
-  assert.deepEqual([...dionysus.heldNoRoute], ['/earth-3', '/mars-1']);
-  assert.deepEqual(dionysus.portals.map((p) => p.route),
-    ['/earth-4', '/mars-2', '/jupiter-1', '/nova', '/sun-base']);
-  const hermes = PLANET_PORTALS.find((p) => p.god === 'Hermes');
-  assert.deepEqual([...hermes.heldNoRoute], ['/keepsakes']);
+  assert.deepEqual([...dionysus.heldNoRoute],
+    ['/earth-3', '/mars-1']);
+  // Hermes now carries /keepsake singular, which renders.
+  assert.ok(portalsOnPlanet('Hermes').some((p) => p.route === '/keepsake'));
+  // Merlin's Dec 26 sorting buckets, exact; sorting only.
+  assert.deepEqual([...DELETE_BUCKET],
+    ['/bearth', '/lightning-bolt', '/molly', '/omega', '/world-nexus', '/omega-mansion', '/prime', '/olympus-eclipse', '/project-khaos', '/artemis-hub', '/omega-hub', '/underworld-awakening', '/omega-postal']);
+  assert.deepEqual([...UNDECIDED_BUCKET],
+    ['/skyscraper', '/data-management', '/liquid-gold', '/loki', '/mars', '/mars-moon', '/mount-doom', '/planet-surface', '/erebus', '/maya-sky', '/housing-architecture', '/nv2-video-library', '/hitchhikers-guide', '/languages', '/olympian-education', '/auction-house', '/user-profile', '/profile', '/agent-forge', '/hephaestus', '/saber-forge', '/forge', '/blueprint-protocol', '/tools', '/architectural-legacy', '/the-afterlife', '/apollo-realm', '/styx', '/creator', '/guillotine', '/ghost-rider', '/attractions-complex', '/oblivion', '/sound-studio', '/rogers-arena', '/persymphony', '/coney-island', '/underworld', '/merlin-mandates', '/air-hockey', '/playbook', '/oracle', '/lightning-bolt', '/communiverse', '/cerberus', '/planet-x', '/the-big-bang', '/prometheus', '/muse-referral', '/t-1000', '/ice-monster', '/ice-dragon', '/anti-life', '/meaning-of-life']);
+  // /lightning-bolt sits in both buckets in his list — kept
+  // in both until he rules; no bucket route stands placed.
+  for (const route of [...DELETE_BUCKET, ...UNDECIDED_BUCKET]) {
+    assert.equal(planetHoldingRoute(route), null, route);
+  }
 });
 
 test('portal clear: god-realm portals come only from the register', () => {
   // Sports Complex entrance cleared from Ares; menus intact.
   assert.ok(!godRealmPortals('ARES').some((p) => p.key === 'sports-complex'));
   assert.equal(godRealmPortals('ARES').length, 14);
-  assert.equal(godRealmPortals('APOLLO').length, 11);
+  assert.equal(godRealmPortals('APOLLO').length, 14);
   assert.equal(GOD_MENUS.length, 24);
   assert.ok(GOD_MENUS.find((m) => m.god === 'ARES').satellites.includes('sports-complex'),
     'GOD_MENUS untouched — programs stay reachable');
   const layout = godRealmPortalLayout('ANNWN');
-  assert.equal(layout.length, 14);
+  assert.equal(layout.length, 13);
   for (const p of layout) {
-    assert.ok(Math.abs(Math.hypot(p.x, p.z) - Math.max(30, Math.ceil((14 * 9) / (2 * Math.PI)))) < 1e-9);
+    assert.ok(Math.abs(Math.hypot(p.x, p.z) - Math.max(30, Math.ceil((13 * 9) / (2 * Math.PI)))) < 1e-9);
   }
   const scene = fs.readFileSync(new URL('../components/god-realms/GodRealmPage.jsx', import.meta.url), 'utf8');
   assert.ok(!scene.includes('SportsComplexEntrance'), 'entrance building cleared');
