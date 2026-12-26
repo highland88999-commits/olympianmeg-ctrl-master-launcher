@@ -15,6 +15,7 @@ import { NextResponse } from 'next/server';
 import { getUserFromRequest } from '@/lib/economy/auth';
 import { getServiceClient } from '@/lib/economy/supabase';
 import { ITEMS } from '@/lib/museum';
+import { textureById } from '@/lib/textures/catalog';
 import {
   isValidItemId, CREDITS_PER_DOWNLOAD, DOWNLOAD_TOKEN_TTL_MS,
   signDownloadToken, redeemIdempotencyKey,
@@ -35,7 +36,14 @@ export const POST = apiGuard(async function POST(req) {
   if (!isValidItemId(itemId)) {
     return NextResponse.json({ error: 'That artwork is not available.' }, { status: 400 });
   }
-  const item = ITEMS.find((i) => i.id === itemId);
+  // Page 1 hangs the pieces already there plus ALL Olympus graphics
+  // from the texture catalog (Merlin, Dec 26 2026) — both redeem the
+  // same 1 credit.
+  const hung = ITEMS.find((i) => i.id === itemId);
+  const graphic = hung ? null : textureById(itemId);
+  const item = hung || (graphic && graphic.file
+    ? { id: graphic.id, title: graphic.name || graphic.id }
+    : null);
   if (!item) {
     return NextResponse.json({ error: 'That artwork is not available.' }, { status: 404 });
   }

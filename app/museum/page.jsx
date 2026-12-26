@@ -11,6 +11,16 @@
 // /api/gallery/* (signed-in users only). Previews are watermarked and the
 // UI offers no direct file URLs; full files are served only through
 // signed, expiring download tokens after a credit is redeemed.
+//
+// THREE PAGES (Merlin, Dec 26 2026): page 1 hangs ALL Olympus graphics
+// (the texture catalog) past the pieces already there, expanding down
+// as you scroll. Swipe right to page 2 — users upload their art and
+// earn the portion of the $1-per-10 download dollar relative to how
+// many of the 10 downloads are theirs. Page 3 is non-AI art at the
+// artist's own price: Olympus 3%, artist 97%, no $1.00 fee, no
+// minimum, every piece with a share link. Pages 2-3 ride
+// /api/museum/art/* and answer honest offline until
+// supabase/museum-art-market.sql runs on Merlin's SQL green light.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -21,6 +31,7 @@ import {
   loadKept, saveKept, toggleKept,
 } from '@/lib/museum';
 import { LICENSE_TEXT, creditsLabel } from '@/lib/gallery';
+import { formatCents, nonAiSplit, parsePriceToCents } from '@/lib/museum/art-market';
 import { supabase } from '@/lib/supabase';
 import { fx, unlockFx } from '@/lib/fx';
 
@@ -236,6 +247,200 @@ export default function MuseumPage() {
     setCreditBusy(null);
   }, []);
 
+  // --- Three pages: 1 Museum, 2 Your Art, 3 Non-AI Art ---
+  const [page, setPage] = useState(1);
+  const touchX = useRef(null);
+  const goPage = useCallback((n) => {
+    setPage(Math.min(3, Math.max(1, n)));
+    try { fx.tap(); } catch {}
+  }, []);
+  const onTouchStart = (e) => { touchX.current = e.touches?.[0]?.clientX ?? null; };
+  const onTouchEnd = (e) => {
+    if (touchX.current == null || lightbox != null) return;
+    const dx = (e.changedTouches?.[0]?.clientX ?? touchX.current) - touchX.current;
+    touchX.current = null;
+    if (dx < -70) goPage(page + 1); // swipe left: next page
+    else if (dx > 70) goPage(page - 1); // swipe right: back a page
+  };
+
+  // Page 1: all Olympus graphics, expanding down.
+  const [graphics, setGraphics] = useState([]);
+  const [graphicsTotal, setGraphicsTotal] = useState(null);
+  const [graphicsLoading, setGraphicsLoading] = useState(false);
+  const graphicsOffset = useRef(0);
+  const sentinelRef = useRef(null);
+  const loadGraphics = useCallback(async (reset) => {
+    if (graphicsLoading) return;
+    setGraphicsLoading(true);
+    try {
+      const offset = reset ? 0 : graphicsOffset.current;
+      const res = await fetch(`/api/museum/graphics?offset=${offset}&limit=60&q=${encodeURIComponent(query.trim())}`);
+      const d = await res.json();
+      if (Array.isArray(d.items)) {
+        setGraphics((prev) => (reset ? d.items : [...prev, ...d.items]));
+        graphicsOffset.current = offset + d.items.length;
+        setGraphicsTotal(typeof d.total === 'number' ? d.total : null);
+      }
+    } catch { /* the wall already hung stays hung */ }
+    setGraphicsLoading(false);
+  }, [graphicsLoading, query]);
+  useEffect(() => {
+    if (page !== 1 || tab !== 'gallery') return;
+    graphicsOffset.current = 0;
+    loadGraphics(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, tab, query]);
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || page !== 1 || tab !== 'gallery') return;
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) loadGraphics(false);
+    }, { rootMargin: '600px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [page, tab, loadGraphics, graphics.length]);
+
+  // Pages 2-3: the art market.
+  const [art, setArt] = useState({ credits: [], nonai: [] });
+  const [artOffline, setArtOffline] = useState(null); // null unknown, '' online, msg offline
+  const [artMine, setArtMine] = useState(null);
+  const [artMsg, setArtMsg] = useState('');
+  const [sharedSlug, setSharedSlug] = useState('');
+  const loadArt = useCallback(async (wing) => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const res = await fetch(`/api/museum/art?wing=${wing}`, {
+        headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
+      });
+      const d = await res.json();
+      if (d.offline) { setArtOffline(d.message || 'The art market is not connected yet.'); return; }
+      setArtOffline('');
+      if (Array.isArray(d.pieces)) setArt((prev) => ({ ...prev, [wing]: d.pieces }));
+      if (d.mine) setArtMine(d.mine);
+    } catch { setArtOffline('The art market could not be reached. Please try again.'); }
+  }, []);
+  useEffect(() => {
+    if (page === 2) loadArt('credits');
+    if (page === 3) loadArt('nonai');
+  }, [page, loadArt]);
+
+  // Share links open on their page with the piece named.
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const pg = Number(params.get('page'));
+      if (pg === 2 || pg === 3) setPage(pg);
+      const piece = params.get('piece');
+      if (piece) setSharedSlug(piece);
+      if (params.get('art') === 'paid') {
+        setArtMsg('Payment received — the artist keeps 97%. Your download is on its tile below.');
+      }
+      if (params.get('art') === 'cancelled') setArtMsg('Checkout cancelled — no charge.');
+    } catch {}
+  }, []);
+
+  const copyShare = useCallback(async (piece) => {
+    const url = `${window.location.origin}${piece.sharePath}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setArtMsg(`Share link copied: ${url}`);
+    } catch {
+      setArtMsg(`Share link: ${url}`);
+    }
+    try { fx.tap(); } catch {}
+  }, []);
+
+  // Upload + hang a piece on page 2 or 3.
+  const [upTitle, setUpTitle] = useState('');
+  const [upDesc, setUpDesc] = useState('');
+  const [upPrice, setUpPrice] = useState('');
+  const [upAttest, setUpAttest] = useState(false);
+  const [upBusy, setUpBusy] = useState(false);
+  const upFileRef = useRef(null);
+  const hangPiece = useCallback(async (wing) => {
+    setArtMsg('');
+    const file = upFileRef.current?.files?.[0];
+    if (!file) { setArtMsg('Pick the art file first.'); return; }
+    if (!upTitle.trim()) { setArtMsg('Give the piece a title.'); return; }
+    if (wing === 'nonai') {
+      const parsed = parsePriceToCents(upPrice);
+      if (!parsed.ok) { setArtMsg(parsed.error); return; }
+      if (!upAttest) { setArtMsg('Page 3 is for art made without AI — tick the confirmation.'); return; }
+    }
+    setUpBusy(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) { setArtMsg('Sign in to hang your art.'); setUpBusy(false); return; }
+      const headers = { Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' };
+      const upRes = await fetch('/api/museum/art/upload-url', {
+        method: 'POST', headers,
+        body: JSON.stringify({ contentType: file.type, sizeBytes: file.size }),
+      });
+      const up = await upRes.json();
+      if (!up.ok || !up.uploadUrl) throw new Error(up.error || 'The upload could not start.');
+      const put = await fetch(up.uploadUrl, { method: 'PUT', headers: { 'content-type': file.type }, body: file });
+      if (!put.ok) throw new Error('The upload did not land. Please try again.');
+      const hangRes = await fetch('/api/museum/art', {
+        method: 'POST', headers,
+        body: JSON.stringify({
+          wing, title: upTitle.trim(), description: upDesc.trim(),
+          storage_path: up.path, content_type: file.type,
+          price: wing === 'nonai' ? upPrice : undefined,
+          non_ai_attested: wing === 'nonai' ? upAttest : undefined,
+        }),
+      });
+      const hung = await hangRes.json();
+      if (!hung.ok) throw new Error(hung.error || 'Could not hang the piece.');
+      setUpTitle(''); setUpDesc(''); setUpPrice(''); setUpAttest(false);
+      if (upFileRef.current) upFileRef.current.value = '';
+      await loadArt(wing);
+      setArtMsg(`Hung! Share it with friends: ${window.location.origin}${hung.sharePath}`);
+      try { fx.checkoutConfirm(); } catch {}
+    } catch (err) {
+      setArtMsg(String(err?.message || 'Could not hang the piece. Please try again.'));
+    }
+    setUpBusy(false);
+  }, [upTitle, upDesc, upPrice, upAttest, loadArt]);
+
+  // Buy / download a market piece.
+  const [artBusy, setArtBusy] = useState(null);
+  const artDownload = useCallback(async (piece) => {
+    setArtBusy(piece.id); setArtMsg('');
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) { setArtMsg('Sign in to download.'); setArtBusy(null); return; }
+      const res = await fetch('/api/museum/art/redeem', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pieceId: piece.id }),
+      });
+      const d = await res.json();
+      if (d.downloadUrl) {
+        if (typeof d.balanceAfter === 'number') setCredits(d.balanceAfter);
+        window.location.href = d.downloadUrl;
+        return;
+      }
+      setArtMsg(d.error || 'Could not download the piece.');
+    } catch { setArtMsg('Could not download the piece. Please try again.'); }
+    setArtBusy(null);
+  }, []);
+  const artBuy = useCallback(async (piece) => {
+    setArtBusy(piece.id); setArtMsg('');
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) { setArtMsg('Sign in to buy.'); setArtBusy(null); return; }
+      const res = await fetch('/api/museum/art/checkout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pieceId: piece.id }),
+      });
+      const d = await res.json();
+      if (d.url) { window.location.href = d.url; return; }
+      setArtMsg(d.error || 'Checkout is not available right now.');
+    } catch { setArtMsg('Checkout is not available right now.'); }
+    setArtBusy(null);
+  }, []);
+
   // Image protection: previews never offer a download path in the UI, and
   // OS-level gestures are suppressed. Honest note: nothing on a website can
   // stop a phone's own screenshot/recording — the burned-in file watermark
@@ -247,7 +452,7 @@ export default function MuseumPage() {
   };
 
   return (
-    <div className="museum-page">
+    <div className="museum-page" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
       <header className="museum-head">
         {/* Header ambience: cinematic video loop with still + off fallbacks. */}
         <div className="museum-bg-layer" aria-hidden="true">
@@ -276,6 +481,23 @@ export default function MuseumPage() {
           The collected works of Merlin Ambros — art, films, and concepts.
           Kept for Miles.
         </p>
+        <nav className="museum-pages" role="tablist" aria-label="Museum pages">
+          {[
+            [1, 'Page 1 · Museum'],
+            [2, 'Page 2 · Your Art'],
+            [3, 'Page 3 · Non-AI Art'],
+          ].map(([n, label]) => (
+            <button
+              key={n} role="tab" aria-selected={page === n}
+              className={page === n ? 'page-tab active' : 'page-tab'}
+              onClick={() => goPage(n)}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+        <p className="museum-swipe-hint">Swipe to turn the page</p>
+        {page === 1 && (
         <nav className="museum-tabs" role="tablist" aria-label="Museum wings">
           {[
             ['gallery', `Gallery · ${ITEMS.length}`, <IconImage key="i" />],
@@ -291,10 +513,12 @@ export default function MuseumPage() {
             </button>
           ))}
         </nav>
+        )}
         </div>
       </header>
 
       <div className="museum-controls">
+        {page === 1 && (
         <input
           className="museum-search"
           type="search"
@@ -303,7 +527,8 @@ export default function MuseumPage() {
           placeholder={tab === 'concepts' ? 'Search concepts…' : 'Search the collection…'}
           aria-label="Search"
         />
-        {tab === 'gallery' && (
+        )}
+        {((page === 1 && tab === 'gallery') || page === 2) && (
           <div className="credit-bar" aria-label="Download credits">
             <span className={`credit-chip${creditsLoading ? ' loading' : ''}`} title="Your download credits">
               <IconBolt /> {creditsLoading ? '···' : credits == null ? '—' : creditsLabel(credits)}
@@ -317,10 +542,10 @@ export default function MuseumPage() {
             </button>
           </div>
         )}
-        {tab === 'gallery' && creditMsg && (
+        {((page === 1 && tab === 'gallery') || page === 2) && creditMsg && (
           <p className="credit-msg" role="status">{creditMsg}</p>
         )}
-        {tab === 'gallery' && (
+        {page === 1 && tab === 'gallery' && (
           <div className="chip-row" role="group" aria-label="Filter by series">
             <button className={series === 'all' ? 'chip active' : 'chip'} onClick={() => setSeries('all')}>All</button>
             <button className={series === 'kept' ? 'chip active' : 'chip'} onClick={() => setSeries('kept')}>Kept ♥</button>
@@ -331,7 +556,7 @@ export default function MuseumPage() {
             ))}
           </div>
         )}
-        {tab === 'concepts' && (
+        {page === 1 && tab === 'concepts' && (
           <div className="chip-row" role="group" aria-label="Filter by status">
             <button className={status === 'all' ? 'chip active' : 'chip'} onClick={() => setStatus('all')}>All</button>
             {STATUSES.map((st) => (
@@ -343,7 +568,8 @@ export default function MuseumPage() {
         )}
       </div>
 
-      {tab === 'gallery' && (
+      {page === 1 && tab === 'gallery' && (
+        <>
         <main className="museum-grid" aria-label="Gallery">
           {visibleItems.length === 0 && (
             <div className="empty empty-art" role="status">
@@ -371,9 +597,47 @@ export default function MuseumPage() {
             );
           })}
         </main>
+        <section className="graphics-wall" aria-label="All Olympus graphics">
+          <h2 className="graphics-title">
+            All Olympus graphics{graphicsTotal != null ? ` · ${graphicsTotal.toLocaleString()}` : ''}
+          </h2>
+          <p className="graphics-note">
+            Every graphic in Olympus, expanding down as you scroll.
+            Each download is 1 credit — $1 buys 10.
+          </p>
+          <div className="museum-grid graphics-grid">
+            {graphics.map((g) => (
+              <div key={g.id} className="tile graphic-tile">
+                <span className="tile-frame wm-wrap">
+                  <img src={g.src} alt={g.title} loading="lazy" {...protectProps} />
+                  <span className="wm-mark" aria-hidden="true">© Olympus Gallery</span>
+                </span>
+                <span className="tile-title">{g.title}</span>
+                <button
+                  className="dl-btn graphic-dl"
+                  onClick={() => redeemDownload(g.id)}
+                  disabled={creditBusy === 'redeeming'}
+                  title="Redeem 1 download credit ($0.10)"
+                >
+                  <IconDownload />Download · 1 credit
+                </button>
+              </div>
+            ))}
+          </div>
+          <div ref={sentinelRef} aria-hidden="true" />
+          {graphicsTotal != null && graphics.length < graphicsTotal && (
+            <button className="credit-buy graphics-more" onClick={() => loadGraphics(false)} disabled={graphicsLoading}>
+              {graphicsLoading ? 'Hanging more…' : `Show more graphics (${graphics.length.toLocaleString()} of ${graphicsTotal.toLocaleString()})`}
+            </button>
+          )}
+          {graphicsTotal != null && graphics.length >= graphicsTotal && graphicsTotal > 0 && (
+            <p className="graphics-note">That is every graphic in Olympus.</p>
+          )}
+        </section>
+        </>
       )}
 
-      {tab === 'films' && (
+      {page === 1 && tab === 'films' && (
         <main className="films" aria-label="Concept films">
           {VIDEOS.map((v) => (
             <article key={v.id} className="film-card">
@@ -390,7 +654,7 @@ export default function MuseumPage() {
         </main>
       )}
 
-      {tab === 'concepts' && (
+      {page === 1 && tab === 'concepts' && (
         <main className="concepts" aria-label="Concept highlights">
           {visibleConcepts.length === 0 && (
             <div className="empty empty-art" role="status">
@@ -416,6 +680,146 @@ export default function MuseumPage() {
               )}
             </article>
           ))}
+        </main>
+      )}
+
+      {page === 2 && (
+        <main className="art-wing" aria-label="Your Art — sell downloads for credits">
+          <h2 className="art-title">Your Art</h2>
+          <p className="art-note">
+            Upload your art and sell it by download. Buyers pay $1 for 10
+            download credits. You earn the portion of that dollar relative
+            to how many of the 10 downloads are yours — 1 of 10 earns you
+            $0.10, 3 of 10 earns $0.30, all 10 earns the whole dollar.
+            Every piece gets a link to share with friends.
+          </p>
+          {artMine && (
+            <p className="art-mine">Your earnings so far: {formatCents(artMine.earnings_cents)} from {artMine.sales} sale{artMine.sales === 1 ? '' : 's'}.</p>
+          )}
+          {artOffline ? (
+            <div className="empty empty-art" role="status">
+              <IconFrame />
+              <div className="empty-title">Not connected yet</div>
+              <p>{artOffline}</p>
+            </div>
+          ) : (
+            <>
+              <section className="art-upload" aria-label="Upload your art">
+                <input className="museum-search" type="text" value={upTitle}
+                  onChange={(e) => setUpTitle(e.target.value)} placeholder="Title of your piece" aria-label="Title" />
+                <input className="museum-search" type="text" value={upDesc}
+                  onChange={(e) => setUpDesc(e.target.value)} placeholder="A line about it (optional)" aria-label="Description" />
+                <input className="art-file" type="file" accept="image/jpeg,image/png,image/webp,image/gif"
+                  ref={upFileRef} aria-label="Art file" />
+                <button className="credit-buy" onClick={() => hangPiece('credits')} disabled={upBusy}>
+                  {upBusy ? 'Hanging…' : 'Hang my art · earn per download'}
+                </button>
+              </section>
+              <div className="museum-grid graphics-grid">
+                {art.credits.map((piece) => (
+                  <div key={piece.id} className={sharedSlug === piece.slug ? 'tile graphic-tile shared' : 'tile graphic-tile'}>
+                    <span className="tile-frame wm-wrap">
+                      {piece.previewUrl
+                        ? <img src={piece.previewUrl} alt={piece.title} loading="lazy" {...protectProps} />
+                        : <span className="art-no-preview">Preview unavailable</span>}
+                      <span className="wm-mark" aria-hidden="true">© Olympus Gallery</span>
+                    </span>
+                    <span className="tile-title">{piece.title}</span>
+                    {piece.description && <span className="tile-series">{piece.description}</span>}
+                    <span className="tile-series">{piece.downloads} download{piece.downloads === 1 ? '' : 's'}</span>
+                    <button className="dl-btn graphic-dl" onClick={() => artDownload(piece)} disabled={artBusy === piece.id}>
+                      <IconDownload />{artBusy === piece.id ? 'Preparing…' : 'Download · 1 credit'}
+                    </button>
+                    <button className="chip art-share" onClick={() => copyShare(piece)}>Copy share link</button>
+                  </div>
+                ))}
+              </div>
+              {art.credits.length === 0 && artOffline === '' && (
+                <p className="graphics-note">No pieces hung yet — yours could be the first.</p>
+              )}
+            </>
+          )}
+          {artMsg && <p className="credit-msg" role="status">{artMsg}</p>}
+        </main>
+      )}
+
+      {page === 3 && (
+        <main className="art-wing" aria-label="Non-AI Art — artist sets the price">
+          <h2 className="art-title">Non-AI Art</h2>
+          <p className="art-note">
+            Art made by hand, without AI. You choose your price — no
+            minimum. Olympus collects 3% and you keep 97%. We do not
+            collect the $1.00 fee on this page. Every piece gets a link
+            to share with friends.
+          </p>
+          {artMine && (
+            <p className="art-mine">Your earnings so far: {formatCents(artMine.earnings_cents)} from {artMine.sales} sale{artMine.sales === 1 ? '' : 's'}.</p>
+          )}
+          {artOffline ? (
+            <div className="empty empty-art" role="status">
+              <IconFrame />
+              <div className="empty-title">Not connected yet</div>
+              <p>{artOffline}</p>
+            </div>
+          ) : (
+            <>
+              <section className="art-upload" aria-label="Upload non-AI art">
+                <input className="museum-search" type="text" value={upTitle}
+                  onChange={(e) => setUpTitle(e.target.value)} placeholder="Title of your piece" aria-label="Title" />
+                <input className="museum-search" type="text" value={upDesc}
+                  onChange={(e) => setUpDesc(e.target.value)} placeholder="A line about it (optional)" aria-label="Description" />
+                <input className="museum-search" type="text" inputMode="decimal" value={upPrice}
+                  onChange={(e) => setUpPrice(e.target.value)}
+                  placeholder="Your price in dollars — 0 for free, no minimum" aria-label="Your price" />
+                {upPrice.trim() !== '' && parsePriceToCents(upPrice).ok && (
+                  <p className="art-split">
+                    You keep {formatCents(nonAiSplit(parsePriceToCents(upPrice).cents).artistCents)} (97%) ·
+                    Olympus {formatCents(nonAiSplit(parsePriceToCents(upPrice).cents).olympusCents)} (3%) · no $1 fee
+                  </p>
+                )}
+                <label className="art-attest">
+                  <input type="checkbox" checked={upAttest} onChange={(e) => setUpAttest(e.target.checked)} />
+                  I made this piece myself, without AI.
+                </label>
+                <input className="art-file" type="file" accept="image/jpeg,image/png,image/webp,image/gif"
+                  ref={upFileRef} aria-label="Art file" />
+                <button className="credit-buy" onClick={() => hangPiece('nonai')} disabled={upBusy}>
+                  {upBusy ? 'Hanging…' : 'Hang my art · keep 97%'}
+                </button>
+              </section>
+              <div className="museum-grid graphics-grid">
+                {art.nonai.map((piece) => (
+                  <div key={piece.id} className={sharedSlug === piece.slug ? 'tile graphic-tile shared' : 'tile graphic-tile'}>
+                    <span className="tile-frame wm-wrap">
+                      {piece.previewUrl
+                        ? <img src={piece.previewUrl} alt={piece.title} loading="lazy" {...protectProps} />
+                        : <span className="art-no-preview">Preview unavailable</span>}
+                      <span className="wm-mark" aria-hidden="true">© Olympus Gallery</span>
+                    </span>
+                    <span className="tile-title">{piece.title}</span>
+                    {piece.description && <span className="tile-series">{piece.description}</span>}
+                    <span className="tile-series">
+                      {(piece.price_cents || 0) > 0 ? formatCents(piece.price_cents) : 'Free'} · artist keeps 97%
+                    </span>
+                    {(piece.price_cents || 0) > 0 ? (
+                      <button className="dl-btn graphic-dl" onClick={() => artBuy(piece)} disabled={artBusy === piece.id}>
+                        {artBusy === piece.id ? 'Opening checkout…' : `Buy · ${formatCents(piece.price_cents)}`}
+                      </button>
+                    ) : (
+                      <button className="dl-btn graphic-dl" onClick={() => artDownload(piece)} disabled={artBusy === piece.id}>
+                        <IconDownload />{artBusy === piece.id ? 'Preparing…' : 'Download · free'}
+                      </button>
+                    )}
+                    <button className="chip art-share" onClick={() => copyShare(piece)}>Copy share link</button>
+                  </div>
+                ))}
+              </div>
+              {art.nonai.length === 0 && artOffline === '' && (
+                <p className="graphics-note">No pieces hung yet — yours could be the first.</p>
+              )}
+            </>
+          )}
+          {artMsg && <p className="credit-msg" role="status">{artMsg}</p>}
         </main>
       )}
 
@@ -870,6 +1274,60 @@ export default function MuseumPage() {
           gap: 7px;
         }
         .dl-btn:disabled { opacity: 0.6; cursor: wait; }
+        .museum-pages {
+          display: flex; justify-content: center; gap: 0.5rem; flex-wrap: wrap;
+          margin-bottom: 0.6rem;
+        }
+        .page-tab {
+          background: rgba(11,11,13,0.55);
+          border: 1px solid rgba(201, 168, 106, 0.55);
+          color: #e9d9b8; border-radius: 999px;
+          padding: 0.6rem 1.15rem; font-size: 0.9rem; cursor: pointer;
+        }
+        .page-tab.active { background: #c9a86a; color: #0b0b0d; font-weight: 700; }
+        .museum-swipe-hint {
+          color: #8a8474; font-size: 0.75rem; letter-spacing: 0.14em;
+          text-transform: uppercase; margin: 0 0 1rem;
+        }
+        .graphics-wall { max-width: 72rem; margin: 0 auto; padding: 0 1.25rem 2rem; text-align: center; }
+        .graphics-title {
+          font-family: Georgia, 'Times New Roman', serif; font-weight: 400;
+          color: #f4efe3; letter-spacing: 0.08em; margin: 1rem 0 0.4rem;
+        }
+        .graphics-note { color: #a9a294; font-size: 0.9rem; line-height: 1.6; margin: 0 auto 1rem; max-width: 36rem; }
+        .graphics-grid { padding: 0.5rem 0; text-align: left; }
+        .graphic-tile { display: flex; flex-direction: column; }
+        .graphic-tile.shared { outline: 2px solid #c9a86a; outline-offset: 4px; border-radius: 0.4rem; }
+        .graphic-dl { margin-top: 0.55rem; justify-content: center; }
+        .graphics-more { margin: 1rem auto 0; }
+        .art-wing { max-width: 72rem; margin: 0 auto; padding: 1.5rem 1.25rem 2.5rem; text-align: center; }
+        .art-title {
+          font-family: Georgia, 'Times New Roman', serif; font-weight: 400;
+          font-size: clamp(1.8rem, 6vw, 2.6rem); color: #f4efe3;
+          letter-spacing: 0.1em; text-transform: uppercase; margin: 0 0 0.75rem;
+        }
+        .art-note { color: #b9b2a1; line-height: 1.65; max-width: 38rem; margin: 0 auto 1rem; }
+        .art-mine { color: #e9d9b8; font-size: 0.95rem; margin: 0 auto 1rem; }
+        .art-upload {
+          max-width: 30rem; margin: 0 auto 1.5rem; display: flex;
+          flex-direction: column; gap: 0.7rem; align-items: stretch;
+          border: 1px solid rgba(201,168,106,0.35); border-radius: 0.8rem;
+          padding: 1.1rem; background: rgba(20,20,22,0.7);
+        }
+        .art-upload .museum-search { margin-bottom: 0; }
+        .art-file { color: #c9bfae; font-size: 0.9rem; }
+        .art-split { color: #e9d9b8; font-size: 0.88rem; margin: 0; }
+        .art-attest {
+          color: #c9bfae; font-size: 0.92rem; display: flex; gap: 0.6rem;
+          align-items: center; text-align: left; cursor: pointer;
+        }
+        .art-attest input { width: 1.15rem; height: 1.15rem; accent-color: #c9a86a; }
+        .art-share { margin-top: 0.5rem; align-self: flex-start; }
+        .art-no-preview {
+          display: flex; align-items: center; justify-content: center;
+          height: 100%; color: #8a8474; font-size: 0.85rem; padding: 1rem;
+          text-align: center;
+        }
         .dl-license {
           font-size: 0.72rem;
           color: #8a8474;

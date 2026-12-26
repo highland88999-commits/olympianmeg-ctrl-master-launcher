@@ -23,6 +23,7 @@ import { billableSessionOrNull } from '@/lib/stripe-webhook';
 import { apiGuard } from '@/lib/api-guard';
 import { accrueAffiliateCommission, stripeFeeCents } from '@/lib/affiliates/server';
 import { recordLedgerOrThrow } from '@/lib/ledger/write';
+import { settleNonAiSale, reverseNonAiSale, isArtOfflineError } from '@/lib/museum/art-server';
 
 export const POST = apiGuard(async function POST(req) {
   const stripeKey = process.env.STRIPE_SECRET_KEY;
@@ -71,6 +72,40 @@ export const POST = apiGuard(async function POST(req) {
   {
     const session = billable.session;
     const meta = session?.metadata || {};
+    // Museum page 3 (Merlin, Dec 26 2026): non-AI art at the artist's
+    // price — artist 97%, Olympus 3%, no $1 platform fee.
+    if (meta.surface === 'museum-nonai') {
+      try {
+        const admin = await getServiceClient();
+        if (!admin) throw new Error('service client unavailable');
+        const { data: piece, error: pieceErr } = await admin
+          .from('museum_art_pieces')
+          .select()
+          .eq('id', meta.piece_id || '')
+          .maybeSingle();
+        if (pieceErr) throw pieceErr;
+        if (!piece) {
+          console.error(`Museum webhook: session ${session.id} piece ${meta.piece_id} not found.`);
+          return Response.json({ ok: true, received: true, ignored: true });
+        }
+        let feeCents = 0;
+        try { feeCents = await stripeFeeCents(stripe, session); } catch { feeCents = 0; }
+        const out = await settleNonAiSale(admin, {
+          piece,
+          buyerId: meta.user_id || '',
+          sessionId: session.id,
+          grossCents: typeof session.amount_total === 'number' ? session.amount_total : piece.price_cents || 0,
+          stripeFeeCents: feeCents,
+          currency: session.currency || 'cad',
+        });
+        return Response.json({ ok: true, museum_nonai: { duplicate: out.duplicate, split: out.split } });
+      } catch (err) {
+        // Tables pending (SQL gate) or DB down: do not acknowledge —
+        // Stripe retries until the artist's 97% lands.
+        console.error('Museum webhook settle failed (Stripe will retry):', String(err?.message || err));
+        return Response.json({ ok: false, error: 'Settlement failed.' }, { status: 500 });
+      }
+    }
     if (meta.surface !== 'gallery') {
       // Not ours — acknowledge so Stripe stops retrying.
       return Response.json({ ok: true, received: true, ignored: true });
@@ -174,6 +209,22 @@ async function handleGalleryRefund(stripe, event) {
   const session = sessions?.data?.[0];
   if (!session) return { handled: false };
   const meta = session.metadata || {};
+  if (meta.surface === 'museum-nonai') {
+    const admin = await getServiceClient();
+    if (!admin) throw new Error('service client unavailable');
+    try {
+      const out = await reverseNonAiSale(admin, {
+        sessionId: session.id,
+        eventId: event.id,
+        refundedCents,
+        chargeTotalCents,
+      });
+      return { handled: true, result: { museum_nonai_refund: out } };
+    } catch (err) {
+      if (isArtOfflineError(err)) return { handled: false };
+      throw err;
+    }
+  }
   if (meta.surface !== 'gallery') return { handled: false };
   const userId = typeof meta.user_id === 'string' ? meta.user_id : '';
   if (!userId) return { handled: false };
