@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createState, formatDecay, stageLabel, zoneLabel, applyPan } from './decay';
 import { formatRemaining, grantCarrier, loadCarrier, remainingMs } from '@/lib/anti-life/lingering';
 import { createAntiLifeRenderer } from './canvas';
-import PassageLink from '@/components/styx/PassageLink';
 import { panelTileStyle } from '@/lib/hestia/ambience';
 
 const FONT = "ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace";
@@ -115,12 +114,6 @@ export default function AntiLifePage() {
       role="application"
       aria-label="Anti-Life — an interactive study of impermanence"
     >
-      <style>{`
-        /* Page-level lift: PassageLink (shared component, can't edit) sits at
-           bottom:1.25rem, which is under the fixed radio bar. Keep it above. */
-        a[href="/styx?advanced=1"] { bottom: max(5.5rem, calc(env(safe-area-inset-bottom) + 4.5rem)) !important; }
-      `}</style>
-      <PassageLink />
       <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block" aria-hidden="true" style={{ touchAction: 'none' }} />
 
       {/* HUD */}

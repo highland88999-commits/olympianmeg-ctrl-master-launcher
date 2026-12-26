@@ -19,8 +19,8 @@ import {
 import { GOD_MENUS } from '../lib/god-menus.js';
 
 const EXPECTED = {
-  Annwn: ['/aquarium', '/atlantis-2', '/flying-dutchman', '/perfect-storm', '/abyssal-voyage', '/tidal-rush', '/water-slide', '/battleship', '/aethelgard', '/swamp-run', '/blade-runner', '/earth-2', '/jupiter-2'],
-  Aphrodite: ['/agora', '/sentinels', '/omega-comms', '/phone-home', '/affiliates', '/magic-mirror', '/nexus-vortex', '/achievements'],
+  Annwn: ['/communiverse', '/aquarium', '/atlantis-2', '/flying-dutchman', '/perfect-storm', '/abyssal-voyage', '/tidal-rush', '/water-slide', '/battleship', '/aethelgard', '/swamp-run', '/blade-runner', '/earth-2', '/jupiter-2'],
+  Aphrodite: ['/agora', '/auction-house', '/sentinels', '/omega-comms', '/phone-home', '/affiliates', '/magic-mirror', '/nexus-vortex', '/achievements'],
   Apollo: ['/holoframe', '/music', '/live-recordings', '/nexus-symbiote', '/persephone', '/social-media-cheat-code', '/light-particle-engine', '/hyperion-gravitas', '/maestro', '/to-infinity-and-beyond', '/convergence', '/pearl', '/tree', '/northern-lights'],
   Ares: ['/colosseum', '/kombat', '/enyo', '/hollow-earth', '/star-wars', '/middle-earth', '/raptor-rush', '/chess', '/hamunaptra', '/alien', '/predator', '/alien-predator', '/zeus-v-hades', '/hawkins'],
   Artemis: ['/argo', '/starforge', '/neon-void', '/omega-pinball', '/dk-hero', '/orbital-ascent', '/astra', '/starblood', '/tornado', '/arachnid-weaver', '/undulatus', '/collapse-run', '/sports-complex', '/excalibur'],
@@ -29,17 +29,18 @@ const EXPECTED = {
   Diyu: ['/omega-500', '/shadow-realm', '/neon-racer', '/checker-tracks', '/quidditch', '/training-ground', '/tetrus', '/monopoly', '/life', '/zeus-protocol', '/labyrinth', '/krampus', '/trampoline', '/iq-test'],
   Duat: ['/grief-gully', '/social-assistance', '/housing', '/resume', '/job-board', '/education', '/business-services'],
   Helheim: ['/hercules', '/meet-the-gods'],
-  Hell: ['/hell', '/diyu', '/nether-realm', '/helheim', '/kur', '/naraka', '/xibalba', '/yomi', '/duat', '/mictlan', '/nav', '/land-of-the-dead'],
-  Hephaestus: ['/vortex', '/world-engine', '/geometry-engine', '/nexus-model-generation'],
+  Hell: ['/hell', '/diyu', '/nether-realm', '/helheim', '/kur', '/naraka', '/xibalba', '/yomi', '/duat', '/mictlan', '/nav', '/ghost-rider', '/land-of-the-dead'],
+  Hephaestus: ['/vortex', '/world-engine', '/geometry-engine', '/nexus-model-generation', '/saber-forge', '/sound-studio'],
   Hermes: ['/alexandria', '/hermes', '/store', '/fortress-of-solitude', '/greeting-globes', '/keepsake', '/museum', '/referral-system', '/olympus-b2b'],
-  Hestia: ['/statue-of-liberty', '/truman', '/new-earth'],
+  Hestia: ['/statue-of-liberty', '/attractions-complex', '/ice-monster', '/truman', '/new-earth', '/mars-moon', '/planet-x', '/erebus'],
+  Kur: ['/maya-sky', '/tir-na-nog', '/tlalocan', '/aaru', '/elysium', '/orun', '/svarga', '/takamagahara', '/valhalla', '/vyraj', '/tiangong', '/mount-olympus', '/olympus'],
   Nav: ['/aetheris', '/olympus-aetheris', '/waste-extraction', '/mordor-smelting', '/aura-genesis', '/lit-roads', '/beyond-the-gods', '/renewal', '/renewal-plan'],
   Orun: ['/trifold'],
-  Utilities: ['/cloud-phone', '/browsers-castle', '/notepad', '/calculator', '/calendar', '/compass', '/weather', '/journal', '/earth-bolt', '/hygieia', '/terminal', '/plutus', '/privacy'],
+  Utilities: ['/cloud-phone', '/browsers-castle', '/notepad', '/calculator', '/calendar', '/compass', '/weather', '/journal', '/earth-bolt', '/hygieia', '/terminal', '/plutus', '/privacy', '/forge'],
   Xibalba: ['/beehive', '/beekeeper'],
-  Yomi: ['/ad-spaces', '/miles-vault', '/hive', '/olympus-energy', '/ares'],
+  Yomi: ['/ad-spaces', '/miles-vault', '/hive', '/olympus-energy', '/ares', '/oblivion', '/data-management', '/housing-architecture', '/nv2-video-library', '/hephaestus', '/blueprint-protocol', '/architectural-legacy'],
 };
-const EMPTY = ['Hades', 'Kur', 'Mictlan', 'Naraka', 'Plutus'];
+const EMPTY = ['Hades', 'Mictlan', 'Naraka', 'Plutus'];
 
 test('register: 24 gods once, max 14, placements exact, empty gods empty', () => {
   assert.equal(PLANET_PORTALS.length, 24);
@@ -52,8 +53,8 @@ test('register: 24 gods once, max 14, placements exact, empty gods empty', () =>
     assert.equal(portalsOnPlanet(god).length, 0, `${god} empty after clear`);
     assert.equal(godRealmPortals(god.toUpperCase()).length, 0, god);
   }
-  assert.equal(PLACED_PORTAL_COUNT, 167);
-  assert.equal(RENDERABLE_PORTAL_COUNT, 165);
+  assert.equal(PLACED_PORTAL_COUNT, 198);
+  assert.equal(RENDERABLE_PORTAL_COUNT, 196);
 });
 
 test('no route on two planets; every rendered route exists on disk', () => {
@@ -69,7 +70,7 @@ test('no route on two planets; every rendered route exists on disk', () => {
       assert.equal(portal.key, slug);
     }
   }
-  assert.equal(seen.size, 165);
+  assert.equal(seen.size, 196);
 });
 
 test('placed-but-no-route held out of rendering, buckets exact', () => {
@@ -88,11 +89,11 @@ test('placed-but-no-route held out of rendering, buckets exact', () => {
   assert.ok(portalsOnPlanet('Hermes').some((p) => p.route === '/keepsake'));
   // Merlin's Dec 26 sorting buckets, exact; sorting only.
   assert.deepEqual([...DELETE_BUCKET],
-    ['/bearth', '/lightning-bolt', '/molly', '/omega', '/world-nexus', '/omega-mansion', '/prime', '/olympus-eclipse', '/project-khaos', '/artemis-hub', '/omega-hub', '/underworld-awakening', '/omega-postal']);
+    ['/bearth', '/molly', '/omega', '/world-nexus', '/omega-mansion', '/prime', '/olympus-eclipse', '/project-khaos', '/artemis-hub', '/omega-hub', '/underworld-awakening', '/omega-postal']);
   assert.deepEqual([...UNDECIDED_BUCKET],
-    ['/skyscraper', '/data-management', '/liquid-gold', '/loki', '/mars', '/mars-moon', '/mount-doom', '/planet-surface', '/erebus', '/maya-sky', '/housing-architecture', '/nv2-video-library', '/hitchhikers-guide', '/languages', '/olympian-education', '/auction-house', '/agent-forge', '/hephaestus', '/saber-forge', '/forge', '/blueprint-protocol', '/tools', '/architectural-legacy', '/the-afterlife', '/apollo-realm', '/styx', '/guillotine', '/ghost-rider', '/attractions-complex', '/oblivion', '/sound-studio', '/rogers-arena', '/persymphony', '/coney-island', '/underworld', '/merlin-mandates', '/air-hockey', '/playbook', '/oracle', '/lightning-bolt', '/communiverse', '/cerberus', '/planet-x', '/the-big-bang', '/prometheus', '/muse-referral', '/t-1000', '/ice-monster', '/ice-dragon', '/anti-life', '/meaning-of-life']);
-  // /lightning-bolt sits in both buckets in his list — kept
-  // in both until he rules; no bucket route stands placed.
+    ['/liquid-gold', '/loki', '/mars', '/hitchhikers-guide', '/languages', '/olympian-education', '/agent-forge', '/the-afterlife', '/apollo-realm', '/guillotine', '/rogers-arena', '/persymphony', '/coney-island', '/underworld', '/merlin-mandates', '/oracle', '/cerberus', '/the-big-bang', '/prometheus', '/t-1000', '/ice-dragon', '/anti-life', '/meaning-of-life']);
+  // /lightning-bolt sat in both buckets; Merlin ruled Delete
+  // wins (Dec 26) — deleted, in neither. No bucket route placed.
   for (const route of [...DELETE_BUCKET, ...UNDECIDED_BUCKET]) {
     assert.equal(planetHoldingRoute(route), null, route);
   }
@@ -107,9 +108,9 @@ test('portal clear: god-realm portals come only from the register', () => {
   assert.ok(GOD_MENUS.find((m) => m.god === 'ARES').satellites.includes('sports-complex'),
     'GOD_MENUS untouched — programs stay reachable');
   const layout = godRealmPortalLayout('ANNWN');
-  assert.equal(layout.length, 13);
+  assert.equal(layout.length, 14);
   for (const p of layout) {
-    assert.ok(Math.abs(Math.hypot(p.x, p.z) - Math.max(30, Math.ceil((13 * 9) / (2 * Math.PI)))) < 1e-9);
+    assert.ok(Math.abs(Math.hypot(p.x, p.z) - Math.max(30, Math.ceil((14 * 9) / (2 * Math.PI)))) < 1e-9);
   }
   const scene = fs.readFileSync(new URL('../components/god-realms/GodRealmPage.jsx', import.meta.url), 'utf8');
   assert.ok(!scene.includes('SportsComplexEntrance'), 'entrance building cleared');

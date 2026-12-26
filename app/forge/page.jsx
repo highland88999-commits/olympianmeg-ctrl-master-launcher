@@ -36,7 +36,7 @@ const LANGUAGES = [
 ];
 
 const WELCOME = [
-  '// Welcome to Forge — a pocket code editor.',
+  '// Welcome to the Code Editor — a pocket code editor.',
   '// Everything you type is saved on this device only. Nothing leaves it.',
   '//',
   '// Try it:',
@@ -795,7 +795,7 @@ export default function ForgePage() {
       <div aria-hidden="true" className="player-clear" />
       <MuseEngineChat
         engine="forge"
-        title="Forge"
+        title="Code Editor"
         context={{
           tabCount: tabs.length,
           activeFile: activeTab ? activeTab.name + activeTab.ext : null,

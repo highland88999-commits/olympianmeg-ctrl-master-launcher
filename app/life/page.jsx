@@ -10,7 +10,6 @@
 // HUD panels, title letters and orb faces.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import PassageLink from '@/components/styx/PassageLink';
 import ControlsCore from '@/components/world/ControlsCore';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import LifeWorld from '@/components/life/LifeWorld';
@@ -105,7 +104,6 @@ export default function LifePage() {
       role="application"
       aria-label="Life — Spark Flight, a 3D orbital matrix game"
     >
-      <PassageLink />
       {s && !webglFail && (
         <LifeWorld
           matrix={s}

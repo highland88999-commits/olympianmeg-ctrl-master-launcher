@@ -1,7 +1,6 @@
 // Auto-generated from lib/god-menus.js + lib/i18n/satellites.ts + en.json.
 // Regenerate with the build script if satellites change.
 export const WORLDS = [
-  { key: "air-hockey", title: "Air Hockey", route: "/air-hockey", god: "ARES" },
   { key: "colosseum", title: "Arena Battler", route: "/colosseum", god: "ARES" },
   { key: "enyo", title: "Enyo", route: "/enyo", god: "ARES" },
   { key: "battleship", title: "Battleship", route: "/battleship", god: "ARES" },
@@ -59,9 +58,7 @@ export const WORLDS = [
   { key: "resume", title: "Resume Builder", route: "/resume", god: "HEPHAESTUS" },
   { key: "prime", title: "Star Navigator", route: "/prime", god: "HEPHAESTUS" },
   { key: "terminal", title: "Terminal", route: "/terminal", god: "HEPHAESTUS" },
-  { key: "tools", title: "Tools", route: "/tools", god: "HEPHAESTUS" },
   { key: "hephaestus", title: "Universe Builder", route: "/hephaestus", god: "HEPHAESTUS" },
-  { key: "mount-doom", title: "Volcano", route: "/mount-doom", god: "HEPHAESTUS" },
   { key: "world-engine", title: "World Builder", route: "/world-engine", god: "HEPHAESTUS" },
   { key: "manuscript-forge", title: "Writing Studio", route: "/manuscript-forge", god: "HEPHAESTUS" },
   { key: "labyrinth", title: "3D Maze", route: "/labyrinth", god: "ATHENA" },
@@ -92,7 +89,6 @@ export const WORLDS = [
   { key: "artemis-hub", title: "Portal Hub", route: "/artemis-hub", god: "ARTEMIS" },
   { key: "tree", title: "Seasons", route: "/tree", god: "ARTEMIS" },
   { key: "hercules", title: "Solar System Tour", route: "/hercules", god: "ARTEMIS" },
-  { key: "lightning-bolt", title: "Storm Maker", route: "/lightning-bolt", god: "ARTEMIS" },
   { key: "tornado", title: "Storm Simulator", route: "/tornado", god: "ARTEMIS" },
   { key: "aquarium", title: "Wildlife Cams", route: "/aquarium", god: "ARTEMIS" },
   { key: "the-afterlife", title: "Afterlife", route: "/the-afterlife", god: "HESTIA" },
@@ -106,7 +102,6 @@ export const WORLDS = [
   { key: "magic-mirror", title: "Mirror", route: "/magic-mirror", god: "HESTIA" },
   { key: "sanctuary", title: "Sanctuary", route: "/sanctuary", god: "HESTIA" },
   { key: "life", title: "Spark Flight", route: "/life", god: "HESTIA" },
-  { key: "styx", title: "The Passage", route: "/styx", god: "HESTIA" },
   { key: "dk-hero", title: "Arcade Climber", route: "/dk-hero", god: "DIONYSUS" },
   { key: "raptor-rush", title: "Raptor Rush", route: "/raptor-rush", god: "DIONYSUS" },
   { key: "live-recordings", title: "Community Videos", route: "/live-recordings", god: "DIONYSUS" },

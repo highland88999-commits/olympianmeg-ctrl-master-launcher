@@ -248,7 +248,7 @@ export default function FloorDirectory({
               background: 'rgba(3,12,24,.86)',
             }}>
               <button type="button" disabled={r.carouselIndex == null}
-                aria-label={r.god ? `Roll carousel to ${r.god} planet holding ${r.name}` : r.name}
+                aria-label={r.god ? `Roll carousel to ${r.godName || r.god} planet holding ${r.name}` : r.name}
                 onClick={() => { if (r.carouselIndex != null) { rollTo(r.carouselIndex); setQuery(''); } }}
                 style={{
                   flex: 1, minWidth: 0, textAlign: 'left', background: 'none', border: 'none',
@@ -256,7 +256,7 @@ export default function FloorDirectory({
                 }}>
                 <span style={{ display: 'block', fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</span>
                 <span style={{ display: 'block', fontSize: 12, color: '#cdeffb' }}>
-                  {r.god ? `On the ${r.god} planet — tap to roll there` : 'Direct program — GO opens it'} · {r.route}
+                  {r.god ? `On the ${r.godName || r.god} planet — tap to roll there` : 'Direct program — GO opens it'} · {r.route}
                 </span>
               </button>
               <OrbButton fn="portal" accent="#39ff14" size={48} ariaLabel={`Go to ${r.name}`}
@@ -281,7 +281,7 @@ export default function FloorDirectory({
                 target and gesture law are unchanged. */}
             <div style={{ position: 'relative', width: planetSize, height: planetSize, flex: 'none' }}>
               <button type="button"
-                aria-label={`${planet.god} planet — ride the elevator there`}
+                aria-label={`${planet.name || planet.god} planet — ride the elevator there`}
                 onTouchStart={(e) => { e.stopPropagation(); gestureStart(e.touches[0].clientX, e.touches[0].clientY); }}
                 onTouchEnd={(e) => { e.stopPropagation(); gestureEnd(e.changedTouches[0].clientX, e.changedTouches[0].clientY, true); }}
                 onMouseDown={(e) => { e.stopPropagation(); gestureStart(e.clientX, e.clientY); }}
@@ -315,7 +315,7 @@ export default function FloorDirectory({
               color: 'transparent', WebkitTextFillColor: 'transparent',
               filter: `drop-shadow(0 0 10px ${planet.accent}) drop-shadow(0 2px 3px rgba(0,0,0,.8))`,
             }}>
-              {planet.god}
+              {planet.name || planet.god}
             </div>
             <div style={{ fontSize: 13, color: '#e8f8ff', textAlign: 'center', maxWidth: 420, padding: '0 12px' }}>
               {planet.domain} · {planet.portalCount} portal{planet.portalCount === 1 ? '' : 's'} on this planet

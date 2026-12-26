@@ -135,7 +135,7 @@ t('world-nexus asset loader never throws without a GLB present',
 // --- helpers ----------------------------------------------------------------
 t('godMenuFor finds the right menu', godMenuFor('chess')?.god === 'ARES');
 t('godMenuFor routes nether-realm to HADES', godMenuFor('nether-realm')?.god === 'HADES');
-t('godMenuFor routes styx to HADES (moved from HESTIA, 2026-11-12)', godMenuFor('styx')?.god === 'HADES');
+t('styx entry point deleted Dec 26 2026 — no god menu home', godMenuFor('styx') == null);
 t('godMenuFor finds plutus menu', godMenuFor('liquid-gold')?.god === 'PLUTUS');
 t('godMenuFor finds therapy menu', godMenuFor('grief-gully')?.god === 'HESTIA');
 t('godMenuFor returns null for unknown key', godMenuFor('nope-not-real') === null);

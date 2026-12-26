@@ -33,6 +33,8 @@ import { horseSpeed, HORSE_SEAT_EYE_M } from '@/lib/horse/figure';
 import PortalSuckOverlay from '@/components/concourse/PortalSuckOverlay';
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { REALM_INFO_FADE_MS } from '@/components/useRealmInfoFade';
+import PinGate from '@/components/PinGate';
+import { planetDisplayName } from '@/lib/god-realms/planet-portals';
 import { guardCanvasContext } from '@/lib/scene-context-guard';
 import { isOrbTouch, LOOK_RAD_PER_PX, lookPitchStep } from '@/lib/blade-runner/look';
 import { EYE_HEIGHT, RUN_SPEED, WALK_SPEED, stepPosition } from '@/lib/blade-runner/world';
@@ -397,10 +399,11 @@ function GodRealmScene({ god, slug, accent, portals, playerRef, inputRef, onEnte
   );
 }
 
-export default function GodRealmPage({ god }) {
+function GodRealmPageInner({ god }) {
   const menu = useMemo(() => GOD_MENUS.find((m) => m.god === god), [god]);
   const band = useMemo(() => GOD_BANDS.find((b) => b.god === god), [god]);
   const slug = String(god || '').toLowerCase();
+  const displayName = planetDisplayName(god);
   const accent = band ? band.color : '#e8b64c';
   // Portal clear (Merlin Dec 25 2026): only his placed
   // portals from lib/god-realms/planet-portals.js stand on
@@ -612,14 +615,14 @@ export default function GodRealmPage({ god }) {
             onClick={() => setInfoHidden(true)}
             className="pointer-events-auto flex flex-col items-center"
             style={{ pointerEvents: infoHidden ? 'none' : 'auto', background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
-            aria-label={`Hide ${god} realm info`}
+            aria-label={`Hide ${displayName} realm info`}
           >
             <h1 className="text-2xl font-bold tracking-[0.3em] text-slate-100 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
-              {god} REALM
+              {displayName} REALM
             </h1>
             <p className="mt-1 text-sm text-stone-200 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">{menu.tagline}</p>
             <p className="mt-1 text-sm font-semibold drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]" style={{ color: accent }}>
-              You are in: {god} — {menu.category}
+              You are in: {displayName} — {menu.category}
             </p>
             <p className="mt-3 rounded-full px-4 py-2 text-xs text-stone-200" style={{ background: 'rgba(20, 11, 2, 0.75)' }}>
               {touchUI
@@ -631,7 +634,7 @@ export default function GodRealmPage({ god }) {
 
         {!entering && (
           <div className="absolute left-4 top-4 z-30">
-            <OrbButton href="/" ariaLabel={`Leave ${god} realm`} accent={accent}>
+            <OrbButton href="/" ariaLabel={`Leave ${displayName} realm`} accent={accent}>
               <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>←</span>
             </OrbButton>
           </div>
@@ -648,7 +651,7 @@ export default function GodRealmPage({ god }) {
         )}
         {infoHidden && !entering && (
           <div className="absolute right-4 top-4 z-30">
-            <OrbButton ariaLabel={`Show ${god} realm info`} accent={accent} size={48} onClick={() => setInfoHidden(false)}>
+            <OrbButton ariaLabel={`Show ${displayName} realm info`} accent={accent} size={48} onClick={() => setInfoHidden(false)}>
               <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>i</span>
             </OrbButton>
           </div>
@@ -675,4 +678,22 @@ export default function GodRealmPage({ god }) {
       </div>
     </main>
   );
+}
+
+// Merlin Dec 26 2026: the whole Yomi planet is PIN-locked
+// with the Ares PIN — arriving at the planet (directory ride
+// or direct /god-realm/yomi) meets the locked door before any
+// portal stands. Every other planet opens as before.
+export default function GodRealmPage({ god }) {
+  if (god === 'Yomi') {
+    return (
+      <PinGate
+        title="Yomi"
+        blurb="This planet is locked. The same passcode as Ares opens it."
+      >
+        <GodRealmPageInner god={god} />
+      </PinGate>
+    );
+  }
+  return <GodRealmPageInner god={god} />;
 }

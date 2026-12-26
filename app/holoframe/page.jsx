@@ -184,7 +184,6 @@ export default function HoloframePage() {
           <div className="hf-title" style={wrapText('letter-wrap')}>HOLOFRAME</div>
           <div className="hf-sub" style={wrapText('letter-wrap', 'rgba(210,246,255,0.45)')}>{monitors.length} of {MAX_MONITORS} frames · every frame opens the Floor Directory</div>
         </div>
-        <Orb label="Tools" glyph="⌂" onClick={() => router.push('/tools')} />
         <Orb label="Add" glyph="+" onClick={add} disabled={monitors.length >= MAX_MONITORS} />
       </header>
       <main className="hf-stage">

@@ -30,6 +30,7 @@ import { supabase } from '@/lib/supabase';
 import { toStoredState, toEngineState } from '@/lib/economy/refinery-shared';
 import { ECONOMY } from '@/lib/economy/config';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+import PinGate from '@/components/PinGate';
 
 const UPGRADES = [
   { kind: 'pump', icon: '⛽', name: 'Pump', blurb: 'Faster pour rate' },
@@ -37,7 +38,7 @@ const UPGRADES = [
   { kind: 'vat', icon: '🛢️', name: 'Vat', blurb: 'Bigger crude capacity' },
 ];
 
-export default function LiquidGoldPage() {
+function LiquidGoldInner() {
   const [st, setSt] = useState(() => newState());
   const [uiTick, setUiTick] = useState(0);
   const [fxFlash, setFxFlash] = useState(0);
@@ -579,5 +580,19 @@ export default function LiquidGoldPage() {
         </div>
       </div>
     </main>
+  );
+}
+
+// Merlin Dec 26 2026: Liquid Gold is PIN-locked with the
+// Ares PIN until he decides its implementation and places
+// it himself. It stands on no planet.
+export default function LiquidGoldPage() {
+  return (
+    <PinGate
+      title="Liquid Gold"
+      blurb="Locked for now. The same passcode as Ares opens it."
+    >
+      <LiquidGoldInner />
+    </PinGate>
   );
 }

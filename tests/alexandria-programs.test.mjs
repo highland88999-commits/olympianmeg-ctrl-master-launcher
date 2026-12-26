@@ -9,12 +9,12 @@ let pass = 0;
 const ok = (cond, msg) => { assert.ok(cond, msg); pass += 1; };
 
 ok(ALEXANDRIA_PROGRAM_GROUPS.length === 2, 'two sections');
-ok(ALEXANDRIA_PROGRAM_GROUPS[0].programs.length === 8, 'books section holds 8');
+ok(ALEXANDRIA_PROGRAM_GROUPS[0].programs.length === 9, 'books section holds 9 (Playbook added Dec 26)');
 ok(ALEXANDRIA_PROGRAM_GROUPS[1].programs.length === 4, 'learning section holds 4');
-ok(ALEXANDRIA_PROGRAMS.length === 12, '12 related programs');
+ok(ALEXANDRIA_PROGRAMS.length === 13, '13 related programs (Playbook Dec 26)');
 
 const routes = ALEXANDRIA_PROGRAMS.map((p) => p.route);
-ok(new Set(routes).size === 12, 'no duplicate routes');
+ok(new Set(routes).size === 13, 'no duplicate routes');
 for (const expected of [
   '/alexandria', '/manuscript-forge', '/publisher-studio', '/nexus-codex',
   '/journal', '/notepad', '/nv2-video-library', '/hitchhikers-guide',

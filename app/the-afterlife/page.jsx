@@ -2,7 +2,6 @@
 
 import { useReducer, useRef, useEffect } from 'react';
 import { SCENES, journeyReducer, initialJourney, isFinalScene } from '../../lib/afterlife/journey.mjs';
-import PassageLink from '@/components/styx/PassageLink';
 import OrbButton from '@/components/world/OrbButton';
 
 // ---------- deterministic rng ----------
@@ -191,7 +190,6 @@ function SceneCanvas({ scene }) {
 function Gatekeeper({ onBegin }) {
   return (
     <>
-    <PassageLink />
     <div onClick={onBegin} role="button" tabIndex={0}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onBegin(); }}
       aria-label="Enter Elysium"
