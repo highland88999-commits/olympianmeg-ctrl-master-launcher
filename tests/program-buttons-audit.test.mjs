@@ -7,7 +7,7 @@
 // tab pickers) that carries no background graphic. Generation prompts for the
 // flagged buttons are staged at
 // ~/workspace/menu-art/program-buttons-missing-graphics-staging.md
-// (68 entries, kind:"submenu", keys `submenu-prog-<program>-<slug>`).
+// (65 entries, kind:"submenu", keys `submenu-prog-<program>-<slug>`).
 import { readFileSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
@@ -20,7 +20,7 @@ function t(name, cond) {
   else { failed++; console.error('FAIL:', name); }
 }
 
-// --- 1. pages scanned: the 15 inner pages with text-only menu buttons -------
+// --- 1. pages scanned: the 14 inner pages with text-only menu buttons -------
 const PAGES = [
   { program: 'air-hockey',        page: 'app/air-hockey/page.jsx',        buttons: 5 },
   { program: 'auction-house',     page: 'app/auction-house/page.jsx',     buttons: 6 },
@@ -35,14 +35,13 @@ const PAGES = [
   { program: 'plutus',            page: 'app/plutus/page.jsx',            buttons: 4 },
   { program: 'raptor-rush',       page: 'app/raptor-rush/page.jsx',       buttons: 2 },
   { program: 'rogers-arena',      page: 'app/rogers-arena/page.jsx',      buttons: 3 },
-  { program: 'user-profile',      page: 'app/user-profile/page.jsx',      buttons: 3 },
   { program: 'zeus-v-hades',      page: 'app/zeus-v-hades/page.jsx',      buttons: 3 },
 ];
-t('15 inner pages scanned', PAGES.length === 15);
+t('14 inner pages scanned', PAGES.length === 14);
 for (const p of PAGES) {
   t(`${p.program}: page file exists in repo`, existsSync(join(ROOT, p.page)));
 }
-t('total flagged buttons = 68', PAGES.reduce((n, p) => n + p.buttons, 0) === 68);
+t('total flagged buttons = 65', PAGES.reduce((n, p) => n + p.buttons, 0) === 65);
 
 // --- 2. buttons flagged: the full audit manifest ----------------------------
 const FLAGGED = [
@@ -121,10 +120,6 @@ const FLAGGED = [
   { key: 'submenu-prog-rogers-arena-concert-night', category: 'DIONYSUS', title: 'Rogers Arena — Concert Night', kind: 'submenu', page: 'app/rogers-arena/page.jsx', label: 'Concert Night' },
   { key: 'submenu-prog-rogers-arena-game-night',    category: 'DIONYSUS', title: 'Rogers Arena — Game Night',    kind: 'submenu', page: 'app/rogers-arena/page.jsx', label: 'Game Night' },
   { key: 'submenu-prog-rogers-arena-empty-arena',   category: 'DIONYSUS', title: 'Rogers Arena — Empty Arena',   kind: 'submenu', page: 'app/rogers-arena/page.jsx', label: 'Empty Arena' },
-  // user-profile — vault library tabs (L290)
-  { key: 'submenu-prog-user-profile-tab-library',  category: 'APHRODITE', title: 'User Profile — Library Tab',  kind: 'submenu', page: 'app/user-profile/page.jsx', label: 'Library' },
-  { key: 'submenu-prog-user-profile-tab-borrowed', category: 'APHRODITE', title: 'User Profile — Borrowed Tab', kind: 'submenu', page: 'app/user-profile/page.jsx', label: 'Borrowed' },
-  { key: 'submenu-prog-user-profile-tab-saved',    category: 'APHRODITE', title: 'User Profile — Saved Tab',    kind: 'submenu', page: 'app/user-profile/page.jsx', label: 'Saved' },
   // zeus-v-hades — descent picker (L292)
   { key: 'submenu-prog-zeus-v-hades-gates',      category: 'DIONYSUS', title: 'Zeus v Hades — Gates of the Underworld', kind: 'submenu', page: 'app/zeus-v-hades/page.jsx', label: 'Gates of the Underworld' },
   { key: 'submenu-prog-zeus-v-hades-river-styx', category: 'DIONYSUS', title: 'Zeus v Hades — River Styx',              kind: 'submenu', page: 'app/zeus-v-hades/page.jsx', label: 'River Styx' },
@@ -162,7 +157,7 @@ t('existing staged keys are themselves unique',
   new Set(EXISTING_STAGED_KEYS).size === EXISTING_STAGED_KEYS.length);
 
 // --- 4. manifest invariants ---------------------------------------------------
-t('68 buttons flagged', FLAGGED.length === 68);
+t('65 buttons flagged', FLAGGED.length === 65);
 const keys = FLAGGED.map((f) => f.key);
 t('no duplicate keys in this batch', new Set(keys).size === keys.length);
 const keyRe = /^submenu-prog-[a-z0-9-]+$/;
@@ -215,7 +210,7 @@ const stagingPath = process.env.PROGBUTTONS_STAGING;
 if (stagingPath && existsSync(stagingPath)) {
   const md = readFileSync(stagingPath, 'utf8');
   const stagedKeys = [...md.matchAll(/^- key: `([^`]+)`/gm)].map((m) => m[1]);
-  t('staging file: 68 entries', stagedKeys.length === 68);
+  t('staging file: 65 entries', stagedKeys.length === 65);
   t('staging file: keys match the audit manifest',
     stagedKeys.length === keys.length && stagedKeys.every((k) => keys.includes(k)));
   const blocks = md.split(/^- key: `/m).slice(1);

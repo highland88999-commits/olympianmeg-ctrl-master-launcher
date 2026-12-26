@@ -585,7 +585,7 @@ export default function Alexandria() {
                 <button className={`nav-btn ${orbitron.className}`} onClick={() => window.scrollToPage('library')}><GlyphBook />Back to Library</button>
                 <span>Reader Vault</span>
               </div>
-              <iframe id="iframe-vault" className="hologram-frame" src="/vault" title="Reader Vault"></iframe>
+              <iframe id="iframe-vault" className="hologram-frame" src="/profile#vault" title="Reader Vault"></iframe>
             </div>
           </div>
         </div>

@@ -405,7 +405,7 @@ export default function MissionControlPage() {
               <h3>Live today vs blueprint</h3>
               <DataTable heads={['System', 'Role', 'Status']} rows={LIVE_INFRA.map((r) => [r.name, r.role, r.status])} />
               <div className="mc-linkorbs">
-                {[['/fortress-of-solitude', 'Fortress vault'], ['/vault', 'Vault'], ['/cloud-phone', 'Cloud phone']].map(([href, label]) => (
+                {[['/fortress-of-solitude', 'Fortress vault'], ['/profile#vault', 'Vault (in Profile)'], ['/cloud-phone', 'Cloud phone']].map(([href, label]) => (
                   <a key={href} className="mc-linkorb" href={href}>
                     <span className="mc-orb" style={{ background: dataWrap('data-panel-tile').fallback }}>{DECK_GLYPHS[0]}</span>
                     <span className="mc-orblabel">{label}</span>

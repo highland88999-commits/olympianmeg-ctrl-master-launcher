@@ -37,6 +37,6 @@ ok(page.includes('Alexandria programs'), 'directory is labelled in plain English
 // The pieces that were already reachable stay reachable.
 ok(page.includes('src="/publisher-studio"'), 'Publisher Studio pane stays');
 ok(page.includes("router.push('/manuscript-forge')"), 'Manuscript Forge nav stays');
-ok(page.includes('src="/vault"'), 'Reader Vault pane stays');
+ok(page.includes('src="/profile#vault"'), 'Reader Vault pane opens the one profile vault section');
 
 console.log(`alexandria-programs PASS ${pass}`);

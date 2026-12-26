@@ -30,6 +30,25 @@ const nextConfig = {
   async redirects() {
     return [
       {
+        // Tacos unify (Merlin, Dec 26 2026): /user-profile,
+        // /creator and /vault are one program now — /profile.
+        // Their contents live in its sections; these redirects
+        // keep every bookmark and shared link landing there.
+        source: '/user-profile',
+        destination: '/profile#identity',
+        permanent: true,
+      },
+      {
+        source: '/creator',
+        destination: '/profile#creator',
+        permanent: true,
+      },
+      {
+        source: '/vault',
+        destination: '/profile#vault',
+        permanent: true,
+      },
+      {
         source: '/settlers-of-olympus',
         destination: '/starforge',
         permanent: true,

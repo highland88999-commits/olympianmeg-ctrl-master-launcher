@@ -42,6 +42,8 @@ import HubArQr from '@/components/hub/HubArQr';
 import BackpackSection from '@/components/profile/BackpackSection';
 import MyCharacters from '@/components/profile/MyCharacters';
 import MyStorefront from '@/components/profile/MyStorefront';
+import CreatorStudio from '@/components/profile/CreatorStudio';
+import ReaderVault from '@/components/profile/ReaderVault';
 import Achievements from '@/components/profile/Achievements';
 import FriendsPanel from '@/components/profile/FriendsPanel';
 import OasisAvatarSection from '@/components/profile/OasisAvatarSection';
@@ -699,7 +701,7 @@ export default function ProfilePage() {
             field finds, the live currency header, and its chosen
             style. Account-persisted via /api/ui-state when signed
             in; device-local when not (the section says which). */}
-        <div id="backpack" className="scroll-mt-24"><BackpackSection /></div>
+        <div id="wallet" className="scroll-mt-24"><BackpackSection /></div>
 
         {/* My Creations — server-backed forge items (the one section that
             talks to the network: your creations live on your account). */}
@@ -726,6 +728,14 @@ export default function ProfilePage() {
             Custom Designer products for sale), plus design/marketplace
             links. Renders only when signed in. */}
         <div id="storefront" className="scroll-mt-24"><MyStorefront /></div>
+
+        {/* Creator Studio — folded in from /creator (Dec 26 2026
+            tacos unify): steps, earnings, world sale listings. */}
+        <div id="creator" className="scroll-mt-24"><CreatorStudio /></div>
+
+        {/* Reader Vault — folded in from /vault (Dec 26 2026
+            tacos unify): Alexandria shelf + reader alias/bio. */}
+        <div id="vault" className="scroll-mt-24"><ReaderVault /></div>
 
         {/* Achievements — Vecna Slayer milestones, Olympian Scholar, … */}
         <div id="friends" className="scroll-mt-24"><FriendsPanel /></div>
