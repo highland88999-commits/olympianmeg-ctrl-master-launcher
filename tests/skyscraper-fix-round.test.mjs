@@ -42,12 +42,14 @@ t('guard idle carries arms low (R z > 0, L z > 0.3 lowered sign)', armZ(guardBon
 const relaxedBones = fakeBones();
 const relaxed = createPoseDriver({ kind: 'humanoid', bones: relaxedBones, stance: 'relaxed' });
 relaxed.apply('idle', 0.05, 0, {});
-// Relaxed: the bind T-pose is rotated down RELAXED_ARM_DROP on each side.
-t('relaxed idle hangs the arms (R z ~ +1.25, L z ~ -1.25)',
+// Relaxed: A-pose bind rotated down by the gentle fallback drop
+// (bind-aware per-arm drop on real rigs, Dec 26, 2026 — the old
+// 1.25 assumed a T-pose and folded arms through the ribs).
+t('relaxed idle hangs the arms (R z ~ +0.68, L z ~ -0.68)',
   near(armZ(relaxedBones, 'upperArmR'), RELAXED_ARM_DROP, 0.05)
   && near(armZ(relaxedBones, 'upperArmL'), -RELAXED_ARM_DROP, 0.05));
-t('relaxed idle elbows are soft, not guard-bent (foreArm x ~ 0.18)',
-  near(armX(relaxedBones, 'foreArmR'), 0.18, 0.05) && near(armX(relaxedBones, 'foreArmL'), 0.18, 0.05));
+t('relaxed idle elbows are soft, not guard-bent (foreArm x ~ 0.3)',
+  near(armX(relaxedBones, 'foreArmR'), 0.3, 0.05) && near(armX(relaxedBones, 'foreArmL'), 0.3, 0.05));
 
 // Relaxed walk: legs still stride, arms stay down.
 const walkBones = fakeBones();
@@ -58,8 +60,8 @@ for (let i = 0; i < 40; i++) {
   maxLegSplit = Math.max(maxLegSplit, Math.abs(armX(walkBones, 'thighL') - armX(walkBones, 'thighR')));
 }
 t('relaxed walk strides (thighs split across the cycle)', maxLegSplit > 0.5);
-t('relaxed walk keeps the arms down (|upperArm z| > 1.0)',
-  Math.abs(armZ(walkBones, 'upperArmR')) > 1.0 && Math.abs(armZ(walkBones, 'upperArmL')) > 1.0);
+t('relaxed walk keeps the arms down (|upperArm z| > 0.55)',
+  Math.abs(armZ(walkBones, 'upperArmR')) > 0.55 && Math.abs(armZ(walkBones, 'upperArmL')) > 0.55);
 
 // Drive pose is stance-independent: the same pose, either stance.
 const driveGuardBones = fakeBones();

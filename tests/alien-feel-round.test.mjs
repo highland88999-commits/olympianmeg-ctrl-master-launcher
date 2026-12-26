@@ -157,7 +157,7 @@ test('arms hang by default: creature drop, relaxed predator, shared defaults', (
   creature.apply('idle', 0.05, 0, {});
   const armCfg = table.armL.raise;
   const armBone = bones.get(table.armL.bones[0]);
-  assert.ok(armCfg.sign * armBone.rotation[armCfg.axis] < -0.7,
+  assert.ok(armCfg.sign * armBone.rotation[armCfg.axis] < -0.25,
     'xenomorph idle arms hang down/out, not horizontal');
 
   const humanBones = new Map();
@@ -168,7 +168,7 @@ test('arms hang by default: creature drop, relaxed predator, shared defaults', (
   relaxed.apply('predator-crouch', 0.05, 0, {});
   const zR = humanBones.get(HUMANOID_BONE_MAP.upperArmR).rotation.z;
   const zL = humanBones.get(HUMANOID_BONE_MAP.upperArmL).rotation.z;
-  assert.ok(Math.abs(zR) > 0.9 && Math.abs(zL) > 0.9, 'predator crouch arms hang, not out');
+  assert.ok(Math.abs(zR) > 0.55 && Math.abs(zL) > 0.55, 'predator crouch arms hang, not out');
 
   assert.match(read('lib/characters/character-glb.js'), /o\.stance === 'guard' \? 'guard' : 'relaxed'/);
   assert.match(read('lib/characters/presence-embodiment.js'), /o\.stance === 'guard' \? 'guard' : 'relaxed'/);
