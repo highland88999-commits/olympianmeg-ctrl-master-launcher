@@ -1,311 +1,271 @@
 'use client';
 
-import { useReducer, useRef, useEffect } from 'react';
-import { SCENES, journeyReducer, initialJourney, isFinalScene } from '../../lib/afterlife/journey.mjs';
+// The Afterlife — contents replaced Dec 26 2026 (undecided batch 4)
+// from Merlin's own repo highland88999-commits/The-Afterlife
+// (public, last pushed 2026-08-12): "Elysium Odyssey — Nexus
+// Vortex". Anubis greets you on video, talks through his lines,
+// then the casket-store catalog opens over the moving grid.
+// Adapted to house law only: telemetry scripts and
+// their embedded keys stripped, CDN three/font-awesome replaced
+// with the house three + text glyphs, controls are circle orbs
+// under the screen, catalog wrap on the panel/orb faces. The
+// Anubis video and the ten store links are his, unchanged.
+
+import { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
 import OrbButton from '@/components/world/OrbButton';
+import { guardCanvasContext } from '../../lib/scene-context-guard.js';
 
-// ---------- deterministic rng ----------
-function hashStr(s) {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return h >>> 0;
-}
-function mulberry32(seed) {
-  let a = seed >>> 0;
-  return function () {
-    a |= 0; a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+const WRAP = '/textures/worlds-afterlife-myth/the-afterlife';
+const VIDEO = 'https://files.catbox.moe/znctv1.mp4';
 
-// ---------- procedural scene painters (canvas, zero external assets) ----------
-function paintScene(ctx, w, h, scene, t, rand) {
-  const pal = scene.palette;
-  const g = ctx.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, pal.sky[0]); g.addColorStop(1, pal.sky[1]);
-  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+const SCRIPT = [
+  'Hi, I\'m Anubis!',
+  'Welcome to the afterlife.',
+  'Here you can purchase caskets.',
+  '"Funerals are a never dying industry."',
+  '"You can pick your perma-bed below."',
+  'We recommend memory foam linings...',
+  'The market is open. Make your selection.',
+];
 
-  switch (scene.art) {
-    case 'gate': {
-      const cx = w / 2, base = h * 0.82, aw = w * 0.30, ah = h * 0.52;
-      // shimmering inner light
-      const pulse = 0.55 + Math.sin(t * 0.8) * 0.15;
-      const lg = ctx.createRadialGradient(cx, base - ah * 0.5, 0, cx, base - ah * 0.5, aw * 1.8);
-      lg.addColorStop(0, pal.glow); lg.addColorStop(1, 'transparent');
-      ctx.globalAlpha = pulse; ctx.fillStyle = lg;
-      ctx.fillRect(cx - aw * 1.8, base - ah - aw, aw * 3.6, ah + aw * 2.8);
-      ctx.globalAlpha = 1;
-      // pillars + arch
-      ctx.strokeStyle = pal.glow; ctx.lineWidth = Math.max(4, w * 0.012);
-      ctx.shadowColor = pal.glow; ctx.shadowBlur = 24;
-      ctx.beginPath();
-      ctx.moveTo(cx - aw, base); ctx.lineTo(cx - aw, base - ah);
-      ctx.arc(cx, base - ah, aw, Math.PI, 0);
-      ctx.lineTo(cx + aw, base); ctx.stroke();
-      ctx.shadowBlur = 0;
-      break;
-    }
-    case 'river': {
-      const bands = 7;
-      for (let b = 0; b < bands; b++) {
-        const yBase = h * 0.30 + (b / bands) * h * 0.62;
-        ctx.strokeStyle = pal.glow; ctx.globalAlpha = 0.10 + (b / bands) * 0.22;
-        ctx.lineWidth = Math.max(2, h * 0.006);
-        ctx.beginPath();
-        for (let x = 0; x <= w; x += 6) {
-          const y = yBase + Math.sin(x / w * Math.PI * 3 + t * 0.7 + b * 1.7) * h * 0.02;
-          x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
-      break;
-    }
-    case 'fields': {
-      // horizon glow
-      const hy = h * 0.55;
-      const hg = ctx.createLinearGradient(0, hy - h * 0.2, 0, hy + h * 0.1);
-      hg.addColorStop(0, 'transparent'); hg.addColorStop(1, pal.glow + '33');
-      ctx.fillStyle = hg; ctx.fillRect(0, hy - h * 0.2, w, h * 0.3);
-      // swaying grass
-      ctx.strokeStyle = pal.glow; ctx.globalAlpha = 0.5; ctx.lineWidth = Math.max(1, w * 0.002);
-      const blades = 90;
-      for (let i = 0; i < blades; i++) {
-        const x = rand() * w, y0 = hy + rand() * (h - hy), len = h * (0.03 + rand() * 0.06);
-        const sway = Math.sin(t * 1.2 + i) * w * 0.008;
-        ctx.beginPath(); ctx.moveTo(x, y0);
-        ctx.quadraticCurveTo(x + sway * 0.5, y0 - len * 0.6, x + sway, y0 - len); ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
-      break;
-    }
-    case 'grove': {
-      // trunks
-      const trunks = 6;
-      for (let i = 0; i < trunks; i++) {
-        const x = (i / (trunks - 1)) * w + (rand() - 0.5) * w * 0.06;
-        const tw = w * (0.015 + rand() * 0.02);
-        ctx.fillStyle = '#0c1410';
-        ctx.fillRect(x - tw / 2, h * 0.15, tw, h * 0.75);
-        // canopy
-        ctx.fillStyle = pal.glow; ctx.globalAlpha = 0.16 + rand() * 0.1;
-        ctx.beginPath();
-        ctx.ellipse(x, h * (0.15 + rand() * 0.12), w * (0.09 + rand() * 0.06), h * (0.06 + rand() * 0.05), 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-      // drifting motes
-      ctx.fillStyle = pal.glow;
-      for (let i = 0; i < 24; i++) {
-        const x = rand() * w, y = (rand() * h + t * 8 * (0.5 + rand())) % h;
-        ctx.globalAlpha = 0.25 + 0.25 * Math.sin(t * 2 + i);
-        ctx.beginPath(); ctx.arc(x, y, 1 + rand() * 1.6, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-      break;
-    }
-    case 'stars': {
-      const n = 140;
-      for (let i = 0; i < n; i++) {
-        const x = rand() * w, y = rand() * h * 0.85, r = 0.4 + rand() * 1.4;
-        ctx.globalAlpha = 0.25 + 0.6 * (0.5 + 0.5 * Math.sin(t * (0.6 + rand() * 1.4) + i));
-        ctx.fillStyle = rand() > 0.85 ? pal.glow : '#ffffff';
-        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-      break;
-    }
-    case 'dawn': {
-      const cx = w / 2, sy = h * 0.62, sr = Math.min(w, h) * 0.16;
-      const dg = ctx.createRadialGradient(cx, sy, 0, cx, sy, sr * 3.2);
-      dg.addColorStop(0, pal.glow); dg.addColorStop(0.4, pal.glow + '66'); dg.addColorStop(1, 'transparent');
-      ctx.fillStyle = dg;
-      ctx.beginPath(); ctx.arc(cx, sy, sr * 3.2, 0, Math.PI * 2); ctx.fill();
-      // rays
-      ctx.strokeStyle = pal.glow; ctx.globalAlpha = 0.28; ctx.lineWidth = Math.max(2, w * 0.004);
-      for (let i = 0; i < 12; i++) {
-        const a = (i / 12) * Math.PI * 2 + t * 0.05;
-        ctx.beginPath();
-        ctx.moveTo(cx + Math.cos(a) * sr * 1.3, sy + Math.sin(a) * sr * 1.3);
-        ctx.lineTo(cx + Math.cos(a) * sr * 2.6, sy + Math.sin(a) * sr * 2.6);
-        ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
-      break;
-    }
-    case 'rest': {
-      const cx = w / 2, cy = h * 0.42;
-      const breathe = 0.5 + Math.sin(t * 0.6) * 0.12;
-      const rg = ctx.createRadialGradient(cx, cy, 0, cx, cy, w * 0.35);
-      rg.addColorStop(0, pal.glow + 'aa'); rg.addColorStop(1, 'transparent');
-      ctx.globalAlpha = breathe; ctx.fillStyle = rg;
-      ctx.fillRect(0, 0, w, h); ctx.globalAlpha = 1;
-      ctx.fillStyle = pal.glow;
-      for (let i = 0; i < 30; i++) {
-        const a = (i / 30) * Math.PI * 2 + t * 0.08;
-        const rr = w * 0.16 + Math.sin(t * 0.5 + i) * w * 0.015;
-        const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr * 0.7;
-        ctx.globalAlpha = 0.35 + 0.3 * Math.sin(t * 1.5 + i * 2);
-        ctx.beginPath(); ctx.arc(x, y, 1.2, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-      break;
-    }
-    default: break;
-  }
-}
+const STORES = [
+  { n: 'Titan Casket', u: 'https://titancasket.com', g: 'T' },
+  { n: 'Costco Caskets', u: 'https://www.costco.com/funeral-caskets.html', g: 'C' },
+  { n: 'Trusted Caskets', u: 'https://trustedcaskets.com', g: '+' },
+  { n: 'Walmart Funeral', u: 'https://www.walmart.com/cp/caskets/1090407', g: 'W' },
+  { n: 'Overnight Caskets', u: 'https://overnightcaskets.com', g: 'O' },
+  { n: 'Casket Depot', u: 'https://casketdepot.ca', g: 'D' },
+  { n: 'Skyline Caskets', u: 'https://skylinecaskets.com', g: 'S' },
+  { n: 'Eternal Caskets', u: 'https://eternalcaskets.com', g: '∞' },
+  { n: 'Best Price Caskets', u: 'https://bestpricecaskets.com', g: '$' },
+  { n: 'Fast Caskets', u: 'https://fastcaskets.com', g: 'F' },
+];
 
-// ---------- scene canvas ----------
-function SceneCanvas({ scene }) {
-  const ref = useRef(null);
+export default function TheAfterlifePage() {
+  const [stage, setStage] = useState('gate'); // gate | intro | catalog
+  const [line, setLine] = useState(-1);
+  const [typed, setTyped] = useState('');
+  const [active, setActive] = useState(0);
+  const videoRef = useRef(null);
+  const canvasRef = useRef(null);
+  const listRef = useRef(null);
+  const typingRef = useRef(null);
+
+  // Typewriter, his 20ms a character.
   useEffect(() => {
-    const canvas = ref.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const reduced = typeof window !== 'undefined' && window.matchMedia
-      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      : false;
-    let raf = 0, w = 0, h = 0, t0 = performance.now();
+    if (line < 0 || line >= SCRIPT.length) return undefined;
+    const text = SCRIPT[line];
+    let i = 0;
+    setTyped('');
+    typingRef.current = setInterval(() => {
+      i += 1;
+      setTyped(text.slice(0, i));
+      if (i >= text.length) clearInterval(typingRef.current);
+    }, 20);
+    return () => clearInterval(typingRef.current);
+  }, [line]);
+
+  // The moving elysium grid behind the catalog (his scene).
+  useEffect(() => {
+    if (stage !== 'catalog') return undefined;
+    const canvas = canvasRef.current;
+    if (!canvas) return undefined;
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    const guard = guardCanvasContext(canvas, { label: 'THE AFTERLIFE' });
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(75, 1, 0.1, 1000);
+    camera.position.set(0, 1, 10);
+    const grid = new THREE.GridHelper(100, 40, 0x00f3ff, 0x111111);
+    grid.position.y = -2;
+    scene.add(grid);
+    let raf = 0;
     const resize = () => {
-      w = canvas.width = canvas.offsetWidth * 2;
-      h = canvas.height = canvas.offsetHeight * 2;
+      const w = canvas.clientWidth || 1;
+      const h = canvas.clientHeight || 1;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
     };
-    const frame = (now) => {
-      const t = reduced ? 0.5 : (now - t0) / 1000;
-      const rand = mulberry32(hashStr(scene.id));
-      paintScene(ctx, w, h, scene, t, rand);
-      if (!reduced) raf = requestAnimationFrame(frame);
-    };
-    resize(); frame(performance.now());
+    resize();
     window.addEventListener('resize', resize);
-    return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', resize); };
-  }, [scene]);
-  return <canvas ref={ref} aria-hidden="true"
-    style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', zIndex: 1 }} />;
-}
+    const animate = () => {
+      raf = requestAnimationFrame(animate);
+      if (guard.isLost()) return;
+      grid.position.z += 0.04;
+      if (grid.position.z > 2.5) grid.position.z = 0;
+      renderer.render(scene, camera);
+    };
+    animate();
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', resize);
+      guard.dispose();
+      grid.geometry.dispose();
+      renderer.dispose();
+    };
+  }, [stage]);
 
-// ---------- gatekeeper ----------
-function Gatekeeper({ onBegin }) {
+  const enter = () => {
+    setStage('intro');
+    setLine(0);
+    requestAnimationFrame(() => {
+      const v = videoRef.current;
+      if (v) { v.muted = false; v.play().catch(() => {}); }
+    });
+  };
+
+  const nextLine = () => {
+    if (line < SCRIPT.length - 1) setLine(line + 1);
+    else openCatalog();
+  };
+
+  const openCatalog = () => {
+    const v = videoRef.current;
+    if (v) { v.muted = true; v.pause(); }
+    setStage('catalog');
+  };
+
+  const replay = () => {
+    setStage('intro');
+    setLine(0);
+    requestAnimationFrame(() => {
+      const v = videoRef.current;
+      if (v) { v.currentTime = 0; v.muted = false; v.play().catch(() => {}); }
+    });
+  };
+
+  const onScroll = () => {
+    const el = listRef.current;
+    if (!el) return;
+    const mid = el.scrollTop + el.clientHeight / 2;
+    let best = 0;
+    let bestDist = Infinity;
+    [...el.querySelectorAll('[data-card]')].forEach((card, i) => {
+      const c = card.offsetTop + card.offsetHeight / 2;
+      const d = Math.abs(c - mid);
+      if (d < bestDist) { bestDist = d; best = i; }
+    });
+    setActive(best);
+  };
+
   return (
-    <>
-    <div onClick={onBegin} role="button" tabIndex={0}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onBegin(); }}
-      aria-label="Enter Elysium"
-      style={{
-        position: 'fixed', inset: 0, background: '#000', cursor: 'pointer', zIndex: 50,
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        fontFamily: "Georgia, 'Times New Roman', serif",
+    <main style={{
+      minHeight: '100dvh', display: 'flex', flexDirection: 'column',
+      background: `linear-gradient(rgba(0,0,0,0.82), rgba(0,0,0,0.92)), url(${WRAP}-background.jpg) center/cover`,
+      color: '#fff', fontFamily: 'Georgia, "EB Garamond", serif',
+    }}>
+      <header style={{
+        padding: '14px 16px 8px', textAlign: 'center',
+        background: `linear-gradient(rgba(0,0,0,0.55), rgba(0,0,0,0.55)), url(${WRAP}-panel.jpg) center/cover`,
+        borderBottom: '2px solid #c5a059',
       }}>
-      {/* Page background art — behind the gatekeeper only. Scenes are untouched. */}
-      <img src="/images/the-afterlife/bg-soft.webp" alt="" aria-hidden="true"
-        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: 0.35 }} />
-      <div aria-hidden="true" style={{ position: 'absolute', inset: 0,
-        background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0.82) 100%)' }} />
-      <div style={{ position: 'relative', textAlign: 'center', padding: '0 24px', maxWidth: 560 }}>
-        <div style={{
-          color: '#c5a059', letterSpacing: 6, fontSize: 'clamp(1.6rem, 7vw, 3rem)',
-          border: '1px solid #c5a059', padding: '28px 36px',
-          animation: 'elysiumGlow 4s ease-in-out infinite alternate',
-        }}>ENTER ELYSIUM</div>
-        <p style={{ color: '#8a7a55', marginTop: 26, fontSize: '0.95rem', lineHeight: 1.6, fontStyle: 'italic' }}>
-          A contemplative piece — an imagined quiet.<br />Not a doctrine, just a place to rest.
-        </p>
-        <div style={{ color: '#c5a059', marginTop: 22, letterSpacing: 4, fontSize: '0.75rem' }}>
-          TAP TO CONTINUE
-        </div>
-      </div>
-      <style>{`
-        @keyframes elysiumGlow {
-          from { box-shadow: 0 0 12px rgba(197,160,89,.25); opacity: .85; }
-          to   { box-shadow: 0 0 42px rgba(197,160,89,.55); opacity: 1; }
-        }
-        @media (prefers-reduced-motion: reduce) {
-          @keyframes elysiumGlow {
-            from { box-shadow: none; opacity: 1; }
-            to   { box-shadow: none; opacity: 1; }
-          }
-        }
-      `}</style>
-    </div>
-    {/* Safari bottom-bar clearance: blank space under the fixed gatekeeper viewport */}
-    <div aria-hidden="true" style={{ height: 'calc(4.5rem + env(safe-area-inset-bottom))' }} />
-    </>
-  );
-}
+        <h1 style={{
+          margin: 0, letterSpacing: 5, fontSize: 'clamp(20px, 6vw, 34px)', color: '#c5a059',
+          backgroundImage: `url(${WRAP}-letter.jpg)`, backgroundSize: 'cover',
+          WebkitBackgroundClip: 'text', backgroundClip: 'text',
+        }}>ELYSIUM ODYSSEY</h1>
+        <p style={{ margin: '4px 0 6px', opacity: 0.85 }}>The Afterlife — Anubis keeps the market open.</p>
+      </header>
 
-// ---------- journey view ----------
-function Journey({ state, dispatch }) {
-  const scene = SCENES[state.index];
-  const final = isFinalScene(state);
-  const tapNext = () => { if (!final) dispatch({ type: 'NEXT' }); };
-
-  return (
-    <>
-    <div style={{ position: 'fixed', inset: 0, background: '#000', overflow: 'hidden',
-      fontFamily: "Georgia, 'Times New Roman', serif" }}>
-      {/* Page background art — strictly behind the scene canvas. Never above the art. */}
-      <img src="/images/the-afterlife/bg-soft.webp" alt="" aria-hidden="true"
-        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: 0.16, zIndex: 0 }} />
-      <SceneCanvas scene={scene} />
-      <OrbButton accent="#c5a059" onClick={(e) => { e.stopPropagation(); dispatch({ type: 'PREV' }); }}
-        ariaLabel="Go back"
-        style={{ position: 'absolute', top: 16, left: 16, zIndex: 10 }}>
-        <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>←</span>
-      </OrbButton>
-      <div style={{ position: 'absolute', top: 22, right: 20, zIndex: 10, display: 'flex', gap: 8 }}>
-        {SCENES.map((s, i) => (
-          <span key={s.id} aria-hidden="true"
-            style={{ width: 8, height: 8, borderRadius: '50%',
-              background: i === state.index ? '#c5a059' : 'rgba(197,160,89,0.25)' }} />
-        ))}
-      </div>
-
-      <div onClick={tapNext} role="button" tabIndex={0}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') tapNext(); }}
-        aria-label={final ? 'Final scene' : 'Continue to next scene'}
-        style={{ position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 5,
-          cursor: final ? 'default' : 'pointer', display: 'flex', justifyContent: 'center',
-          padding: '24px 20px 40px' }}>
-        <div style={{
-          width: '100%', maxWidth: 520, border: '1px solid rgba(197,160,89,0.4)',
-          background: 'rgba(5,5,5,0.72)', backdropFilter: 'blur(8px)', padding: '24px 26px',
-          position: 'relative',
-        }}>
-          <div style={{ color: '#c5a059', letterSpacing: 4, fontSize: '0.7rem', marginBottom: 12 }}>
-            {scene.title.toUpperCase()}
+      <section style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, position: 'relative' }}>
+        {stage === 'gate' && (
+          <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+            <p style={{
+              border: '1px solid #c5a059', color: '#c5a059', letterSpacing: 5,
+              padding: '28px 22px', textAlign: 'center', fontSize: 'clamp(18px,5vw,28px)', margin: 0,
+            }}>ENTER ELYSIUM</p>
           </div>
-          {scene.lines.map((line, i) => (
-            <p key={i} style={{ color: '#efefef', fontSize: '1.25rem', lineHeight: 1.55, margin: i ? '10px 0 0' : '0 0 0' }}>
-              {line}
-            </p>
-          ))}
-          {final ? (
-            <OrbButton accent="#c5a059" onClick={(e) => { e.stopPropagation(); dispatch({ type: 'RESTART' }); }}
-              ariaLabel="Walk it again"
-              style={{ marginTop: 22 }}>
-              <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>↻</span>
-            </OrbButton>
-          ) : (
-            <div style={{ position: 'absolute', bottom: 10, right: 14,
-              fontSize: '0.6rem', color: '#c5a059', letterSpacing: 2 }}>
-              TAP TO CONTINUE
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-    {/* Safari bottom-bar clearance: blank space under the fixed journey viewport */}
-    <div aria-hidden="true" style={{ height: 'calc(4.5rem + env(safe-area-inset-bottom))' }} />
-    </>
-  );
-}
+        )}
 
-// ---------- root ----------
-export default function ElysiumOdyssey() {
-  const [state, dispatch] = useReducer(journeyReducer, undefined, initialJourney);
-  return state.stage === 'gatekeeper'
-    ? <Gatekeeper onBegin={() => dispatch({ type: 'BEGIN' })} />
-    : <Journey state={state} dispatch={dispatch} />;
+        {stage === 'intro' && (
+          <>
+            <div style={{ flex: 1, minHeight: 0, display: 'flex', justifyContent: 'center', background: 'radial-gradient(circle at center, #111 0%, #000 100%)' }}>
+              <video ref={videoRef} playsInline onEnded={openCatalog}
+                style={{ width: '100%', height: '100%', objectFit: 'contain' }}>
+                <source src={VIDEO} type="video/mp4" />
+              </video>
+            </div>
+            <div style={{
+              borderTop: '2px solid #c5a059', padding: 16, display: 'flex', justifyContent: 'center',
+              background: `linear-gradient(rgba(5,5,5,0.88), rgba(5,5,5,0.88)), url(${WRAP}-panel.jpg) center/cover`,
+            }}>
+              <div style={{ width: '100%', maxWidth: 500, minHeight: 110, border: '1px solid rgba(197,160,89,0.4)', padding: 18, boxSizing: 'border-box' }}>
+                <p style={{ fontSize: '1.3rem', lineHeight: 1.4, margin: 0 }}>
+                  {typed.split('Anubis').map((part, i, arr) => (
+                    <span key={i}>{part}{i < arr.length - 1 && <span style={{ color: '#c5a059' }}>Anubis</span>}</span>
+                  ))}
+                </p>
+                <p style={{ textAlign: 'right', fontSize: '0.65rem', color: '#c5a059', letterSpacing: 2, margin: '10px 0 0' }}>
+                  TAP NEXT TO CONTINUE
+                </p>
+              </div>
+            </div>
+          </>
+        )}
+
+        {stage === 'catalog' && (
+          <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
+            <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }} />
+            <div ref={listRef} onScroll={onScroll} style={{
+              position: 'absolute', inset: 0, overflowY: 'auto', scrollSnapType: 'y mandatory',
+              scrollbarWidth: 'none',
+            }}>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '38vh 0', gap: 30 }}>
+                {STORES.map((s, i) => (
+                  <a key={s.n} data-card href={s.u} target="_blank" rel="noopener noreferrer" style={{
+                    flex: '0 0 240px', width: '85%', maxWidth: 340, boxSizing: 'border-box',
+                    background: `linear-gradient(rgba(0,0,0,0.85), rgba(0,0,0,0.85)), url(${WRAP}-hero.jpg) center/cover`,
+                    border: `1px solid ${i === active ? '#00f3ff' : 'rgba(197,160,89,0.25)'}`,
+                    boxShadow: i === active ? '0 0 30px rgba(0,243,255,0.2)' : 'none',
+                    transform: i === active ? 'scale(1.05)' : 'none',
+                    opacity: i === active ? 1 : 0.45, transition: '0.4s ease',
+                    display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+                    textDecoration: 'none', scrollSnapAlign: 'center', padding: 20,
+                  }}>
+                    <span aria-hidden="true" style={{
+                      width: 72, height: 72, borderRadius: '50%', display: 'flex', alignItems: 'center',
+                      justifyContent: 'center', fontSize: '2rem', color: i === active ? '#00f3ff' : '#c5a059',
+                      border: `1px solid ${i === active ? '#00f3ff' : '#c5a059'}`,
+                      backgroundImage: `url(${WRAP}-orbs.jpg)`, backgroundSize: 'cover',
+                      textShadow: '0 1px 4px #000', marginBottom: 14,
+                    }}>{s.g}</span>
+                    <span style={{ letterSpacing: 2, fontSize: '0.9rem', textAlign: 'center', color: '#fff' }}>
+                      {s.n.toUpperCase()}
+                    </span>
+                  </a>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <nav aria-label="The Afterlife controls" style={{
+        display: 'flex', gap: 14, justifyContent: 'center', alignItems: 'center',
+        padding: '12px 16px calc(12px + env(safe-area-inset-bottom))', flexWrap: 'wrap',
+      }}>
+        {stage === 'gate' && (
+          <OrbButton size={72} accent="#c5a059" art={`${WRAP}-orbs.jpg`} ariaLabel="Enter Elysium" onClick={enter}>
+            <span>ENTER</span>
+          </OrbButton>
+        )}
+        {stage === 'intro' && (
+          <>
+            <OrbButton size={72} accent="#c5a059" art={`${WRAP}-orbs.jpg`} ariaLabel="Next line from Anubis" onClick={nextLine}>
+              <span>NEXT</span>
+            </OrbButton>
+            <OrbButton size={64} accent="#00f3ff" art={`${WRAP}-orbs.jpg`} ariaLabel="Skip to the casket catalog" onClick={openCatalog}>
+              <span>SKIP</span>
+            </OrbButton>
+          </>
+        )}
+        {stage === 'catalog' && (
+          <OrbButton size={72} accent="#c5a059" art={`${WRAP}-orbs.jpg`} ariaLabel="Replay Anubis intro" onClick={replay}>
+            <span>ANUBIS</span>
+          </OrbButton>
+        )}
+      </nav>
+    </main>
+  );
 }

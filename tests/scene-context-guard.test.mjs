@@ -273,7 +273,7 @@ const WIRED = [
   'app/rogers-arena/scene.js',
   'app/new-earth/scene.js',
   'app/statue-of-liberty/liberty3d.js',
-  'app/the-big-bang/universe3d.js',
+  'app/the-big-bang/page.jsx',
   'app/world-nexus/scene.js',
   // raw WebGL shader scenes (showFallback pattern)
   'app/air-hockey/kaleidoscope.js',

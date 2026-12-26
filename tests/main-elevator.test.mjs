@@ -29,7 +29,7 @@ const EXPECTED = {
   Diyu: ['/omega-500', '/shadow-realm', '/neon-racer', '/checker-tracks', '/quidditch', '/training-ground', '/tetrus', '/monopoly', '/life', '/zeus-protocol', '/labyrinth', '/krampus', '/trampoline', '/iq-test'],
   Duat: ['/grief-gully', '/social-assistance', '/housing', '/resume', '/job-board', '/education', '/business-services'],
   Helheim: ['/hercules', '/meet-the-gods'],
-  Hell: ['/hell', '/diyu', '/nether-realm', '/helheim', '/kur', '/naraka', '/xibalba', '/yomi', '/duat', '/mictlan', '/nav', '/ghost-rider', '/land-of-the-dead'],
+  Hell: ['/hell', '/diyu', '/nether-realm', '/helheim', '/kur', '/naraka', '/xibalba', '/yomi', '/duat', '/mictlan', '/nav', '/ghost-rider', '/land-of-the-dead', '/the-afterlife'],
   Hephaestus: ['/vortex', '/world-engine', '/geometry-engine', '/nexus-model-generation', '/saber-forge', '/sound-studio'],
   Hermes: ['/alexandria', '/hermes', '/store', '/fortress-of-solitude', '/greeting-globes', '/keepsake', '/museum', '/referral-system', '/olympus-b2b'],
   Hestia: ['/statue-of-liberty', '/attractions-complex', '/ice-monster', '/truman', '/new-earth', '/mars-moon', '/planet-x', '/erebus'],
@@ -53,8 +53,8 @@ test('register: 24 gods once, max 14, placements exact, empty gods empty', () =>
     assert.equal(portalsOnPlanet(god).length, 0, `${god} empty after clear`);
     assert.equal(godRealmPortals(god.toUpperCase()).length, 0, god);
   }
-  assert.equal(PLACED_PORTAL_COUNT, 198);
-  assert.equal(RENDERABLE_PORTAL_COUNT, 196);
+  assert.equal(PLACED_PORTAL_COUNT, 199);
+  assert.equal(RENDERABLE_PORTAL_COUNT, 197);
 });
 
 test('no route on two planets; every rendered route exists on disk', () => {
@@ -70,7 +70,7 @@ test('no route on two planets; every rendered route exists on disk', () => {
       assert.equal(portal.key, slug);
     }
   }
-  assert.equal(seen.size, 196);
+  assert.equal(seen.size, 197);
 });
 
 test('placed-but-no-route held out of rendering, buckets exact', () => {
@@ -91,7 +91,7 @@ test('placed-but-no-route held out of rendering, buckets exact', () => {
   assert.deepEqual([...DELETE_BUCKET],
     ['/bearth', '/molly', '/omega', '/world-nexus', '/omega-mansion', '/prime', '/olympus-eclipse', '/project-khaos', '/artemis-hub', '/omega-hub', '/underworld-awakening', '/omega-postal']);
   assert.deepEqual([...UNDECIDED_BUCKET],
-    ['/liquid-gold', '/loki', '/mars', '/hitchhikers-guide', '/languages', '/olympian-education', '/agent-forge', '/the-afterlife', '/apollo-realm', '/guillotine', '/rogers-arena', '/persymphony', '/coney-island', '/underworld', '/merlin-mandates', '/oracle', '/cerberus', '/the-big-bang', '/prometheus', '/t-1000', '/ice-dragon', '/anti-life', '/meaning-of-life']);
+    ['/liquid-gold', '/loki', '/mars', '/hitchhikers-guide', '/languages', '/olympian-education', '/agent-forge', '/apollo-realm', '/guillotine', '/rogers-arena', '/persymphony', '/coney-island', '/underworld', '/merlin-mandates', '/oracle', '/cerberus', '/the-big-bang', '/prometheus', '/t-1000', '/ice-dragon', '/anti-life', '/meaning-of-life']);
   // /lightning-bolt sat in both buckets; Merlin ruled Delete
   // wins (Dec 26) — deleted, in neither. No bucket route placed.
   for (const route of [...DELETE_BUCKET, ...UNDECIDED_BUCKET]) {

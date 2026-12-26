@@ -1,240 +1,493 @@
-"use client";
+'use client';
 
-import { useEffect, useRef, useState } from "react";
-import {
-  stageFor,
-  formatYears,
-  yearsAfterBang,
-  expansionFactor,
-} from "./cosmos";
-import { createUniverseScene } from "./universe3d";
-import { IcPlay, IcPause, IcReplay, IcGauge, IcSpeaker } from "@/app/artemis-ui/icons";
+// The Big Bang — upgraded Dec 26 2026 (undecided batch 4) from
+// Merlin's own repo highland88999-commits/The-big-bang (private,
+// last pushed 2026-08-12): "Cosmic Genesis & Solar System".
+// BEGIN EXPANSION: 20,000 stars burst out, the nebula opens,
+// a wormhole tunnel, then the solar system assembles and the
+// camera hunts FIND EARTH. Hold the screen to accelerate the
+// journey (10x). Adapted to house law only: telemetry/
+// telemetry scripts and their embedded keys stripped, CDN
+// three replaced with house three + addons, rectangle menu
+// button and speaker become circle orbs under the screen,
+// catalog wrap on the header panel and orb faces, restart orb
+// added so the journey can run again without reloading. The
+// listen.moe radio stream is his, unchanged, and only plays
+// after you begin.
 
-/**
- * The Big Bang — a scrubbable history of the universe, rebuilt.
- * Drag the timeline from the first instant to the present: the flash,
- * the dark ages, first starlight, galaxies, and finally our solar system.
- * All particles are seeded and local; the ambient drone is synthesized
- * live in your browser — nothing is downloaded or uploaded.
- */
-const SPEEDS = [0.5, 1, 2, 4];
+import { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import OrbButton from '@/components/world/OrbButton';
+import { guardCanvasContext } from '../../lib/scene-context-guard.js';
 
-export default function BigBangPage() {
+const WRAP = '/textures/worlds-sky-cosmic/the-big-bang';
+const RADIO = 'https://listen.moe/fallback';
+const STAR_COUNT = 20000;
+
+const PLANETS = [
+  { id: 'mercury', size: 2, distance: 70, speed: 0.1, color: 0x888888 },
+  { id: 'venus', size: 5, distance: 120, speed: 0.07, color: 0xe6cc80 },
+  { id: 'earth', size: 5, distance: 180, speed: 0.05, color: 0x1e40af, glow: true },
+  { id: 'mars', size: 3, distance: 250, speed: 0.04, color: 0xc2410c },
+  { id: 'jupiter', size: 20, distance: 450, speed: 0.02, color: 0xe6b380 },
+  { id: 'saturn', size: 17, distance: 650, speed: 0.015, color: 0xffe0a3, rings: true },
+  { id: 'uranus', size: 12, distance: 850, speed: 0.01, color: 0x99e6ff },
+  { id: 'neptune', size: 12, distance: 1000, speed: 0.008, color: 0x004d99 },
+];
+
+const NEBULA_FRAG = `
+  uniform float time; uniform float state; uniform float intensity; varying vec2 vUv;
+  float noise(vec3 p) { vec3 i = floor(p); vec3 f = fract(p); f = f*f*(3.0-2.0*f);
+    return mix(mix(mix( fract(sin(dot(i+vec3(0,0,0), vec3(12.9898,78.233,123.12)))*43758.5453),
+      fract(sin(dot(i+vec3(1,0,0), vec3(12.9898,78.233,123.12)))*43758.5453), f.x),
+      mix( fract(sin(dot(i+vec3(0,1,0), vec3(12.9898,78.233,123.12)))*43758.5453),
+      fract(sin(dot(i+vec3(1,1,0), vec3(12.9898,78.233,123.12)))*43758.5453), f.x), f.y),
+      mix(mix( fract(sin(dot(i+vec3(0,0,1), vec3(12.9898,78.233,123.12)))*43758.5453),
+      fract(sin(dot(i+vec3(1,0,1), vec3(12.9898,78.233,123.12)))*43758.5453), f.x),
+      mix( fract(sin(dot(i+vec3(0,1,1), vec3(12.9898,78.233,123.12)))*43758.5453),
+      fract(sin(dot(i+vec3(1,1,1), vec3(12.9898,78.233,123.12)))*43758.5453), f.x), f.y), f.z); }
+  void main() {
+    vec3 col = vec3(0.0);
+    if (state > 1.5 && state < 3.5) {
+      float d = noise(vec3(vUv * 10.0, time * 0.1));
+      col = mix(vec3(0.1, 0.05, 0.2), vec3(0.1, 0.4, 0.8), d) * d * intensity;
+      gl_FragColor = vec4(col, d * intensity);
+    } else { discard; }
+  }
+`;
+
+const WORMHOLE_FRAG = `
+  uniform float time; uniform float state; uniform float intensity; varying vec2 vUv;
+  void main() {
+    vec2 uv = (vUv - 0.5) * 2.0;
+    float dist = length(uv);
+    if (state > 2.5 && state < 4.5 && dist < 1.0) {
+      float tunnel = smoothstep(1.0, 0.0, dist);
+      vec3 col = vec3(0.0, 0.5 + 0.5 * sin(time + dist * 20.0), 1.0) * tunnel * intensity;
+      col += vec3(1.0, 1.0, 0.0) * pow(tunnel, 10.0) * intensity;
+      gl_FragColor = vec4(col, tunnel * intensity);
+    } else { discard; }
+  }
+`;
+
+export default function TheBigBangPage() {
   const canvasRef = useRef(null);
-  const stageNameRef = useRef(null);
-  const yearsRef = useRef(null);
-  const blurbRef = useRef(null);
-  const scrubRef = useRef(null);
-  const [reduced, setReduced] = useState(false); // static scrub-only exhibit when true
-  const [ui, setUi] = useState({ playing: false, sound: false, speedIdx: 1 });
-  const uiRef = useRef(ui);
-  uiRef.current = ui;
+  const audioRef = useRef(null);
+  const apiRef = useRef(null);
+  const [started, setStarted] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [message, setMessage] = useState('');
+  const [phase, setPhase] = useState('Hold screen to accelerate the journey');
 
   useEffect(() => {
-    document.title = "The Big Bang";
     const canvas = canvasRef.current;
-    if (!canvas) return;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    setReduced(reduced);
+    if (!canvas) return undefined;
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
+    const guard = guardCanvasContext(canvas, { label: 'THE BIG BANG' });
 
-    // 3D universe; the page keeps owning the timeline, HUD, and audio.
-    const universe = createUniverseScene(canvas, { reducedMotion: reduced });
-    const st = { t: 0.0 };
-    const audio = { ctx: null, nodes: null };
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x000000, 0.001);
+    const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 10000);
+    camera.position.set(0, 0, 1);
+    camera.lookAt(0, 0, 0);
 
-    function resize() {
-      const w = canvas.clientWidth;
-      const h = canvas.clientHeight;
-      universe.resize(Math.max(1, w), Math.max(1, h));
+    const composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    const bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 1.5, 0.4, 0.85);
+    bloomPass.threshold = 0.5;
+    bloomPass.strength = 1.0;
+    composer.addPass(bloomPass);
+
+    // 1. Big Bang particles.
+    const starGeo = new THREE.BufferGeometry();
+    const starPos = new Float32Array(STAR_COUNT * 3);
+    const starVel = new Float32Array(STAR_COUNT * 3);
+    const starColors = new Float32Array(STAR_COUNT * 3);
+    const seedStars = () => {
+      const initialColors = [new THREE.Color(0xffffff), new THREE.Color(0xffaa00), new THREE.Color(0xaa00ff)];
+      for (let i = 0; i < STAR_COUNT; i += 1) {
+        starPos[i * 3] = (Math.random() - 0.5) * 0.1;
+        starPos[i * 3 + 1] = (Math.random() - 0.5) * 0.1;
+        starPos[i * 3 + 2] = (Math.random() - 0.5) * 0.1;
+        const velocity = 50 + Math.random() * 200;
+        const v = new THREE.Vector3(
+          Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5,
+        ).normalize().multiplyScalar(velocity);
+        starVel[i * 3] = v.x; starVel[i * 3 + 1] = v.y; starVel[i * 3 + 2] = v.z;
+        const c = initialColors[i % 3];
+        starColors[i * 3] = c.r; starColors[i * 3 + 1] = c.g; starColors[i * 3 + 2] = c.b;
+      }
+      starGeo.attributes.position.needsUpdate = true;
+      starGeo.attributes.velocity.needsUpdate = true;
+      starGeo.attributes.color.needsUpdate = true;
+    };
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+    starGeo.setAttribute('velocity', new THREE.BufferAttribute(starVel, 3));
+    starGeo.setAttribute('color', new THREE.BufferAttribute(starColors, 3));
+    seedStars();
+    const starMat = new THREE.PointsMaterial({
+      size: 2, vertexColors: true, transparent: true,
+      blending: THREE.AdditiveBlending, opacity: 1.0,
+    });
+    const starPoints = new THREE.Points(starGeo, starMat);
+    starPoints.visible = false;
+    scene.add(starPoints);
+
+    // 2. Nebula plane.
+    const nebulaUniforms = {
+      time: { value: 0 }, state: { value: 0 }, intensity: { value: 1.0 },
+    };
+    const nebulaMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(1000, 1000),
+      new THREE.ShaderMaterial({
+        vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: NEBULA_FRAG,
+        uniforms: nebulaUniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      }),
+    );
+    nebulaMesh.rotation.x = Math.PI / 2;
+    nebulaMesh.visible = false;
+    scene.add(nebulaMesh);
+
+    // 3. Wormhole tunnel (screen-space quad; drawn through its
+    // own orthographic pass would need a second scene, so it
+    // rides a plane held in front of the camera each frame).
+    const wormholeUniforms = {
+      time: { value: 0 }, state: { value: 0 }, intensity: { value: 1.0 },
+    };
+    const wormholeMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(2, 2),
+      new THREE.ShaderMaterial({
+        vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position, 1.0); }',
+        fragmentShader: WORMHOLE_FRAG,
+        uniforms: wormholeUniforms, transparent: true, depthWrite: false,
+      }),
+    );
+    wormholeMesh.visible = false;
+    wormholeMesh.frustumCulled = false;
+    scene.add(wormholeMesh);
+
+    // 4. Solar system.
+    const solarGroup = new THREE.Group();
+    solarGroup.visible = false;
+    scene.add(solarGroup);
+    solarGroup.add(new THREE.PointLight(0xffffff, 5, 2000, 1));
+    const sun = new THREE.Mesh(
+      new THREE.SphereGeometry(30, 32, 32),
+      new THREE.MeshBasicMaterial({ color: 0xffaa00 }),
+    );
+    solarGroup.add(sun);
+
+    const planets = {};
+    PLANETS.forEach((p) => {
+      const planetGroup = new THREE.Group();
+      planets[p.id] = planetGroup;
+      solarGroup.add(planetGroup);
+      const points = [];
+      for (let i = 0; i <= 64; i += 1) {
+        const theta = (i / 64) * Math.PI * 2;
+        points.push(new THREE.Vector3(Math.cos(theta) * p.distance, 0, Math.sin(theta) * p.distance));
+      }
+      solarGroup.add(new THREE.LineLoop(
+        new THREE.BufferGeometry().setFromPoints(points),
+        new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.1 }),
+      ));
+      const mesh = new THREE.Mesh(
+        new THREE.SphereGeometry(p.size, 32, 32),
+        new THREE.MeshPhongMaterial({ color: p.color, shininess: 10 }),
+      );
+      planetGroup.add(mesh);
+      if (p.glow) {
+        mesh.add(new THREE.Mesh(
+          new THREE.SphereGeometry(p.size * 1.3, 32, 32),
+          new THREE.MeshBasicMaterial({
+            color: 0x00ffff, side: THREE.BackSide, transparent: true, opacity: 0.8,
+          }),
+        ));
+        const moon = new THREE.Mesh(
+          new THREE.SphereGeometry(p.size * 0.3, 16, 16),
+          new THREE.MeshPhongMaterial({ color: 0xaaaaaa }),
+        );
+        moon.position.set(p.size * 2.5, 0, p.size * 1.2);
+        mesh.add(moon);
+      }
+      if (p.rings) {
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(p.size * 1.5, p.size * 2.5, 64),
+          new THREE.MeshBasicMaterial({
+            color: 0xffe0a3, side: THREE.DoubleSide, transparent: true, opacity: 0.5,
+          }),
+        );
+        ring.rotation.x = Math.PI / 2;
+        mesh.add(ring);
+      }
+    });
+
+    // 5. Asteroids: scattered field + belt.
+    const astGeo = new THREE.DodecahedronGeometry(1, 0);
+    const astMat = new THREE.MeshPhongMaterial({ color: 0x999999, flatShading: true });
+    const dummy = new THREE.Object3D();
+    const scattered = new THREE.InstancedMesh(astGeo, astMat, 1500);
+    scattered.visible = false;
+    scene.add(scattered);
+    for (let i = 0; i < 1500; i += 1) {
+      const distance = 50 + Math.random() * 2000;
+      dummy.position.copy(new THREE.Vector3(
+        Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5,
+      ).normalize().multiplyScalar(distance));
+      dummy.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+      dummy.scale.setScalar(0.5 + Math.random() * 2);
+      dummy.updateMatrix();
+      scattered.setMatrixAt(i, dummy.matrix);
     }
-    resize();
-    window.addEventListener("resize", resize);
-
-    function draw(now) {
-      const t = st.t;
-      universe.setTime(t, reduced ? 0 : 1 / 60);
-      universe.render();
-
-      // HUD text
-      const years = yearsAfterBang(t);
-      const stage = stageFor(t);
-      if (stageNameRef.current) {
-        const label = `${stage.name} — ${formatYears(years)} after the bang`;
-        if (stageNameRef.current.textContent !== label) stageNameRef.current.textContent = label;
-      }
-      if (blurbRef.current && blurbRef.current.textContent !== stage.blurb) {
-        blurbRef.current.textContent = stage.blurb;
-      }
-      if (yearsRef.current) {
-        const pct = `${Math.round(t * 100)}% of cosmic history`;
-        if (yearsRef.current.textContent !== pct) yearsRef.current.textContent = pct;
-      }
-      if (scrubRef.current && document.activeElement !== scrubRef.current) {
-        scrubRef.current.value = String(Math.round(t * 1000));
-      }
+    const belt = new THREE.InstancedMesh(astGeo, astMat, 800);
+    solarGroup.add(belt);
+    for (let i = 0; i < 800; i += 1) {
+      const theta = Math.random() * Math.PI * 2;
+      const distance = 280 + Math.random() * 140;
+      dummy.position.set(
+        Math.cos(theta) * distance, (Math.random() - 0.5) * 15, Math.sin(theta) * distance,
+      );
+      dummy.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+      dummy.scale.setScalar(0.3 + Math.random() * 1.5);
+      dummy.updateMatrix();
+      belt.setMatrixAt(i, dummy.matrix);
     }
 
-    // ambient drone, synthesized locally, started by the user's toggle
-    function setSound(on) {
-      if (on && !audio.ctx) {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        if (!AC) return;
-        const ac = new AC();
-        const master = ac.createGain();
-        master.gain.value = 0.0;
-        master.connect(ac.destination);
-        const filter = ac.createBiquadFilter();
-        filter.type = "lowpass";
-        filter.frequency.value = 220;
-        filter.connect(master);
-        const o1 = ac.createOscillator();
-        o1.type = "sine";
-        o1.frequency.value = 48;
-        const o2 = ac.createOscillator();
-        o2.type = "triangle";
-        o2.frequency.value = 96.7;
-        const g2 = ac.createGain();
-        g2.gain.value = 0.25;
-        o1.connect(filter);
-        o2.connect(g2);
-        g2.connect(filter);
-        o1.start();
-        o2.start();
-        master.gain.linearRampToValueAtTime(0.16, ac.currentTime + 2);
-        audio.ctx = ac;
-        audio.nodes = { master, filter, o1, o2 };
-      } else if (!on && audio.ctx) {
-        const { master } = audio.nodes;
-        master.gain.linearRampToValueAtTime(0.0001, audio.ctx.currentTime + 0.6);
-        const ac = audio.ctx;
-        setTimeout(() => {
-          audio.nodes.o1.stop();
-          audio.nodes.o2.stop();
-          ac.close();
-        }, 700);
-        audio.ctx = null;
-        audio.nodes = null;
-      }
-      // swell the drone with the expansion while it plays
-      if (audio.nodes) {
-        const swell = 0.1 + 0.12 * expansionFactor(st.t);
-        audio.nodes.master.gain.setTargetAtTime(swell, audio.ctx.currentTime, 0.5);
-      }
-    }
-
-    let raf = 0;
-    let last = performance.now();
-    function frame(now) {
-      const dt = Math.min(0.05, (now - last) / 1000);
-      last = now;
-      const U = uiRef.current;
-      // Reduced motion: static scrub-only fallback — the timeline never
-      // auto-plays; the visitor moves through cosmic history by scrubbing.
-      if (U.playing && !reduced) {
-        st.t += (dt / 75) * SPEEDS[U.speedIdx]; // full timeline ≈ 75s at 1x
-        if (st.t >= 1) {
-          st.t = 1;
-          setUi({ ...U, playing: false });
-        }
-      }
-      if (U.sound !== (audio.ctx !== null)) setSound(U.sound);
-      else if (audio.nodes) {
-        const swell = 0.1 + 0.12 * expansionFactor(st.t);
-        audio.nodes.master.gain.setTargetAtTime(swell, audio.ctx.currentTime, 0.5);
-      }
-      draw(now);
-      raf = requestAnimationFrame(frame);
-    }
-
-    window.bigbang = {
-      scrub: (v) => {
-        st.t = Math.max(0, Math.min(1, v));
-      },
-      replay: () => {
-        st.t = 0;
-        setUi({ ...uiRef.current, playing: true });
-      },
-      getT: () => st.t,
+    // Timeline state, his phases.
+    let gameState = 0;
+    let phaseTime = 0;
+    let accelerating = false;
+    let countdown = 0;
+    const clock = new THREE.Clock();
+    const PHASES = {
+      1: 'THE BIG BANG', 2: 'COSMIC EXPANSION', 3: 'WORMHOLE',
+      4: 'SOLAR SYSTEM', 5: 'FIND EARTH',
     };
 
-    raf = requestAnimationFrame(frame);
+    apiRef.current = {
+      begin() {
+        seedStars();
+        starMat.blending = THREE.AdditiveBlending;
+        starMat.opacity = 1.0;
+        starMat.size = 2;
+        starMat.color.set(0xffffff);
+        nebulaUniforms.intensity.value = 1.0;
+        nebulaUniforms.state.value = 0;
+        wormholeUniforms.intensity.value = 1.0;
+        wormholeUniforms.state.value = 0;
+        nebulaMesh.visible = false;
+        wormholeMesh.visible = false;
+        solarGroup.visible = false;
+        scattered.visible = false;
+        camera.position.set(0, 0, 1);
+        camera.lookAt(0, 0, 0);
+        gameState = 1;
+        phaseTime = 0;
+        countdown = 0;
+        starPoints.visible = true;
+        bloomPass.strength = 10.0;
+        setMessage('');
+        setPhase(PHASES[1]);
+      },
+      setAccelerating(on) { accelerating = on; },
+    };
+
+    let raf = 0;
+    const resize = () => {
+      const w = canvas.clientWidth || 1;
+      const h = canvas.clientHeight || 1;
+      renderer.setSize(w, h, false);
+      composer.setSize(w, h);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    };
+    resize();
+    window.addEventListener('resize', resize);
+
+    const animate = () => {
+      raf = requestAnimationFrame(animate);
+      if (guard.isLost()) return;
+      let delta = Math.min(clock.getDelta(), 0.1);
+      if (accelerating && gameState > 0) delta *= 10;
+      const time = clock.getElapsedTime();
+      if (gameState > 0) phaseTime += delta;
+      nebulaUniforms.time.value = time;
+      wormholeUniforms.time.value = time;
+
+      if (gameState === 1) {
+        const posArr = starGeo.attributes.position.array;
+        const velArr = starGeo.attributes.velocity.array;
+        for (let i = 0; i < STAR_COUNT; i += 1) {
+          posArr[i * 3] += velArr[i * 3] * delta;
+          posArr[i * 3 + 1] += velArr[i * 3 + 1] * delta;
+          posArr[i * 3 + 2] += velArr[i * 3 + 2] * delta;
+          velArr[i * 3] *= 0.999; velArr[i * 3 + 1] *= 0.999; velArr[i * 3 + 2] *= 0.999;
+        }
+        starGeo.attributes.position.needsUpdate = true;
+        camera.position.z += delta * 10;
+        camera.lookAt(0, 0, 0);
+        bloomPass.strength = THREE.MathUtils.lerp(10.0, 1.0, Math.min(phaseTime / 5, 1));
+        if (phaseTime > 5) {
+          gameState = 2; phaseTime = 0;
+          starMat.blending = THREE.NormalBlending;
+          scattered.visible = true;
+          nebulaMesh.visible = true;
+          setPhase(PHASES[2]);
+        }
+      } else if (gameState === 2) {
+        camera.position.z += delta * 50;
+        nebulaUniforms.state.value = gameState;
+        if (phaseTime > 15) {
+          nebulaUniforms.intensity.value = THREE.MathUtils.lerp(1.0, 0.0, (phaseTime - 15) / 5);
+        }
+        if (phaseTime > 20) {
+          gameState = 3; phaseTime = 0;
+          nebulaMesh.visible = false;
+          wormholeMesh.visible = true;
+          starPoints.visible = false;
+          scattered.visible = false;
+          setPhase(PHASES[3]);
+        }
+      } else if (gameState === 3) {
+        wormholeUniforms.state.value = gameState;
+        camera.position.z += delta * 10;
+        camera.lookAt(0, 0, 0);
+        if (phaseTime > 4) {
+          wormholeUniforms.intensity.value = THREE.MathUtils.lerp(1.0, 0.0, (phaseTime - 4) / 1);
+        }
+        if (phaseTime > 5) {
+          gameState = 4; phaseTime = 0;
+          wormholeMesh.visible = false;
+          solarGroup.visible = true;
+          starMat.color.set(0x444444);
+          starMat.size = 1;
+          starMat.opacity = 0.3;
+          starPoints.visible = true;
+          scattered.visible = false;
+          setPhase(PHASES[4]);
+        }
+      } else if (gameState === 4) {
+        camera.position.set(0, 100, -2000 + phaseTime * 200);
+        camera.lookAt(sun.position);
+        if (phaseTime > 10) {
+          gameState = 5; phaseTime = 0; countdown = 3.0;
+          setMessage('3');
+          setPhase(PHASES[5]);
+        }
+      } else if (gameState === 5) {
+        camera.lookAt(sun.position);
+        const target = planets.earth.position.clone().add(new THREE.Vector3(0, 30, 80));
+        camera.position.lerp(target, 0.02);
+        if (countdown > 0) {
+          countdown -= delta;
+          if (countdown <= 0) { setMessage(''); countdown = 0; }
+          else setMessage(String(Math.ceil(countdown)));
+        }
+      }
+
+      if (gameState >= 4) {
+        PLANETS.forEach((p) => {
+          const angle = time * p.speed;
+          planets[p.id].position.set(
+            Math.cos(angle) * p.distance, 0, Math.sin(angle) * p.distance,
+          );
+        });
+      }
+      if (gameState >= 2 && gameState < 4) {
+        starMat.opacity = THREE.MathUtils.lerp(1.0, 0.3, Math.min(phaseTime / 5, 1));
+      }
+      composer.render();
+    };
+    animate();
+
     return () => {
       cancelAnimationFrame(raf);
-      universe.dispose();
-      window.removeEventListener("resize", resize);
-      if (audio.ctx) {
-        try {
-          audio.nodes.o1.stop();
-          audio.nodes.o2.stop();
-          audio.ctx.close();
-        } catch (_) {}
-      }
-      delete window.bigbang;
+      window.removeEventListener('resize', resize);
+      guard.dispose();
+      apiRef.current = null;
+      composer.dispose();
+      renderer.dispose();
     };
   }, []);
 
-  function togglePlay() {
-    // Under reduced motion the exhibit is scrub-only; Play stays parked.
-    if (reduced) return;
-    // At the end of the timeline, Play restarts from the beginning.
-    if (window.bigbang && window.bigbang.getT() >= 1) window.bigbang.scrub(0);
-    if (uiRef.current.playing) setUi({ ...ui, playing: false });
-    else setUi({ ...ui, playing: true });
-  }
+  const begin = () => {
+    setStarted(true);
+    if (apiRef.current) apiRef.current.begin();
+    const audio = audioRef.current;
+    if (audio && !muted) audio.play().catch(() => {});
+  };
+
+  const toggleMute = () => {
+    const next = !muted;
+    setMuted(next);
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (next) audio.pause();
+    else if (started) audio.play().catch(() => {});
+  };
+
+  const hold = (on) => {
+    if (apiRef.current) apiRef.current.setAccelerating(on);
+  };
 
   return (
-    <>
-    <div style={styles.page}>
-      <div aria-hidden="true" style={styles.bgLayer} />
-      <canvas ref={canvasRef} style={styles.canvas} />
-      <div style={styles.top}>
-        <h1 style={styles.title}>The Cosmic Timeline</h1>
-        <div ref={stageNameRef} style={styles.stage}>The First Flash</div>
-        <div ref={yearsRef} style={styles.years}>0% of cosmic history</div>
-        <p ref={blurbRef} style={styles.blurb}>Everything there is, smaller than an atom.</p>
-      </div>
-      <div style={styles.dock}>
-        <button style={styles.btn} onClick={togglePlay} aria-label={ui.playing ? "Pause" : "Play"}
-          disabled={reduced} title={reduced ? "Scrub the timeline instead — motion is reduced" : undefined}>
-          {ui.playing ? <IcPause /> : <IcPlay />}<span>{ui.playing ? "Pause" : "Play"}</span>
-        </button>
-        <button style={styles.btn} onClick={() => window.bigbang && window.bigbang.replay()}
-          disabled={reduced} title={reduced ? "Scrub the timeline instead — motion is reduced" : "Replay the universe"}>
-          <IcReplay /><span>Replay the bang</span>
-        </button>
-        <input
-          ref={scrubRef}
-          type="range" min="0" max="1000" defaultValue="0"
-          onChange={(e) => window.bigbang && window.bigbang.scrub(parseInt(e.target.value, 10) / 1000)}
-          style={styles.scrub}
-          aria-label="Scrub through cosmic time"
-        />
-        <button style={styles.btn} onClick={() => setUi({ ...ui, speedIdx: (ui.speedIdx + 1) % SPEEDS.length })} aria-label={`Time speed ${SPEEDS[ui.speedIdx]} times`}>
-          <IcGauge /><span>{SPEEDS[ui.speedIdx]}×</span>
-        </button>
-        <button style={styles.btn} onClick={() => setUi({ ...ui, sound: !ui.sound })} aria-pressed={ui.sound}>
-          <IcSpeaker /><span>Drone: {ui.sound ? "on" : "off"}</span>
-        </button>
-      </div>
-    </div>
-    {/* Safari bottom-bar clearance: blank space under the fixed cosmic viewport */}
-    <div aria-hidden="true" style={{ height: 'calc(4.5rem + env(safe-area-inset-bottom))' }} />
-    </>
+    <main style={{
+      minHeight: '100dvh', display: 'flex', flexDirection: 'column', background: '#000',
+      color: '#fff', fontFamily: '"Segoe UI", Roboto, Helvetica, Arial, sans-serif',
+      userSelect: 'none',
+    }}>
+      <audio ref={audioRef} src={RADIO} preload="none" loop />
+      <header style={{
+        padding: '14px 16px 8px', textAlign: 'center',
+        background: `linear-gradient(rgba(0,0,0,0.55), rgba(0,0,0,0.55)), url(${WRAP}-panel.jpg) center/cover`,
+        borderBottom: '1px solid rgba(0,255,204,0.4)',
+      }}>
+        <h1 style={{
+          margin: 0, letterSpacing: 2, fontSize: 'clamp(22px, 6.5vw, 38px)',
+          textShadow: '0 0 15px #00ffcc',
+          backgroundImage: `url(${WRAP}-letter.jpg)`, backgroundSize: 'cover',
+          WebkitBackgroundClip: 'text', backgroundClip: 'text', color: '#d8fff4',
+        }}>COSMIC GENESIS</h1>
+        <p aria-live="polite" style={{
+          margin: '4px 0 6px', letterSpacing: 4, fontWeight: 'bold',
+          fontSize: 'clamp(14px,4vw,22px)', color: '#00ffcc',
+        }}>{started ? phase : 'Hold screen to accelerate the journey'}</p>
+      </header>
+
+      <section style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+        <canvas ref={canvasRef} aria-label="Cosmic Genesis: big bang to solar system"
+          onPointerDown={() => hold(true)}
+          onPointerUp={() => hold(false)}
+          onPointerLeave={() => hold(false)}
+          onPointerCancel={() => hold(false)}
+          style={{ flex: 1, width: '100%', minHeight: 0, display: 'block', touchAction: 'none' }} />
+        <div aria-live="polite" style={{
+          minHeight: 58, display: 'flex', alignItems: 'center', justifyContent: 'center',
+          fontSize: 'clamp(34px, 10vw, 56px)', fontWeight: 900, textShadow: '0 0 30px #00ffcc',
+        }}>{message}</div>
+      </section>
+
+      <nav aria-label="Cosmic Genesis controls" style={{
+        display: 'flex', gap: 14, justifyContent: 'center', alignItems: 'center',
+        padding: '12px 16px calc(12px + env(safe-area-inset-bottom))', flexWrap: 'wrap',
+      }}>
+        <OrbButton size={80} accent="#00ffcc" art={`${WRAP}-orbs.jpg`}
+          ariaLabel={started ? 'Begin expansion again' : 'Begin expansion'} onClick={begin}>
+          <span>{started ? 'AGAIN' : 'BEGIN'}</span>
+        </OrbButton>
+        <OrbButton size={64} accent={muted ? '#ff0055' : '#00ffcc'} art={`${WRAP}-orbs.jpg`}
+          active={muted} ariaLabel={muted ? 'Unmute radio' : 'Mute radio'} onClick={toggleMute}>
+          <span>{muted ? 'MUTED' : 'SOUND'}</span>
+        </OrbButton>
+      </nav>
+    </main>
   );
 }
-
-const styles = {
-  page: { position: "fixed", inset: 0, background: "#010102", color: "#fff", overflow: "hidden", fontFamily: "system-ui, -apple-system, sans-serif", userSelect: "none" },
-  bgLayer: { position: "absolute", inset: 0, zIndex: 0, pointerEvents: "none", opacity: 0.32,
-    backgroundImage: "linear-gradient(to bottom, rgba(1,1,2,0.65), rgba(1,1,2,0.2) 50%, rgba(1,1,2,0.7)), url(/images/the-big-bang/bg.webp)",
-    backgroundSize: "cover", backgroundPosition: "center" },
-  canvas: { position: "absolute", inset: 0, width: "100%", height: "100%", display: "block", zIndex: 1 },
-  top: { position: "absolute", top: "calc(env(safe-area-inset-top, 0px) + 54px)", left: 0, right: 0, zIndex: 5, padding: "18px 22px", pointerEvents: "none", background: "linear-gradient(to bottom, rgba(0,0,0,.55), transparent)" },
-  title: { margin: 0, fontSize: 22, fontWeight: 800, letterSpacing: 4, textTransform: "uppercase", color: "#ffe9c4" },
-  stage: { marginTop: 6, fontSize: 17, fontWeight: 700, color: "#ffd76e" },
-  years: { fontSize: 13, opacity: 0.75, marginTop: 2 },
-  blurb: { fontSize: 14, opacity: 0.85, maxWidth: 620, lineHeight: 1.5, margin: "8px 0 0" },
-  dock: { position: "absolute", left: 12, right: 12, bottom: "max(12px, env(safe-area-inset-bottom))", zIndex: 5, display: "flex", gap: 10, alignItems: "center", backgroundImage: "linear-gradient(rgba(10,8,4,0.78), rgba(10,8,4,0.78)), url(/images/the-big-bang/tile.webp)", backgroundSize: "auto, 170px", border: "1px solid rgba(255,215,110,0.25)", borderRadius: 14, padding: "10px 14px", backdropFilter: "blur(8px)", flexWrap: "wrap" },
-  btn: { display: "inline-flex", alignItems: "center", gap: 8, background: "rgba(255,255,255,.08)", color: "#fff", border: "1px solid rgba(255,255,255,.25)", borderRadius: 8, padding: "8px 12px", fontSize: 13, cursor: "pointer", whiteSpace: "nowrap" },
-  scrub: { flex: 1, minWidth: 140, accentColor: "#ffd76e" },
-};

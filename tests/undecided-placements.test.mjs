@@ -32,7 +32,9 @@ test('placements: Yomi, Heaven, Utilities, Hell exact', () => {
   assert.equal(utilities.at(-1).title, 'Code Editor');
   assert.equal(planetHoldingRoute('/oracle'), null, 'oracle held by cap');
   assert.equal(planetHoldingRoute('/ghost-rider').god, 'Hell');
-  assert.equal(portalsOnPlanet('Hell').length, 13);
+  // Batch 4: /the-afterlife joins Hell as the 14th, at the cap.
+  assert.equal(portalsOnPlanet('Hell').length, 14);
+  assert.equal(planetHoldingRoute('/the-afterlife').god, 'Hell');
   for (const entry of PLANET_PORTALS) {
     assert.ok(entry.placed.length <= 14, `${entry.god} over cap`);
   }
