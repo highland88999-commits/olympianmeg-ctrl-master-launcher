@@ -170,16 +170,19 @@ const NeonTunnel = memo(({ startPos, color, isUnderworld }) => {
                 offset onto the shell = ride OUTSIDE. */}
             <SignText position={[0, 19, -6]} fontSize={3.2} color={color}>TUNNEL · INSIDE ↓</SignText>
             <SignText position={[24, 10, -6]} fontSize={2.6}>OUTSIDE →</SignText>
-            <mesh rotation={[0, 0, 0]} position={[0, 0, -4]} dispose={null}>
+            {/* Tunnel arc: visual only, IGNORE_ named so it can
+                never wall the rider/walker (no-barrier law,
+                Merlin Dec 26 18:40 — Neo stopped at the arc). */}
+            <mesh name="IGNORE_TunnelArc" rotation={[0, 0, 0]} position={[0, 0, -4]} dispose={null}>
                 <torusGeometry args={[13, 0.35, 10, 48]} />
                 <meshBasicMaterial color={color} transparent opacity={0.65} />
             </mesh>
             {/* Guide funnel rails converging into the inside lane. */}
-            <mesh position={[-19.5, 0.35, -28]} rotation={[0, -0.264, 0]} dispose={null}>
+            <mesh name="IGNORE_TunnelRail" position={[-19.5, 0.35, -28]} rotation={[0, -0.264, 0]} dispose={null}>
                 <boxGeometry args={[0.5, 0.7, 52]} />
                 <meshBasicMaterial color={color} transparent opacity={0.8} />
             </mesh>
-            <mesh position={[19.5, 0.35, -28]} rotation={[0, 0.264, 0]} dispose={null}>
+            <mesh name="IGNORE_TunnelRail" position={[19.5, 0.35, -28]} rotation={[0, 0.264, 0]} dispose={null}>
                 <boxGeometry args={[0.5, 0.7, 52]} />
                 <meshBasicMaterial color={color} transparent opacity={0.8} />
             </mesh>
@@ -826,7 +829,7 @@ export default function Exterior({
                 <group position={[0, 0, 0]} onPointerDown={(e) => { e.stopPropagation(); setActivePlot('OMEGA_ARCH'); }}>
                     <ScrollingHalo text="THE OMEGA ARCH" height={2.5} color="#cc0000" yOffset={28} speed={0.15} />
                     <group position={[0, 10.09, 0]}>
-                        <mesh rotation={[0, 0, -Math.PI * 0.3]} dispose={null}><torusGeometry args={[10, 2, 16, 64, Math.PI * 1.6]} /><meshStandardMaterial color="#ffaa00" emissive="#ffaa00" emissiveIntensity={0.8} /></mesh>
+                        <mesh name="IGNORE_OmegaArch" rotation={[0, 0, -Math.PI * 0.3]} dispose={null}><torusGeometry args={[10, 2, 16, 64, Math.PI * 1.6]} /><meshStandardMaterial color="#ffaa00" emissive="#ffaa00" emissiveIntensity={0.8} /></mesh>
                         <mesh position={[8.37, -8.09, 0]} rotation={[0, 0, Math.PI / 2]} dispose={null}><cylinderGeometry args={[2, 2, 5, 16]} /><meshStandardMaterial color="#ffaa00" emissive="#ffaa00" emissiveIntensity={0.8} /></mesh>
                         <mesh position={[-8.37, -8.09, 0]} rotation={[0, 0, Math.PI / 2]} dispose={null}><cylinderGeometry args={[2, 2, 5, 16]} /><meshStandardMaterial color="#ffaa00" emissive="#ffaa00" emissiveIntensity={0.8} /></mesh>
                         <mesh name="PORTAL_Arch" position={[0, 0, 0]} dispose={null}><circleGeometry args={[7, 32]} /><meshBasicMaterial color="#000" transparent opacity={0.6} side={THREE.DoubleSide} /></mesh>

@@ -87,11 +87,11 @@ ok(comp.includes('selected.route'), 'tap province enters its world');
 ok(!/coming soon/i.test(comp), 'no coming-soon copy');
 
 
-// Canada-first (Dec 26): flag-inspired wrap + unified border,
+// Canada-first (Dec 26): actual flag graphics + unified border,
 // Free Roam default / Navigation toggle, other countries not built.
 ok(CANADA_WRAP.red === '#d80621' && CANADA_WRAP.white === '#ffffff', 'Canada red/white wrap');
-ok(/flag-inspired/.test(CANADA_WRAP.label) && /maple-inspired/.test(CANADA_WRAP.label),
-  'wrap honestly inspired, not claimed as the flag');
+ok(/actual flag/.test(CANADA_WRAP.label) && /one flag per country/.test(CANADA_WRAP.label),
+  'actual flag graphic, one per country (Dec 26 18:40)');
 ok(CANADA_BORDER_WRAP.outer === '#ffffff' && CANADA_BORDER_WRAP.inner === CANADA_WRAP.red,
   'unified white-and-red border wrap');
 ok(DEFAULT_MASTER_WORLD_MODE === 'free-roam', 'Free Roam is the default');
@@ -101,7 +101,10 @@ ok(modeAllowsPick('navigation') && !modeAllowsRoam('navigation'), 'Navigation pi
 ok(comp.includes('MASTER_WORLD_MODES.map'), 'plain orb toggle rendered');
 ok(comp.includes("right: 12, bottom: 96"), 'toggle column clear of left orbs/panel');
 ok(comp.includes('CANADA_WRAP') && comp.includes('CANADA_BORDER_WRAP'), 'wrap + border painted');
-ok(comp.includes('mapleMotif'), 'maple-inspired motif painted');
+ok(comp.includes('paintFlag') && comp.includes('CANADA_OUTLINE'),
+  'actual flag painted clipped in shape, country then provinces');
+ok(!comp.includes('flag-inspired') && !comp.includes('mapleMotif'),
+  'inspired motif retired, real flags only');
 ok(!comp.includes('radial-gradient'), 'plain orbs: no gradient/glow');
 ok(comp.includes('Canada first'), 'Canada-first header');
 ok(comp.includes('awaiting R.E.M. build'), 'other continents awaiting label');

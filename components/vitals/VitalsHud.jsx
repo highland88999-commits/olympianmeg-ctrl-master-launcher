@@ -29,6 +29,10 @@ const HIDDEN_PREFIXES = [
   // Browser's Castle is a tool page: the STATS orb sat on its
   // tab strip (Merlin Dec 25 2026 footage).
   '/browsers-castle',
+  // Master World (Merlin Dec 26 18:40): STATS function hidden in
+  // Master World ONLY — the exact route, never globally and never
+  // the rest of /rem.
+  '/rem/master-world',
 ];
 
 function Bar({ label, value, max, color, dim }) {

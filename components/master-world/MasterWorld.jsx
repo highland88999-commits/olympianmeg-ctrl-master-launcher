@@ -3,10 +3,16 @@
 // components/master-world/MasterWorld.jsx — Master World view
 // (Merlin, Dec 25-26 2026): CANADA FIRST — the view opens on
 // Canada, its 13 built province/territory worlds fitted where
-// they geographically go in one shared lat/lon frame, wearing
-// a Canada flag-inspired wrap (red/white, maple-inspired
-// motif) and one unified white-and-red border wrap on Canada
-// and every province. Plain circle orbs toggle Free Roam
+// they geographically go in one shared lat/lon frame. ONE
+// ACTUAL FLAG GRAPHIC PER COUNTRY (Merlin Dec 26 18:40):
+// Canada wears the real Canada flag clipped inside its shape
+// at world level; clicking Canada opens it and every
+// province/territory wears its own actual flag graphic
+// clipped inside its true fitted place (Wikimedia Commons,
+// public domain — public/flags/README.md), all inside one
+// unified white-and-red border wrap. A genuine search bar
+// finds Canada, provinces/territories and continents.
+// Plain circle orbs toggle Free Roam
 // (default: drag pan + wheel/pinch zoom, taps pick nothing)
 // and Navigation (framing locked, tap a province to pick it
 // and ENTER its true-size world) — both genuinely work. No
@@ -14,7 +20,8 @@
 // landmasses awaiting their R.E.M. build — labelled honestly.
 import { useEffect, useRef, useState, useCallback } from 'react';
 import {
-  CONTINENTS, CANADA, CANADA_PROVINCES, provinceAt, continentAt,
+  CONTINENTS, CANADA, CANADA_OUTLINE, CANADA_PROVINCES, provinceAt,
+  continentAt, canadaAt, searchMasterWorld,
   CANADA_WRAP, CANADA_BORDER_WRAP, MASTER_WORLD_MODES,
   DEFAULT_MASTER_WORLD_MODE, modeAllowsRoam, modeAllowsPick,
 } from '@/lib/master-world/world';
@@ -32,6 +39,8 @@ export default function MasterWorld() {
   const [travelMode, setTravelMode] = useState(DEFAULT_MASTER_WORLD_MODE);
   const [selected, setSelected] = useState(null);
   const [continent, setContinent] = useState(null);
+  const [query, setQuery] = useState('');
+  const flagsRef = useRef({});
   const pointersRef = useRef(new Map());
   const pinchRef = useRef(null);
 
@@ -75,9 +84,12 @@ export default function MasterWorld() {
     for (const c of CONTINENTS) {
       poly(c.outline, `${c.accent}26`, `${c.accent}99`, 1.4);
     }
-    // Canada flag-inspired wrap: each fitted province is clipped
-    // and painted red-white-red bands with a maple-inspired
-    // motif at its centre (inspired by the flag, not the flag).
+    // Actual flag graphics (Merlin Dec 26 18:40): the real flag
+    // image, cover-fitted and clipped inside the true shape.
+    // World view = ONE flag per country (Canada's flag inside
+    // Canada; no other country built, continents stay honest
+    // placed landmasses). Canada view = each province/territory
+    // wears its own actual flag in its geographic place.
     const trace = (outline) => {
       ctx.beginPath();
       outline.forEach(([lat, lon], i) => {
@@ -85,52 +97,53 @@ export default function MasterWorld() {
       });
       ctx.closePath();
     };
-    const mapleMotif = (cx, cy, s, colour) => {
-      // Stylised maple-inspired leaf: spiked fan + stem.
-      const pts = [[0,-1],[0.18,-0.55],[0.55,-0.8],[0.45,-0.35],[0.9,-0.3],[0.55,0.05],
-        [0.8,0.35],[0.35,0.3],[0.3,0.75],[0.08,0.45],[0.08,1],[-0.08,1],[-0.08,0.45],
-        [-0.3,0.75],[-0.35,0.3],[-0.8,0.35],[-0.55,0.05],[-0.9,-0.3],[-0.45,-0.35],
-        [-0.55,-0.8],[-0.18,-0.55]];
-      ctx.beginPath();
-      pts.forEach(([dx, dy], i) => {
-        if (i === 0) ctx.moveTo(cx + dx * s, cy + dy * s);
-        else ctx.lineTo(cx + dx * s, cy + dy * s);
-      });
-      ctx.closePath();
-      ctx.fillStyle = colour; ctx.fill();
-    };
-    for (const p of CANADA_PROVINCES) {
-      const isSel = selected && selected.slug === p.slug;
-      const lons = p.outline.map((o) => o[1]);
-      const lats = p.outline.map((o) => o[0]);
+    const paintFlag = (outline, flagSrc, fallback, highlight) => {
+      const lons = outline.map((o) => o[1]);
+      const lats = outline.map((o) => o[0]);
       const x0 = X(Math.min(...lons)), x1 = X(Math.max(...lons));
       const y0 = Y(Math.max(...lats)), y1 = Y(Math.min(...lats));
       ctx.save();
-      trace(p.outline); ctx.clip();
-      ctx.fillStyle = CANADA_WRAP.white;
+      trace(outline); ctx.clip();
+      ctx.fillStyle = fallback;
       ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-      ctx.fillStyle = isSel ? CANADA_WRAP.deepRed : CANADA_WRAP.red;
-      const band = Math.max(3, (x1 - x0) * 0.22);
-      ctx.globalAlpha = isSel ? 0.95 : 0.82;
-      ctx.fillRect(x0, y0, band, y1 - y0);
-      ctx.fillRect(x1 - band, y0, band, y1 - y0);
-      ctx.globalAlpha = 1;
-      const motifSize = Math.max(5, Math.min(16, (x1 - x0) * 0.16));
-      mapleMotif((x0 + x1) / 2, (y0 + y1) / 2, motifSize,
-        isSel ? CANADA_WRAP.deepRed : CANADA_WRAP.red);
+      const img = flagsRef.current[flagSrc];
+      if (img && img.complete && img.naturalWidth > 0) {
+        // Cover-fit: the flag design fills the shape's bounds,
+        // centre-cropped, never stretched out of shape.
+        const scale = Math.max((x1 - x0) / img.naturalWidth,
+          (y1 - y0) / img.naturalHeight);
+        const dw = img.naturalWidth * scale, dh = img.naturalHeight * scale;
+        ctx.drawImage(img, (x0 + x1 - dw) / 2, (y0 + y1 - dh) / 2, dw, dh);
+      }
+      if (highlight) {
+        ctx.fillStyle = 'rgba(255,255,255,0.16)';
+        ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+      }
       ctx.restore();
-    }
-    // Unified border wrap: ONE white-outer / red-inner border,
-    // identical on Canada's provinces — shared borders meet as
-    // one country, never 13 different outlines.
-    for (const p of CANADA_PROVINCES) {
-      trace(p.outline);
+    };
+    const borderWrap = (outline, isSel) => {
+      trace(outline);
       ctx.strokeStyle = CANADA_BORDER_WRAP.outer;
       ctx.lineWidth = CANADA_BORDER_WRAP.outerWidth; ctx.stroke();
-      trace(p.outline);
-      ctx.strokeStyle = selected && selected.slug === p.slug
-        ? CANADA_WRAP.deepRed : CANADA_BORDER_WRAP.inner;
-      ctx.lineWidth = CANADA_BORDER_WRAP.innerWidth; ctx.stroke();
+      trace(outline);
+      ctx.strokeStyle = isSel ? CANADA_WRAP.deepRed : CANADA_BORDER_WRAP.inner;
+      ctx.lineWidth = isSel ? CANADA_BORDER_WRAP.innerWidth + 1.4
+        : CANADA_BORDER_WRAP.innerWidth; ctx.stroke();
+    };
+    if (mode === 'world') {
+      paintFlag(CANADA_OUTLINE, CANADA.flag, CANADA_WRAP.white, false);
+      borderWrap(CANADA_OUTLINE, false);
+    } else {
+      for (const p of CANADA_PROVINCES) {
+        paintFlag(p.outline, p.flag, p.accent,
+          !!(selected && selected.slug === p.slug));
+      }
+      // Unified border wrap: ONE white-outer / red-inner border,
+      // identical on every province — shared borders meet as
+      // one country, never 13 different outlines.
+      for (const p of CANADA_PROVINCES) {
+        borderWrap(p.outline, !!(selected && selected.slug === p.slug));
+      }
     }
 
     ctx.textAlign = 'center';
@@ -145,7 +158,7 @@ export default function MasterWorld() {
         ctx.font = '600 9px system-ui, sans-serif';
         ctx.fillStyle = 'rgba(186,230,253,0.9)';
         ctx.fillText(c.id === 'north-america'
-          ? 'Canada mastered — fitted'
+          ? 'Canada flag — tap Canada for province flags'
           : 'awaiting R.E.M. build', X(clon), Y(clat) + 14);
         ctx.font = '700 13px system-ui, sans-serif';
       }
@@ -168,6 +181,17 @@ export default function MasterWorld() {
     }
   }, [mode, selected]);
 
+  // Preload the actual flag graphics; redraw as each lands so a
+  // slow flag never leaves a blank province.
+  useEffect(() => {
+    for (const src of [CANADA.flag, ...CANADA_PROVINCES.map((p) => p.flag)]) {
+      if (flagsRef.current[src]) continue;
+      const img = new Image();
+      img.onload = () => draw();
+      img.src = src;
+      flagsRef.current[src] = img;
+    }
+  }, [draw]);
   useEffect(() => { draw(); }, [draw]);
   useEffect(() => {
     const onResize = () => draw();
@@ -178,7 +202,7 @@ export default function MasterWorld() {
   const goView = (next) => {
     setMode(next);
     viewRef.current = { ...VIEWS[next] };
-    setSelected(null); setContinent(null);
+    setSelected(null); setContinent(null); setQuery('');
     requestAnimationFrame(draw);
   };
 
@@ -245,9 +269,20 @@ export default function MasterWorld() {
     const d = dragRef.current;
     dragRef.current = null;
     if (!d || d.moved) return;
-    // Navigation picks; Free Roam taps pick nothing — roam only.
-    if (!modeAllowsPick(travelMode)) return;
     const { lat, lon } = toLatLon(e);
+    // Clicking a country opens it (Merlin Dec 26 18:40): a still
+    // tap on Canada at world level — either travel mode — swaps
+    // the one country flag for the province/territory flags in
+    // their places. In Navigation the tapped province is picked
+    // ready for ENTER.
+    if (mode === 'world' && canadaAt(lat, lon)) {
+      const p = modeAllowsPick(travelMode) ? provinceAt(lat, lon) : null;
+      goView('canada');
+      if (p) setSelected(p);
+      return;
+    }
+    // Navigation picks; Free Roam taps pick nothing else.
+    if (!modeAllowsPick(travelMode)) return;
     const p = provinceAt(lat, lon);
     if (p) { setSelected(p); setContinent(null); return; }
     const c = continentAt(lat, lon);
@@ -263,6 +298,26 @@ export default function MasterWorld() {
   const goTravelMode = (next) => {
     setTravelMode(next);
     if (next === 'free-roam') { setSelected(null); setContinent(null); }
+  };
+
+  // Genuine search (Merlin Dec 26 18:40): only real places on
+  // the master world; selecting centres + highlights the place
+  // and, for a province, offers ENTER into its existing world.
+  const results = searchMasterWorld(query);
+  const pickResult = (r) => {
+    setQuery('');
+    setTravelMode('navigation');
+    viewRef.current = { lat: r.lat, lon: r.lon, spanLon: r.spanLon };
+    if (r.kind === 'province') {
+      setMode('canada'); setContinent(null);
+      setSelected(CANADA_PROVINCES.find((p) => p.slug === r.slug) || null);
+    } else if (r.kind === 'country') {
+      setMode('canada'); setSelected(null); setContinent(null);
+    } else {
+      setMode('world'); setSelected(null);
+      setContinent(CONTINENTS.find((c) => c.id === r.slug) || null);
+    }
+    requestAnimationFrame(draw);
   };
 
   // Plain circle orbs (circle-orb law): solid face, plain ring,
@@ -287,9 +342,62 @@ export default function MasterWorld() {
       <header style={{ position: 'absolute', top: 0, left: 0, right: 0, padding: '14px 84px 8px', textAlign: 'center', pointerEvents: 'none' }}>
         <h1 style={{ margin: 0, fontSize: 22, letterSpacing: 4, fontWeight: 900 }}>MASTER WORLD</h1>
         <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#bae6fd' }}>
-          Canada first · fitted province by province · {CANADA.registerTotal.toLocaleString()} R.E.M. places · other continents awaiting their R.E.M. build
+          Canada first · one actual flag per country · tap Canada for province flags · {CANADA.registerTotal.toLocaleString()} R.E.M. places
         </p>
       </header>
+      {/* Genuine search bar: centred under the header, clear of
+          the corner orbs above and the side orb columns/panel
+          below; results drop under it, honest no-match. */}
+      <div style={{
+        position: 'absolute', top: 'calc(env(safe-area-inset-top, 0px) + 84px)',
+        left: '50%', transform: 'translateX(-50%)',
+        width: 'min(400px, calc(100vw - 32px))', zIndex: 5,
+      }}>
+        <input value={query} onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search Canada, a province, a continent"
+          aria-label="Search Master World"
+          style={{
+            width: '100%', padding: '10px 14px', borderRadius: 999,
+            border: '2px solid rgba(255,255,255,0.45)',
+            background: 'rgba(3,10,20,0.88)', color: '#fff',
+            fontSize: 16, outline: 'none', boxSizing: 'border-box',
+          }} />
+        {query.trim() && (
+          <div style={{
+            marginTop: 8, borderRadius: 16, overflow: 'hidden',
+            border: '1px solid rgba(125,211,252,0.4)',
+            background: 'rgba(4,16,31,0.94)',
+            maxHeight: '42dvh', overflowY: 'auto',
+          }}>
+            {results.length === 0 ? (
+              <div style={{ padding: '12px 14px', fontSize: 13, color: '#cbd5e1' }}>
+                Nothing by that name on the Master World yet — Canada, its
+                provinces and territories, and the continents are what is built.
+              </div>
+            ) : results.map((r) => (
+              <button key={`${r.kind}-${r.slug}`} type="button"
+                onClick={() => pickResult(r)}
+                aria-label={`Go to ${r.name}`}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 10,
+                  width: '100%', padding: '9px 12px', textAlign: 'left',
+                  background: 'none', border: 'none',
+                  borderBottom: '1px solid rgba(125,211,252,0.18)',
+                  color: '#e2e8f0', cursor: 'pointer', boxSizing: 'border-box',
+                }}>
+                {r.flag ? (
+                  <img src={r.flag} alt="" aria-hidden="true" draggable={false}
+                    style={{ width: 40, height: 26, objectFit: 'cover', borderRadius: 4, flex: '0 0 auto' }} />
+                ) : null}
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ display: 'block', fontWeight: 800, fontSize: 14 }}>{r.name}</span>
+                  <span style={{ display: 'block', fontSize: 12, color: '#bae6fd' }}>{r.detail}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
       <div style={{ position: 'absolute', left: 12, bottom: 96, display: 'flex', flexDirection: 'column', gap: 10 }}>
         {orb('WORLD', mode === 'world', () => goView('world'))}
         {orb('CANADA', mode === 'canada', () => goView('canada'))}
@@ -314,7 +422,7 @@ export default function MasterWorld() {
             <div style={{ flex: 1, minWidth: 0 }}>
               <strong style={{ color: CANADA_WRAP.red }}>{selected.name}</strong>
               <div style={{ fontSize: 12.5, color: '#cbd5e1' }}>
-                Fitted at its true place · spawn {selected.spawn} · {selected.registerCount.toLocaleString()} R.E.M. places
+                Wearing its actual flag at its true place · spawn {selected.spawn} · {selected.registerCount.toLocaleString()} R.E.M. places
               </div>
             </div>
             <a href={selected.route} aria-label={`Enter ${selected.name}`}
@@ -333,11 +441,14 @@ export default function MasterWorld() {
           </div>
         ) : (
           <div style={{ fontSize: 13, color: '#cbd5e1' }}>
-            {travelMode === 'free-roam'
-              ? 'Free Roam: drag to roam, pinch or scroll to zoom. Canada wears its flag-inspired wrap inside one unified border. Switch to NAVIGATION to pick a province.'
-              : mode === 'canada'
-                ? 'Navigation: framing locked. Every province sits where it geographically goes — shared borders meet exactly. Tap one, then ENTER its true-size world.'
-                : 'Navigation: tap a continent. Canada is mastered; the rest await their R.E.M. build — no other country is built yet.'}
+            {mode === 'world'
+              ? 'One actual flag per country: Canada wears the real Canada flag. Tap Canada to open its province and territory flags. No other country is built yet — other continents await their R.E.M. build.'
+              : travelMode === 'free-roam'
+                ? 'Free Roam: drag to roam, pinch or scroll to zoom. Every province wears its actual flag where it geographically goes, inside one unified border. Switch to NAVIGATION to pick one, or search above.'
+                : 'Navigation: framing locked. Every province wears its actual flag at its true place — shared borders meet exactly. Tap one, then ENTER its true-size world.'}
+            <div style={{ fontSize: 10.5, color: '#7d93a8', marginTop: 3 }}>
+              Flag graphics: Wikimedia Commons, public domain.
+            </div>
           </div>
         )}
       </section>

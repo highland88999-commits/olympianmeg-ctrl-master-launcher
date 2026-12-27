@@ -348,17 +348,22 @@ export default function FloorDirectory({
             the same day: MASTER, straight to Master World. Six
             plain circle orbs at 46px with 4px gaps = 300px, so the
             centred row fits a 320px phone inside the 94vw column
-            with no overlap. */}
+            with no overlap. Every orb wears a good graphic wrap
+            face inside the plain circle (Merlin Dec 26 18:40):
+            GROUND tron-home, HUB tron-back-to-hub, CONCOURSE
+            portals art, MUSIC radio art, SETTINGS settings art,
+            MASTER the actual Canada flag — all distinct, label
+            readable over the face, no glow, no rectangle. */}
         <div style={{ display: 'flex', gap: 4, justifyContent: 'center', alignItems: 'center', flexWrap: 'nowrap', maxWidth: '100%' }}>
           <OrbButton fn="home" accent="#ffaa00" size={46} ariaLabel="Ride elevator to Ground"
             onClick={() => onRideFloor(0)}>
             <OrbLabel>GROUND</OrbLabel>
           </OrbButton>
-          <OrbButton fn="orbit" accent="#ff8c3a" size={46} ariaLabel="Go to the Hub"
+          <OrbButton fn="back-to-hub" accent="#ff8c3a" size={46} ariaLabel="Go to the Hub"
             onClick={() => window.location.assign('/hub')}>
             <OrbLabel>HUB</OrbLabel>
           </OrbButton>
-          <OrbButton fn="portal" accent="#7ee0a3" size={46} ariaLabel="Open the Concourse"
+          <OrbButton art="/concourse-icons/portals.webp" accent="#7ee0a3" size={46} ariaLabel="Open the Concourse"
             onClick={() => { onClose(); window.dispatchEvent(new CustomEvent('olympus:concourse-menu', { detail: { action: 'menu' } })); }}>
             <OrbLabel>CONCOURSE</OrbLabel>
           </OrbButton>
@@ -370,7 +375,7 @@ export default function FloorDirectory({
             onClick={() => { onClose(); window.dispatchEvent(new CustomEvent('olympus:concourse-menu', { detail: { action: 'settings' } })); }}>
             <OrbLabel>SETTINGS</OrbLabel>
           </OrbButton>
-          <OrbButton fn="orbit" accent="#ff453a" size={46} ariaLabel="Go to Master World"
+          <OrbButton art="/flags/canada.png" accent="#ff453a" size={46} ariaLabel="Go to Master World"
             onClick={() => window.location.assign('/rem/master-world')}>
             <OrbLabel>MASTER</OrbLabel>
           </OrbButton>

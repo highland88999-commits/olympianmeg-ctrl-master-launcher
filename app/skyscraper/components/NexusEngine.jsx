@@ -1540,10 +1540,11 @@ export default function NexusEngine({
                 // speed before capture (Merlin Dec 21). The shell
                 // is not a wall while riding the inside lane.
                 if (objName === 'DRIVE_TunnelDeck' || objName === 'DRIVE_Ramp') return false;
-                if (objName.startsWith('DRIVE_Tunnel')) {
-                    if (tunnelDeckGroundY(currentPosRef.current.x, currentPosRef.current.y, currentPosRef.current.z) != null) return false;
-                    return Math.abs(h.normal.dot(localUp)) < 0.6;
-                }
+                // No-barrier law (Merlin Dec 26 18:40): the tunnel
+                // shell/arc is never a wall — inside, outside or
+                // through the mouth, both ways. Capture decides
+                // the ride; the tube never stops the rider.
+                if (objName.startsWith('DRIVE_Tunnel')) return false;
                 return isWallHitName(objName);
             });
 

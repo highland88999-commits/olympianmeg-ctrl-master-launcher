@@ -18,8 +18,12 @@ export default function SignText({ children, position = [0, 0, 0], fontSize = 1,
     );
     const inner = (
         <group>
-            {/* Opaque barrier plate between the text faces */}
-            <mesh>
+            {/* Opaque plate between the text faces. IGNORE_ named
+                (Merlin Dec 26 18:40, no-barrier law): the unnamed
+                plate was a WALL to the bike's forward ray — the
+                tunnel INSIDE LANE sign stopped Neo at the arc.
+                Signs are visuals, never barriers. */}
+            <mesh name="IGNORE_SignPlate">
                 <boxGeometry args={[w, h, 0.09]} />
                 <meshStandardMaterial color="#05070d" roughness={0.85} metalness={0.2} />
             </mesh>
