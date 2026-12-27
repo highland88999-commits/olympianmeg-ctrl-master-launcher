@@ -646,3 +646,1335 @@ have no Natural Earth admin-0 feature in the register extract, and
 U.S. Minor Outlying Islands (Pacific) are not part of the Americas layer;
 four unnamed Natural Earth admin-1 slivers (Colombia/Venezuela/Mexico/
 Anguilla) are skipped. Antarctica and other continents untouched.
+## Europe batch 2 (Dec 26, 2026) — every Natural Earth Europe country/territory
+
+Wikimedia Commons, licence checked per file via Commons API extmetadata
+(found via Wikidata flag image P41, plus strict exact-title Commons search
+whose description must name the country). Coats of arms, seals, logos,
+historical/proposed/unofficial designs were rejected — they are not flags.
+Downloaded as 320 px (country) / 256 px (region) PNG renders; designs
+unaltered. Licence counts: CC BY 2.5 ×2, CC BY 3.0 ×5, CC BY 4.0 ×3, CC BY-SA 1.0 ×1, CC BY-SA 2.5 ×28, CC BY-SA 3.0 ×203, CC BY-SA 4.0 ×246, CC0 ×39, Copyrighted free use ×1, Public domain ×650.
+CC BY / CC BY-SA files are credited below with artist + source link.
+Regions with no verified flag wear the country tint + label in-world —
+no flag is faked. Named gaps follow the credits.
+
+Scope: all 51 Natural Earth admin-0 features classed Europe (France,
+Norway and Kosovo included via ISO EH codes). Russia is included whole
+here — transcontinental, Asian federal subjects included — and must not
+be duplicated in the Asia batch. Turkey, Cyprus, Georgia, Armenia,
+Azerbaijan and Kazakhstan are Natural Earth Asia and stay for the Asia
+batch whole (including European Thrace), not split or duplicated.
+France's overseas departments and the Netherlands' Caribbean
+municipalities sit at their true places inside those countries.
+
+### Albania
+- europe/al-berat.png — File:Flag of Berat.svg (JavacBenny) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Berat.svg
+- europe/al-durres.png — File:Flag of Durrës.svg (JavacBenny) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Durr%C3%ABs.svg
+- europe/al-elbasan.png — File:Flag of Elbasan County.png (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Elbasan_County.png
+- europe/al-fier.png — File:Flag of Fier.svg (GaelVector) — Copyrighted free use — https://commons.wikimedia.org/wiki/File:Flag_of_Fier.svg
+- europe/al-gjirokaster.png — File:Flag of Gjirokastër County.png (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Gjirokast%C3%ABr_County.png
+- europe/al-korce.png — File:Flag of Korçë.svg (JavacBenny) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kor%C3%A7%C3%AB.svg
+- europe/al-kukes.png — File:Flag of Kukës.svg (JavacBenny) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kuk%C3%ABs.svg
+- europe/al-lezhe.png — File:Flag of Lezhë County.png (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Lezh%C3%AB_County.png
+- europe/al-shkoder.png — File:Flag of Shkodër County.png (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Shkod%C3%ABr_County.png
+- europe/al-tirane.png — File:Flag of Tiranë.svg (JavacBenny) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tiran%C3%AB.svg
+- europe/al-vlore.png — File:Flag of Vlorë.svg (JavacBenny) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Vlor%C3%AB.svg
+- europe/al.png — File:Flag of Albania.svg (Sadik Kaceli) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Albania.svg
+
+### Andorra
+- europe/ad-andorra-la-vella.png — File:Flag of Andorra la Vella.svg (Unknown (SVG by Strenatos and Heralder )) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Andorra_la_Vella.svg
+- europe/ad-canillo.png — File:Flag of Canillo.svg (Ulaidh) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Hypothetical_flag_of_Canillo.svg
+- europe/ad-encamp.png — File:Flag of Encamp.svg (Ulaidh) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Hypothetical_flag_of_Encamp.svg
+- europe/ad-escaldes-engordany.png — File:Hypothetical flag of Escaldes-Engordany.svg (Ulaidh) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Hypothetical_flag_of_Escaldes-Engordany.svg
+- europe/ad-la-massana.png — File:Flag of La Massana.svg (Germenfer) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Hypothetical_flag_of_La_Massana.svg
+- europe/ad-ordino.png — File:Hypothetical flag of Ordino.svg (Ulaidh) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Hypothetical_flag_of_Ordino.svg
+- europe/ad-sant-julia-de-loria.png — File:Hypothetical flag of San Julián de Loria.svg (Ulaidh) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Hypothetical_flag_of_San_Juli%C3%A1n_de_Loria.svg
+- europe/ad.png — File:Flag of Andorra.svg (Original: Napoleon III Vector: HansenBCN) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Andorra.svg
+
+### Austria
+- europe/at-burgenland.png — File:Flag of Burgenland.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Burgenland.svg
+- europe/at-karnten.png — File:Flag of Carinthia.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Carinthia.svg
+- europe/at-niederosterreich.png — File:Flag of Lower Austria.svg (Written by Jon Harald Søby and Gryffindor ; colours and ratio adjusted by User:Mevsfotw .) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Lower_Austria.svg
+- europe/at-oberosterreich.png — File:Flag of Upper Austria (state).svg (Sgt bilko) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Upper_Austria_(state).svg
+- europe/at-salzburg.png — File:Flag of Salzburg, Vienna, Vorarlberg.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Salzburg,_Vienna,_Vorarlberg.svg
+- europe/at-steiermark.png — File:Flag of Styria.svg (Made by Jon Harald Søby from File:Steiermark Landesfarben.PNG , colours and ratio adjusted by Mevsfotw .) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Styria.svg
+- europe/at-tirol.png — File:Flag of Tirol (state).svg (Unknown author Unknown author Flag_of_Tirol.svg : Jon Harald Søby from Image:Flag AT Tyrol civil.png ; colours and ratio adjusted by User:Mevsfotw . Flag_of_Tir) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tirol_(state).svg
+- europe/at-vorarlberg.png — File:Flag of Salzburg, Vienna, Vorarlberg.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Salzburg,_Vienna,_Vorarlberg.svg
+- europe/at-wien.png — File:Flag of Salzburg, Vienna, Vorarlberg.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Salzburg,_Vienna,_Vorarlberg.svg
+- europe/at.png — File:Flag of Austria.svg (Bundesministerium für Landesverteidigung) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Austria.svg
+
+### Belarus
+- europe/by-brest.png — File:Flag of Brest Voblast, Belarus.svg (Brest Region Executive Committee) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Brest_Voblast,_Belarus.svg
+- europe/by-city-of-minsk.png — File:Flag of Minsk, Belarus.svg (Минский городской исполнительный комитет) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Minsk,_Belarus.svg
+- europe/by-gomel.png — File:Flag of Homyel Voblast.svg (Leonid 2) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Homyel_Voblast.svg
+- europe/by-grodno.png — File:Flag of Hrodna Voblasts.svg (Leonid 2) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Hrodna_Voblasts.svg
+- europe/by-minsk.png — File:Flag of Minsk Voblast.svg (Leonid 2) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Minsk_Voblast.svg
+- europe/by-mogilev.png — File:Flag of Mahilyow Voblast.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Mahilyow_Voblast.svg
+- europe/by-vitebsk.png — File:Flag of Vitsebsk region.svg (State geraldic comitee of Belarus, vector by Leonid 2) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Vitsebsk_region.svg
+- europe/by.png — File:Flag of Belarus.svg (Nikolai Gusev) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Belarus.svg
+
+### Belgium
+- europe/be-antwerp.png — File:Flag of Antwerp.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Antwerp.svg
+- europe/be-brussels.png — File:Flag of the Brussels-Capital Region.svg (SVG by SiBr 4) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Brussels-Capital_Region.svg
+- europe/be-east-flanders.png — File:Vlag van Oost-Vlaanderen.svg (Tom L.) — Public domain — https://commons.wikimedia.org/wiki/File:Vlag_van_Oost-Vlaanderen.svg
+- europe/be-flemish-brabant.png — File:Flag of Flemish Brabant.svg (F5JMH) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Flemish_Brabant.svg
+- europe/be-hainaut.png — File:Generieke vlag van Henegouwen.svg (Tom Lemmens) — CC0 — https://commons.wikimedia.org/wiki/File:Generieke_vlag_van_Henegouwen.svg
+- europe/be-liege.png — File:Flag of the Province of Liège.svg (Ch1902 , Min's) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Li%C3%A8ge.svg
+- europe/be-limburg.png — File:Flag of Limburg (Belgium).svg (Original Unknown Unknown Vectorization Patrick87 Vectorization: Perhelion) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Limburg_(Belgium).svg
+- europe/be-namur.png — File:Flag of Namur Province.svg (Original: Unknown; Original file uploaded by User:Nicnac25) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Namur_Province.svg
+- europe/be-walloon-brabant.png — File:Drapeau Province BE Brabant Wallon.svg (Moyogo) — Public domain — https://commons.wikimedia.org/wiki/File:Drapeau_Province_BE_Brabant_Wallon.svg
+- europe/be-west-flanders.png — File:Flag of West Flanders.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_West_Flanders.svg
+- europe/be.png — File:Flag of Belgium.svg (Dbenbenn and others) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Belgium.svg
+
+### Bosnia and Herzegovina
+- europe/ba-banja-luka.png — File:Flag of Banja Luka, Bosnia and Herzegovina.svg (Flagvisioner) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Banja_Luka,_Bosnia_and_Herzegovina.svg
+- europe/ba-bijeljina.png — File:Flag of Bijeljina, Bosnia and Herzegovina.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bijeljina,_Bosnia_and_Herzegovina.svg
+- europe/ba-bosnian-podrinje.png — File:Flag of Bosnian Podrinje.svg (Zeljko Heimer; original PNG by User:Mostarac) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bosnian_Podrinje.svg
+- europe/ba-brcko-distrikt.png — File:Flag of Bosnia and Herzegovina.svg (Mladen Kolobarić) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bosnia_and_Herzegovina.svg
+- europe/ba-central-bosnia.png — File:Flag of Central Bosnia.svg (Original GIF by User:Kseferovic) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Central_Bosnia.svg
+- europe/ba-doboj.png — File:Flag of Doboj, Bosnia and Herzegovina.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Doboj,_Bosnia_and_Herzegovina.svg
+- europe/ba-herzegovina-neretva.png — File:Flag of Herzegovina-Neretva.svg (en:User:Vuvar1 (moved to Commons by BetacommandBot )) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Herzegovina-Neretva.svg
+- europe/ba-posavina.png — File:Flag of Posavina.svg (Flag_of_Posavina_Canton.gif : onbekend derivative work: Gabryel74 ( talk )) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Posavina.svg
+- europe/ba-sarajevo.png — File:Flag of Sarajevo Canton.svg (DzWiki) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Sarajevo_Canton.svg
+- europe/ba-tuzla.png — File:Flag of Tuzla Canton.svg (SVG by Mysid , based on a previous raster by Kseferovic) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tuzla_Canton.svg
+- europe/ba-una-sana.png — File:Flag of Una-Sana.svg (Original GIF by User:Kseferovic) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Una-Sana.svg
+- europe/ba-west-herzegovina.png — File:Flag of the Croatian Republic of Herzeg-Bosnia.svg (See File history below for details.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Croatian_Republic_of_Herzeg-Bosnia.svg
+- europe/ba-zenica-doboj.png — File:Flag of Zenica-Doboj.svg (DzWiki ; updated version is DzWiki's reworked (CoA replaced) by Obsuser) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Zenica-Doboj.svg
+- europe/ba.png — File:Flag of Bosnia and Herzegovina.svg (Mladen Kolobarić) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bosnia_and_Herzegovina.svg
+
+### Bulgaria
+- europe/bg-blagoevgrad.png — File:Flag of Blagoevgrad.svg (Unknown Unknown) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Blagoevgrad.svg
+- europe/bg-dobrich.png — File:Flag of Dobrich.svg (Никола Богданов и Янко Атанасов) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Dobrich.svg
+- europe/bg-haskovo.png — File:Flag of Haskovo.svg (GaelVector) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Haskovo.svg
+- europe/bg-kyustendil.png — File:Flag of Kyustendil.svg (GaelVector) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kyustendil.svg
+- europe/bg-lovech.png — File:Flag of Lovech.svg (GaelVector) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Lovech.svg
+- europe/bg-montana.png — File:Flag of Montana, Bulgaria.svg (Original: Stoyan Antonov, Derivative work: HapHaxion) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Montana,_Bulgaria.svg
+- europe/bg-pazardzhik.png — File:Flag of Pazardzhik.svg (GaelVector) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Pazardzhik.svg
+- europe/bg-pernik.png — File:Flag of Pernik.svg (GaelVector) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Pernik.svg
+- europe/bg-pleven.png — File:Flag of Pleven.svg (GaelVector) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Pleven.svg
+- europe/bg-razgrad.png — File:Flag of Razgrad.svg (GaelVector) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Razgrad.svg
+- europe/bg-ruse.png — File:Flag of Ruse.svg (GaelVector) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ruse.svg
+- europe/bg-shumen.png — File:Flag of Shumen.svg (GaelVector) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Shumen.svg
+- europe/bg-silistra.png — File:Flag of Silistra.svg (GaelVector) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Silistra.svg
+- europe/bg-sliven.png — File:Flag of Sliven.svg (GaelVector) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Sliven.svg
+- europe/bg-smolyan.png — File:Flag of Smolyan.svg (GaelVector) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Smolyan.svg
+- europe/bg-veliko-tarnovo.png — File:Flag of Veliko Tarnovo.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Veliko_Tarnovo.svg
+- europe/bg-vidin.png — File:Flag of Vidin.svg (GaelVector) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Vidin.svg
+- europe/bg-vratsa.png — File:Flag of Vratsa.svg (GaelVector) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Vratsa.svg
+- europe/bg.png — File:Flag of Bulgaria.svg (SKopp) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bulgaria.svg
+
+### Croatia
+- europe/hr-bjelovarsko-bilogorska.png — File:Bjelovar-Bilogora County flag.svg (AlmePond) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Bjelovar-Bilogora_County_flag.svg
+- europe/hr-brodsko-posavska.png — File:Flag of Brod-Posavina County.svg (SVG: SiBr 4) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Brod-Posavina_County.svg
+- europe/hr-dubrovacko-neretvanska.png — File:Flag of Dubrovnik-Neretva County.svg (AlmePond Coat of arms by SajoR) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Dubrovnik-Neretva_County.svg
+- europe/hr-grad-zagreb.png — File:Flag of Zagreb.svg (Original: Unknown author Unknown author Vector: Justass) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Zagreb.svg
+- europe/hr-istarska.png — File:Zastava Istarske županije.svg (Conquistador) — Public domain — https://commons.wikimedia.org/wiki/File:Zastava_Istarske_%C5%BEupanije.svg
+- europe/hr-karlovacka.png — File:Flag of Karlovac County.svg (Željko Heimer) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Karlovac_County.svg
+- europe/hr-koprivnicko-krizevacka.png — File:Flag of Koprivnica-Križevci County.svg (SVG: AlmePond PNG flag : SiBr 4 PNG coat of arms : Timbouctou) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Koprivnica-Kri%C5%BEevci_County.svg
+- europe/hr-krapinsko-zagorska.png — File:Flag of Krapina-Zagorje County.svg (SVG: Rehua) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Krapina-Zagorje_County.svg
+- europe/hr-licko-senjska.png — File:Flag of Lika-Senj County.svg (HolonZeias) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Lika-Senj_County.svg
+- europe/hr-medimurska.png — File:Flag of Međimurje County.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Me%C4%91imurje_County.svg
+- europe/hr-osjecko-baranjska.png — File:Flag of Osijek-Baranja County.svg (Isidor Welti) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Osijek-Baranja_County.svg
+- europe/hr-pozega-slavonia.png — File:Flag of Požega-Slavonia County.svg (AlmePond PNG flag : SiBr 4 PNG Coat of arms by Timbouctou) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Po%C5%BEega-Slavonia_County.svg
+- europe/hr-primorsko-goranska.png — File:Flag of Primorje-Gorski Kotar County.svg (AlmePond PNG flag : SiBr 4 PNG Coat of arms by Timbouctou) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Primorje-Gorski_Kotar_County.svg
+- europe/hr-sibensko-kninska.png — File:Flag of Šibenik-Knin County.svg (Sodacan) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_%C5%A0ibenik-Knin_County.svg
+- europe/hr-sisacko-moslavacka.png — File:Flag of Sisak-Moslavina County.svg (AlmePond PNG flag : SiBr 4 PNG coat of arms : Timbouctou) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Sisak-Moslavina_County.svg
+- europe/hr-splitsko-dalmatinska.png — File:Flag of Split-Dalmatia County.svg (Design: Kuzma Kovačić for Split-Dalmatia; SVG user: Perhelion) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Split-Dalmatia_County.svg
+- europe/hr-varazdinska.png — File:Flag of Varaždin County.svg (AlmePond PNG by SiBr 4 PNG coat of arms by Timbouctou) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Vara%C5%BEdin_County.svg
+- europe/hr-viroviticko-podravska.png — File:Flag of Virovitica-Podravina County.svg (SVG : AlmePond PNG flag : SiBr 4 PNG coat of arms : Timbouctou) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Virovitica-Podravina_County.svg
+- europe/hr-vukovarsko-srijemska.png — File:Flag of Vukovar-Syrmia County.svg (Nanin7 This W3C-unspecified vector image was created with Inkscape .) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Vukovar-Syrmia_County.svg
+- europe/hr-zadarska.png — File:Flag of Zadar County.svg (AlmePond PNG flag : SiBr 4 PNG Coat of arms by Timbouctou) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Zadar_County.svg
+- europe/hr-zagrebacka.png — File:Flag of Zagreb County.svg (GTRus) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Zagreb_County.svg
+- europe/hr.png — File:Flag of Croatia.svg (Nightstallion, Elephantus, Neoneo13, Denelson83, Rainman, R-41, Minestrone, Lupo, Zscout370, Ma Ga (based on Decision of the Parliament )) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Croatia.svg
+
+### Czechia
+- europe/cz-jihocesky.png — File:Flag of South Bohemian Region.svg (Zirland i The source code of this SVG is valid . This vector image was created with Inkscape by v .) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_South_Bohemian_Region.svg
+- europe/cz-jihomoravsky.png — File:Flag of South Moravian Region.svg (Zirland i The source code of this SVG is valid . This vector image was created with Inkscape by v .) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_South_Moravian_Region.svg
+- europe/cz-karlovarsky.png — File:Flag of Karlovy Vary Region.svg (Karlovy Vary Region) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Karlovy_Vary_Region.svg
+- europe/cz-kralovehradecky.png — File:Flag of Hradec Kralove Region.svg (Zirland i The source code of this SVG is valid . This vector image was created with Inkscape by v .) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Hradec_Kralove_Region.svg
+- europe/cz-liberecky.png — File:Flag of Liberec Region.svg (Zirland i The source code of this SVG is valid . This vector image was created with Inkscape by v .) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Liberec_Region.svg
+- europe/cz-moravskoslezsky.png — File:Flag of Moravian-Silesian Region.svg (Uknown, convert to SVG Tlusťa , Lukáš Mižoch) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Moravian-Silesian_Region.svg
+- europe/cz-olomoucky.png — File:Flag of Olomouc Region.svg (Zirland i The source code of this SVG is valid . This vector image was created with Inkscape by v .) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Olomouc_Region.svg
+- europe/cz-pardubicky.png — File:Flag of Pardubice Region.svg (Zirland) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Pardubice_Region.svg
+- europe/cz-prague.png — File:Flag of Prague.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Prague.svg
+- europe/cz-stredocesky.png — File:Vlajka Středočeského kraje.svg (Original: Unknown author Vector: Poznaniak) — Public domain — https://commons.wikimedia.org/wiki/File:Vlajka_St%C5%99edo%C4%8Desk%C3%A9ho_kraje.svg
+- europe/cz-ustecky.png — File:Flag of Usti nad Labem Region.svg (Zirland i The source code of this SVG is valid . This vector image was created with Inkscape by v .) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Usti_nad_Labem_Region.svg
+- europe/cz-vysocina.png — File:Flag of Vysocina Region.svg (Zirland i The source code of this SVG is valid . This vector image was created with Inkscape by v .) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Vysocina_Region.svg
+- europe/cz.png — File:Flag of the Czech Republic.svg (Jaroslav Kursa) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Czech_Republic.svg
+
+### Denmark
+- europe/dk-hovedstaden.png — File:Flag of the Capital Region of Denmark.svg (SiBr 4 ; base file by Gregors) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Capital_Region_of_Denmark.svg
+- europe/dk-midtjylland.png — File:Flag of Region Midtjylland.svg (Region Midtjylland) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Region_Midtjylland.svg
+- europe/dk-nordjylland.png — File:Flag of Region Nordjylland.svg (Region Nordjylland) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Region_Nordjylland.svg
+- europe/dk-sjalland.png — File:Flag of Region Sjælland.svg (Region Sjælland) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Region_Sj%C3%A6lland.svg
+- europe/dk-syddanmark.png — File:Flag of Region Syddanmark.svg (Region Syddanmark) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Region_Syddanmark.svg
+- europe/dk.png — File:Flag of Denmark.svg (Madden and others) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Denmark.svg
+
+### Estonia
+- europe/ee-harju.png — File:Flag of et-Harju maakond.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_et-Harju_maakond.svg
+- europe/ee-hiiu.png — File:Hiiumaa lipp.svg — Public domain — https://commons.wikimedia.org/wiki/File:Hiiumaa_lipp.svg
+- europe/ee-ida-viru.png — File:Ida-Virumaa lipp.svg — Public domain — https://commons.wikimedia.org/wiki/File:Ida-Virumaa_lipp.svg
+- europe/ee-jarva.png — File:Flag of et-Järva maakond.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_et-J%C3%A4rva_maakond.svg
+- europe/ee-jogeva.png — File:Jõgevamaa lipp.svg — Public domain — https://commons.wikimedia.org/wiki/File:J%C3%B5gevamaa_lipp.svg
+- europe/ee-laane-viru.png — File:Lääne-Virumaa lipp.svg — Public domain — https://commons.wikimedia.org/wiki/File:L%C3%A4%C3%A4ne-Virumaa_lipp.svg
+- europe/ee-laane.png — File:Läänemaa lipp.svg — Public domain — https://commons.wikimedia.org/wiki/File:L%C3%A4%C3%A4nemaa_lipp.svg
+- europe/ee-parnu.png — File:Pärnumaa lipp.svg (No machine-readable author provided. Urmas assumed (based on copyright claims).) — Public domain — https://commons.wikimedia.org/wiki/File:P%C3%A4rnumaa_lipp.svg
+- europe/ee-polva.png — File:Põlvamaa lipp.svg — Public domain — https://commons.wikimedia.org/wiki/File:P%C3%B5lvamaa_lipp.svg
+- europe/ee-rapla.png — File:Raplamaa lipp.svg — Public domain — https://commons.wikimedia.org/wiki/File:Raplamaa_lipp.svg
+- europe/ee-saare.png — File:Saaremaa lipp.svg — Public domain — https://commons.wikimedia.org/wiki/File:Saaremaa_lipp.svg
+- europe/ee-tartu.png — File:Tartumaa lipp.svg — Public domain — https://commons.wikimedia.org/wiki/File:Tartumaa_lipp.svg
+- europe/ee-valga.png — File:Valgamaa lipp.svg — Public domain — https://commons.wikimedia.org/wiki/File:Valgamaa_lipp.svg
+- europe/ee-viljandi.png — File:Viljandimaa lipp.svg — Public domain — https://commons.wikimedia.org/wiki/File:Viljandimaa_lipp.svg
+- europe/ee-voru.png — File:Võrumaa lipp.svg — Public domain — https://commons.wikimedia.org/wiki/File:V%C3%B5rumaa_lipp.svg
+- europe/ee.png — File:Flag of Estonia.svg (Original: Unknown author Vector: SKopp , PeepP and ‍others) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Estonia.svg
+
+### Faroe Islands
+- europe/fo.png — File:Flag of the Faroe Islands.svg (It was made by User:IceKarma (Jeffrey Connell), who released it to the public domain.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Faroe_Islands.svg
+
+### Finland
+- europe/fi-central-finland.png — File:Keski-suomi lippu.svg (Fenn-O-maniC) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Keski-suomi_lippu.svg
+- europe/fi-central-ostrobothnia.png — File:Keski-Pohjanmaa.lippu.svg (Fenn-O-maniC) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Keski-Pohjanmaa.lippu.svg
+- europe/fi-finland-proper.png — File:Varsinais-Suomen maakuntaviiri.svg (Fenn-O-maniC) — Public domain — https://commons.wikimedia.org/wiki/File:Varsinais-Suomen_maakuntaviiri.svg
+- europe/fi-kainuu.png — File:Flag of Kainuu.svg (Tomia , SiBr 4) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Kainuu.svg
+- europe/fi-kymenlaakso.png — File:Kymenlaakso.vaakunaviiri.svg (Fenn-O-maniC) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Kymenlaakso.vaakunaviiri.svg
+- europe/fi-lapland.png — File:Flag of Lapland.svg (Shorepine) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Lapland.svg
+- europe/fi-north-karelia.png — File:North karelia flag.svg (Regional Council of North Karelia) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:North_karelia_flag.svg
+- europe/fi-northern-savonia.png — File:Flag of Northern Savonia.svg (Jarkko Piiroinen , SiBr 4) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Northern_Savonia.svg
+- europe/fi-ostrobothnia.png — File:Flag of Ostrobothnia.svg (GaelVector) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Ostrobothnia.svg
+- europe/fi-paijat-hame.png — File:Päijät-Häme.lippu.svg (Fenn-O-maniC) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:P%C3%A4ij%C3%A4t-H%C3%A4me.lippu.svg
+- europe/fi-pirkanmaa.png — File:Flag of Pirkanmaa.svg (Shorepine) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Pirkanmaa.svg
+- europe/fi-satakunta.png — File:Satakunta-flag.svg (Fenn-O-maniC) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Satakunta-flag.svg
+- europe/fi-south-karelia.png — File:Etelä-Karjala maakuntaviiri.svg (Regional Council of South Karelia) — Public domain — https://commons.wikimedia.org/wiki/File:Etel%C3%A4-Karjala_maakuntaviiri.svg
+- europe/fi-southern-ostrobothnia.png — File:Flag of Southern Ostrobothnia.svg (User:Fenn-O-maniC) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Southern_Ostrobothnia.svg
+- europe/fi-southern-savonia.png — File:Flag of South Savonia.svg (Suvi Ripatti) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_South_Savonia.svg
+- europe/fi-tavastia-proper.png — File:Flag of Tavastia Proper.svg (Tomia , SiBr 4) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tavastia_Proper.svg
+- europe/fi-uusimaa.png — File:Flag of Uusimaa.svg (Tomia , SiBr 4) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Uusimaa.svg
+- europe/fi.png — File:Flag of Finland.svg (Unknown) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Finland.svg
+
+### France
+- europe/fr-ain.png — File:Flag of Ain.svg (Superbenjamin) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ain.svg
+- europe/fr-aisne.png — File:Drapeau fr département Aisne.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Aisne.svg
+- europe/fr-allier.png — File:Drapeau fr département Allier.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Allier.svg
+- europe/fr-alpes-de-haute-provence.png — File:Drapeau fr département Alpes-de-Haute-Provence.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Alpes-de-Haute-Provence.svg
+- europe/fr-alpes-maritimes.png — File:Drapèu de la Contèa de Niça.svg (Xophe84) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Drap%C3%A8u_de_la_Cont%C3%A8a_de_Ni%C3%A7a.svg
+- europe/fr-ardeche.png — File:Drapeau fr département Ardèche.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Ard%C3%A8che.svg
+- europe/fr-ardennes.png — File:Drapeau fr département Ardennes.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Ardennes.svg
+- europe/fr-ariege.png — File:Proposition de drapeau pour le département de l'Ariège.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Proposition_de_drapeau_pour_le_d%C3%A9partement_de_l%27Ari%C3%A8ge.svg
+- europe/fr-aube.png — File:Drapeau fr département Aube.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Aube.svg
+- europe/fr-aude.png — File:Drapeau traditionnel fr département Aude.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_traditionnel_fr_d%C3%A9partement_Aude.svg
+- europe/fr-aveyron.png — File:Flag of Rouergue.svg (Ec.Domnowall) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Rouergue.svg
+- europe/fr-bas-rhin.png — File:Flag of Basse-Alsace.svg (Saebhiar) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Basse-Alsace.svg
+- europe/fr-bouches-du-rhone.png — File:Proposition de drapeau fr département Bouches-du-Rhône.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Proposition_de_drapeau_fr_d%C3%A9partement_Bouches-du-Rh%C3%B4ne.svg
+- europe/fr-calvados.png — File:Flag of Calvados.svg (Ætoms) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Calvados.svg
+- europe/fr-cantal.png — File:Drapeau fr département Cantal.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Cantal.svg
+- europe/fr-charente-maritime.png — File:CharenteMaritimeFlag.svg (TakisA1) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:CharenteMaritimeFlag.svg
+- europe/fr-charente.png — File:Flag of Charente.svg (Ætoms) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Charente.svg
+- europe/fr-cher.png — File:Drapeau fr département Cher.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Cher.svg
+- europe/fr-correze.png — File:Drapeau département fr Corrèze.svg (Chabe01) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_d%C3%A9partement_fr_Corr%C3%A8ze.svg
+- europe/fr-cote-d-or.png — File:Drapeau non-officiel fr département Côte-d'Or.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_non-officiel_fr_d%C3%A9partement_C%C3%B4te-d%27Or.svg
+- europe/fr-cotes-d-armor.png — File:Flag of the Department of Côtes-d'Armor.svg (Germenfer) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Department_of_C%C3%B4tes-d%27Armor.svg
+- europe/fr-creuse.png — File:Drapeau fr département Creuse.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Creuse.svg
+- europe/fr-deux-sevres.png — File:Drapeau fr département Deux-Sèvres.svg (Chabe01) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Deux-S%C3%A8vres.svg
+- europe/fr-dordogne.png — File:Drapeau fr département Dordogne.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Dordogne.svg
+- europe/fr-drome.png — File:Drapeau département fr Drôme.svg (Chabe01) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_d%C3%A9partement_fr_Dr%C3%B4me.svg
+- europe/fr-essonne.png — File:Drapeau fr département Essonne.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Essonne.svg
+- europe/fr-eure-et-loir.png — File:Flag of Eure-et-Loir.svg (Ætoms) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Eure-et-Loir.svg
+- europe/fr-finistere.png — File:Drapeau Finistère.svg (Mortadelo2005) — Public domain — https://commons.wikimedia.org/wiki/File:Drapeau_Finist%C3%A8re.svg
+- europe/fr-gard.png — File:Drapeau non-officiel fr département Gard.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_non-officiel_fr_d%C3%A9partement_Gard.svg
+- europe/fr-gers.png — File:Flag of Gers.svg (Diades) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Gers.svg
+- europe/fr-gironde.png — File:Flag of Gironde.svg (Ætoms) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Gironde.svg
+- europe/fr-guadeloupe.png — File:Flag of Guadeloupe (Local).svg (Germenfer) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Guadeloupe_(Local).svg
+- europe/fr-guyane-francaise.png — File:Flag of France.svg (Original: Unknown Vector: SKopp) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_France.svg
+- europe/fr-haute-garonne.png — File:Drapeau non-officiel fr département Haute-Garonne.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_non-officiel_fr_d%C3%A9partement_Haute-Garonne.svg
+- europe/fr-haute-loire.png — File:Drapeau département fr Haute-Loire.svg (Chabe01) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_d%C3%A9partement_fr_Haute-Loire.svg
+- europe/fr-haute-marne.png — File:Drapeau fr département Haute-Marne.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Haute-Marne.svg
+- europe/fr-haute-rhin.png — File:Flag of Haute-Alsace.svg (Saebhiar) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Haute-Alsace.svg
+- europe/fr-haute-saone.png — File:Drapeau fr département Haute-Saône.svg (Chabe01) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Haute-Sa%C3%B4ne.svg
+- europe/fr-haute-vienne.png — File:Drapeau fr département Haute-Vienne.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Haute-Vienne.svg
+- europe/fr-hautes-alpes.png — File:Flag of Hautes-Alpes.svg (Ætoms) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Hautes-Alpes.svg
+- europe/fr-hautes-pyrenees.png — File:Flag of Hautes-Pyrénées.svg (Patrick87) — Public domain — https://commons.wikimedia.org/wiki/File:Proposed_flag_for_Hautes-Pyr%C3%A9n%C3%A9es.svg
+- europe/fr-hauts-de-seine.png — File:Drapeau fr département Hauts-de-Seine.svg (Chabe01) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Hauts-de-Seine.svg
+- europe/fr-herault.png — File:Drapeau culturel fr département Hérault.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_culturel_fr_d%C3%A9partement_H%C3%A9rault.svg
+- europe/fr-ille-et-vilaine.png — File:Drapeau non-officiel fr département Ille-et-Vilaine.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_non-officiel_fr_d%C3%A9partement_Ille-et-Vilaine.svg
+- europe/fr-indre-et-loire.png — File:Drapeau non-officiel fr département Indre-et-Loire.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_non-officiel_fr_d%C3%A9partement_Indre-et-Loire.svg
+- europe/fr-indre.png — File:Drapeau département fr Indre.svg (Chabe01) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_d%C3%A9partement_fr_Indre.svg
+- europe/fr-isere.png — File:Flag of Isère.svg (Superbenjamin) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Is%C3%A8re.svg
+- europe/fr-jura.png — File:Flag of Jura (department).svg (Chabe01) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Jura_(department).svg
+- europe/fr-la-reunion.png — File:Flag of France.svg (Original: Unknown Vector: SKopp) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_France.svg
+- europe/fr-landes.png — File:Drapeau fr département Landes.svg (Chabe01) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Landes.svg
+- europe/fr-loir-et-cher.png — File:Drapeau fr département Loir-et-Cher.svg (Chabe01) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Loir-et-Cher.svg
+- europe/fr-loire-atlantique.png — File:Drapeau fr département Loire-Atlantique.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Loire-Atlantique.svg
+- europe/fr-loire.png — File:Drapeau fr département Loire.svg (Chabe01) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Loire.svg
+- europe/fr-loiret.png — File:Flag of the Department of Loiret.svg (Germenfer) — CC BY 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Department_of_Loiret.svg
+- europe/fr-lot.png — File:Cultural flag of Lot.svg (Germenfer) — Public domain — https://commons.wikimedia.org/wiki/File:Cultural_flag_of_Lot.svg
+- europe/fr-lozere.png — File:Drapeau non-officiel fr département Lozère.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_non-officiel_fr_d%C3%A9partement_Loz%C3%A8re.svg
+- europe/fr-maine-et-loire.png — File:Flag of Anjou.svg (Patricia.fidi) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Anjou.svg
+- europe/fr-manche.png — File:Drapeau non-officiel fr département Manche.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_non-officiel_fr_d%C3%A9partement_Manche.svg
+- europe/fr-marne.png — File:Drapeau fr département Marne.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Marne.svg
+- europe/fr-martinique.png — File:Flag-of-Martinique.svg (User:MapGrid / User:HapHaxion / User:Femfem5 / User:Triton , based on work by User:Carport) — Public domain — https://commons.wikimedia.org/wiki/File:Flag-of-Martinique.svg
+- europe/fr-mayenne.png — File:Drapeau fr département Mayenne.svg (Chabe01) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Mayenne.svg
+- europe/fr-mayotte.png — File:Flag of Mayotte (Local).svg (Germenfer) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Mayotte_(Local).svg
+- europe/fr-meurthe-et-moselle.png — File:Drapeau fr département Meurthe-et-Moselle.svg (Chabe01) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Meurthe-et-Moselle.svg
+- europe/fr-meuse.png — File:Drapeau fr département Meuse.svg (Chabe01) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Meuse.svg
+- europe/fr-morbihan.png — File:Drapeau fr département Morbihan.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Morbihan.svg
+- europe/fr-moselle.png — File:MoselleFlag.gif — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:MoselleFlag.gif
+- europe/fr-nievre.png — File:Drapeau fr département Nièvre.svg (Chabe01) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Ni%C3%A8vre.svg
+- europe/fr-oise.png — File:Drapeau fr département Oise.svg (Chabe01) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Oise.svg
+- europe/fr-orne.png — File:Flag of Orne.svg (Ætoms) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Orne.svg
+- europe/fr-paris.png — File:Drapeau des armes de la ville de Paris.svg (RaphaëlMignon) — CC BY 4.0 — https://commons.wikimedia.org/wiki/File:Drapeau_des_armes_de_la_ville_de_Paris.svg
+- europe/fr-pas-de-calais.png — File:Flag of Pas-de-Calais Department.svg (Burjkh) — CC BY 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Pas-de-Calais_Department.svg
+- europe/fr-puy-de-dome.png — File:Drapeau proposé pour le département Puy-de-Dôme.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_propos%C3%A9_pour_le_d%C3%A9partement_Puy-de-D%C3%B4me.svg
+- europe/fr-pyrenees-orientales.png — File:Drapeau proposé pour le département des Pyrénées-Orientales.svg (Spedona) — Public domain — https://commons.wikimedia.org/wiki/File:Drapeau_propos%C3%A9_pour_le_d%C3%A9partement_des_Pyr%C3%A9n%C3%A9es-Orientales.svg
+- europe/fr-rhone.png — File:Flag of Rhône.svg (Superbenjamin) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Rh%C3%B4ne.svg
+- europe/fr-saone-et-loire.png — File:Proposition de drapeau pour le département de Saône-et-Loire.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Proposition_de_drapeau_pour_le_d%C3%A9partement_de_Sa%C3%B4ne-et-Loire.svg
+- europe/fr-sarthe.png — File:Drapeau fr département Sarthe.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Sarthe.svg
+- europe/fr-savoie.png — File:Flag of Savoie.svg (Patricia.fidi) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Savoie.svg
+- europe/fr-seien-et-marne.png — File:Drapeau culturel pour le département de Seine-et-Marne.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_culturel_pour_le_d%C3%A9partement_de_Seine-et-Marne.svg
+- europe/fr-seine-maritime.png — File:Flag of Seine-Maritime.svg (Ætoms) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Proposed_flag_for_Seine-Maritime.svg
+- europe/fr-seine-saint-denis.png — File:Proposition de drapeau fr département Seine-Saint-Denis.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Proposition_de_drapeau_fr_d%C3%A9partement_Seine-Saint-Denis.svg
+- europe/fr-somme.png — File:Drapeau fr département Somme.svg (Chabe01) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Somme.svg
+- europe/fr-tarn-et-garonne.png — File:Flag of Tarn-et-Garonne.svg (Ætoms) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Tarn-et-Garonne.svg
+- europe/fr-tarn.png — File:Drapeau fr département Tarn.svg (Chabe01) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Tarn.svg
+- europe/fr-territoire-de-belfort.png — File:Drapeau fr département Territoire de Belfort.svg (VateGV) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Territoire_de_Belfort.svg
+- europe/fr-val-d-oise.png — File:Drapeau fr département Val-d'Oise.svg (Chabe01) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Val-d%27Oise.svg
+- europe/fr-var.png — File:Proposition de drapeau pour le Var.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Proposition_de_drapeau_pour_le_Var.svg
+- europe/fr-vaucluse.png — File:Drapeau fr département Vaucluse.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Vaucluse.svg
+- europe/fr-vendee.png — File:Flag of Vendée.svg (Cavelucas) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Vend%C3%A9e.svg
+- europe/fr-vienne.png — File:Drapeau fr département Vienne.svg (Chabe01) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Vienne.svg
+- europe/fr-vosges.png — File:Flag of Vosges.svg (Diades) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Vosges.svg
+- europe/fr-yonne.png — File:Drapeau fr département Yonne.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Yonne.svg
+- europe/fr-yvelines.png — File:Drapeau fr département Yvelines.svg (Spedona) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_fr_d%C3%A9partement_Yvelines.svg
+- europe/fr.png — File:Flag of France.svg (Original: Unknown Vector: SKopp) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_France.svg
+
+### Germany
+- europe/de-baden-wurttemberg.png — File:Flag of Baden-Württemberg.svg (Dbenbenn) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Baden-W%C3%BCrttemberg.svg
+- europe/de-bayern.png — File:Flag of Bavaria (striped).svg (Digitized by User:Boris23 ,) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bavaria_(striped).svg
+- europe/de-berlin.png — File:Flag of Berlin.svg (Flaggenentwurf: unbekannt diese Datei: Jwnabd) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Berlin.svg
+- europe/de-brandenburg.png — File:Flag of Brandenburg.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Brandenburg.svg
+- europe/de-bremen.png — File:Flag of Bremen.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bremen.svg
+- europe/de-hamburg.png — File:Flag of Hamburg.svg (Greentubing) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Hamburg.svg
+- europe/de-hessen.png — File:Flag of Hesse.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Hesse.svg
+- europe/de-mecklenburg-vorpommern.png — File:Flag of Mecklenburg-Western Pomerania.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Mecklenburg-Western_Pomerania.svg
+- europe/de-niedersachsen.png — File:Flag of Lower Saxony.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Lower_Saxony.svg
+- europe/de-nordrhein-westfalen.png — File:Flag of North Rhine-Westphalia.svg (Bundesland Nordrhein-Westfalen) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_North_Rhine-Westphalia.svg
+- europe/de-rheinland-pfalz.png — File:Flag of Rhineland-Palatinate.svg (Madden) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Rhineland-Palatinate.svg
+- europe/de-saarland.png — File:Flag of Saarland.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Saarland.svg
+- europe/de-sachsen-anhalt.png — File:Flag of Saxony-Anhalt (state).svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Saxony-Anhalt_(state).svg
+- europe/de-sachsen.png — File:Flag of Saxony.svg (Madden) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Saxony.svg
+- europe/de-schleswig-holstein.png — File:Flag of Schleswig-Holstein.svg (Jon Harald Søby) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Schleswig-Holstein.svg
+- europe/de-thuringen.png — File:Flag of Thuringia.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Thuringia.svg
+- europe/de.png — File:Flag of Germany.svg (User:SKopp , User:Madden , and other users) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Germany.svg
+
+### Gibraltar
+- europe/gi-gibraltar.png — File:Flag of Gibraltar.svg (Created on behalf of Isabella I of Castile in 1502; this version uploaded by Denelson83 ( talk · contribs )) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Gibraltar.svg
+- europe/gi.png — File:Flag of Gibraltar.svg (Created on behalf of Isabella I of Castile in 1502; this version uploaded by Denelson83 ( talk · contribs )) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Gibraltar.svg
+
+### Greece
+- europe/gr-kentriki-makedonia.png — File:Flag of Greek Macedonia.svg (Mysid) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Greek_Macedonia.svg
+- europe/gr.png — File:Flag of Greece.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Greece.svg
+
+### Guernsey
+- europe/gg-sark.png — File:Flag of Sark.svg (Denelson83) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Sark.svg
+- europe/gg.png — File:Flag of Guernsey.svg (User:Nightstallion) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Guernsey.svg
+
+### Hungary
+- europe/hu-bacs-kiskun.png — File:Flag of Bács-Kiskun County.svg (Babylonien86) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_B%C3%A1cs-Kiskun_County.svg
+- europe/hu-baranya.png — File:Flag of Baranya County.svg (Babylonien86) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Baranya_County.svg
+- europe/hu-bekes.png — File:Flag of Békés megye.svg (Békés Megyei Önkormányzat) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_B%C3%A9k%C3%A9s_megye.svg
+- europe/hu-bekescsaba.png — File:Flag of Békéscsaba.svg (Thommy) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_B%C3%A9k%C3%A9scsaba.svg
+- europe/hu-borsod-abauj-zemplen.png — File:FLAG-Borsod-Abaúj-Zemplén-megye.svg (Babylonien86) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:FLAG-Borsod-Aba%C3%BAj-Zempl%C3%A9n-megye.svg
+- europe/hu-budapest.png — File:Flag of Budapest (2011-).svg (Coa Hungary Town Budapest big.svg and Flag Hungary Town Budapest.svg : Madboy74 derivative work: Fry1989) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Budapest_(2011-).svg
+- europe/hu-csongrad.png — File:Flag of Csongrad-Csanad megye.svg (Babylonien86) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Csongrad-Csanad_megye.svg
+- europe/hu-debrecen.png — File:Flag of Debrecen.svg (Walden69) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Debrecen.svg
+- europe/hu-dunaujvaros.png — File:Flag of Dunaújváros.svg (Thommy) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Duna%C3%BAjv%C3%A1ros.svg
+- europe/hu-eger.png — File:Flag of Eger.svg (Thommy) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Eger.svg
+- europe/hu-erd.png — File:Flag of Érd.svg (Thommy) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_%C3%89rd.svg
+- europe/hu-fejer.png — File:FLAG-Fejér-megye.svg (Babylonien86) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:FLAG-Fej%C3%A9r-megye.svg
+- europe/hu-gyor-moson-sopron.png — File:FLAG-Gyor-Moson-Sopron-megye.svg (Babylonien86) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:FLAG-Gyor-Moson-Sopron-megye.svg
+- europe/hu-gyor.png — File:Flag of Győr.svg (Thommy) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Gy%C5%91r.svg
+- europe/hu-hajdu-bihar.png — File:FLAG-Hajdú-Bihar-megye.svg (Babylonien86) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:FLAG-Hajd%C3%BA-Bihar-megye.svg
+- europe/hu-heves.png — File:FLAG-Heves-megye.svg (Babylonien86) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:FLAG-Heves-megye.svg
+- europe/hu-hodmezovasarhely.png — File:Flag of Hódmezővásárhely.svg (Thommy) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_H%C3%B3dmez%C5%91v%C3%A1s%C3%A1rhely.svg
+- europe/hu-jasz-nagykun-szolnok.png — File:FLAG-Jasz-Nagykun-Szolnok.svg (Babylonien86) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:FLAG-Jasz-Nagykun-Szolnok.svg
+- europe/hu-kaposvar.png — File:Flag of Kaposvár.svg (Thommy) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kaposv%C3%A1r.svg
+- europe/hu-kecskemet.png — File:Flag Hungary Town Kecskemét.svg (Madboy74) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_Hungary_Town_Kecskem%C3%A9t.svg
+- europe/hu-komarom-esztergom.png — File:FLAG-Komárom-Esztergom-megye.svg (Babylonien86) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:FLAG-Kom%C3%A1rom-Esztergom-megye.svg
+- europe/hu-miskolc.png — File:Flag of Miskolc.svg (Thommy) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Miskolc.svg
+- europe/hu-nagykanizsa.png — File:Flag of Nagykanizsa.svg (Thommy) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Nagykanizsa.svg
+- europe/hu-nograd.png — File:FLAG-Nograd.svg (Babylonien86) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:FLAG-Nograd.svg
+- europe/hu-nyiregyhaza.png — File:Flag of Nyíregyháza.svg (Thommy) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ny%C3%ADregyh%C3%A1za.svg
+- europe/hu-pecs.png — File:HUN Pécs flag.svg (Vampeare ( talk · contribs )) — Public domain — https://commons.wikimedia.org/wiki/File:HUN_P%C3%A9cs_flag.svg
+- europe/hu-pest.png — File:FLAG-Pest-megye.svg (Babylonien86) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:FLAG-Pest-megye.svg
+- europe/hu-salgotarjan.png — File:Flag of Salgótarján.svg (Thommy) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Salg%C3%B3tarj%C3%A1n.svg
+- europe/hu-somogy.png — File:FLAG-Somogy-megye.svg (Babylonien86) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:FLAG-Somogy-megye.svg
+- europe/hu-sopron.png — File:HUN Sopron Flag.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:HUN_Sopron_Flag.svg
+- europe/hu-szabolcs-szatmar-bereg.png — File:Flag-Szabolcs-Szatmar-Bereg-megye.svg (Babylonien86) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag-Szabolcs-Szatmar-Bereg-megye.svg
+- europe/hu-szeged.png — File:Flag of Szeged.svg (Thommy) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Szeged.svg
+- europe/hu-szekesfehervar.png — File:Flag of Székesfehérvár.svg (Thommy) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Sz%C3%A9kesfeh%C3%A9rv%C3%A1r.svg
+- europe/hu-szekszard.png — File:Flag of Szekszárd.svg (Thommy) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Szeksz%C3%A1rd.svg
+- europe/hu-szolnok.png — File:Szolnokzászlaja.svg (Kaboldy) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Szolnokz%C3%A1szlaja.svg
+- europe/hu-szombathely.png — File:Flag of Szombathely.svg (Thommy) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Szombathely.svg
+- europe/hu-tatabanya.png — File:Flag of Tatabánya.svg (Thommy) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tatab%C3%A1nya.svg
+- europe/hu-tolna.png — File:FLAG-Tolna-megye.svg (Babylonien86) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:FLAG-Tolna-megye.svg
+- europe/hu-vas.png — File:FLAG-Vas-megye.svg (Babylonien86) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:FLAG-Vas-megye.svg
+- europe/hu-veszprem-2.png — File:Flag of Veszprém.svg (Thommy) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Veszpr%C3%A9m.svg
+- europe/hu-veszprem.png — File:FLAG-Veszprém-megye.svg (Babylonien86) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:FLAG-Veszpr%C3%A9m-megye.svg
+- europe/hu-zala.png — File:FLAG-Zala-megye.svg (Babylonien86) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:FLAG-Zala-megye.svg
+- europe/hu-zalaegerszeg.png — File:Flag of Zalaegerszeg.svg (Thommy) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Zalaegerszeg.svg
+- europe/hu.png — File:Flag of Hungary.svg (SKopp) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Hungary.svg
+
+### Iceland
+- europe/is-reykjavik.png — File:Flag of Reykjavik, Iceland.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Reykjavik,_Iceland.svg
+- europe/is.png — File:Flag of Iceland.svg (Original: Matthías Þórðarson Vector: Árni Dagur and Magasjukur2) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Iceland.svg
+
+### Ireland
+- europe/ie-dublin.png — File:Flag of Dublin.svg (Setanta Saki) — Public domain — https://commons.wikimedia.org/wiki/File:IRL_Dublin_flag.svg
+- europe/ie.png — File:Flag of Ireland.svg (Éire) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ireland.svg
+
+### Isle of Man
+- europe/im-isle-of-man.png — File:Flag of Isle of Man.svg (Edited by Reisio , Alkari , e.a.) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Isle_of_Man.svg
+- europe/im.png — File:Flag of the Isle of Man.svg (Edited by Reisio , Alkari , e.a.) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Isle_of_Man.svg
+
+### Italy
+- europe/it-agrigento.png — File:Flag of Agrigento.svg (Ddurbmonnejg) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Agrigento-Bandiera.svg
+- europe/it-alessandria.png — File:Flag of the Province of Alessandria.svg (Province of Alessandria) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Alessandria.svg
+- europe/it-ancona.png — File:Provincia di Ancona-Bandiera.svg (ashoppio) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Provincia_di_Ancona-Bandiera.svg
+- europe/it-aoste.png — File:Flag of Aosta.svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Aosta.svg
+- europe/it-arezzo.png — File:Provincia di Arezzo-Bandiera.svg (ashoppio) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Provincia_di_Arezzo-Bandiera.svg
+- europe/it-ascoli-piceno.png — File:Flag of Ascoli Piceno.svg (Ddurbmonnejg) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Ascoli_Piceno.svg
+- europe/it-asti.png — File:Flag of the Province of Asti.svg (SpinnerLaserzthe2nd) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Asti.svg
+- europe/it-avellino.png — File:Provincia di Avellino-Bandiera.svg (Derivative work: Arrow303) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Provincia_di_Avellino-Bandiera.svg
+- europe/it-bari.png — File:Flag of Metropolitan City of Bari.svg (Original: Unknown author Vector: Tohaomg) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Metropolitan_City_of_Bari.svg
+- europe/it-barletta-andria-trani.png — File:Provincia di Barletta-Andria-Trani-Bandiera.svg — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Provincia_di_Barletta-Andria-Trani-Bandiera.svg
+- europe/it-belluno.png — File:Flag of the Province of Belluno.svg (Ddurbmonnejg) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Belluno.svg
+- europe/it-benevento.png — File:Flag of the province of Benevento.svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_province_of_Benevento.svg
+- europe/it-bergamo.png — File:Flag of Bergamo.svg (Original: Dek09 at it:Wp Vector: Magasjukur2) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Bergamo.svg
+- europe/it-biella.png — File:Provincia di Biella-Bandiera.svg (ashoppio) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Provincia_di_Biella-Bandiera.svg
+- europe/it-bologna.png — File:Flag of the province of Bologna.svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_province_of_Bologna.svg
+- europe/it-bozen.png — File:Flag of South Tyrol.svg (F l a n k e r) — CC BY 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_South_Tyrol.svg
+- europe/it-brescia.png — File:Flag of the Province of Brescia.svg (Ddurbmonnejg) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Brescia.svg
+- europe/it-brindisi.png — File:Flag of the Province of Brindisi.svg (Ddurbmonnejg) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Brindisi.svg
+- europe/it-cagliari.png — File:Flag of the Province of Cagliari.svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Cagliari.svg
+- europe/it-campobasso.png — File:Flag of the province of Campobasso.svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_province_of_Campobasso.svg
+- europe/it-caserta.png — File:Flag of the province of Caserta.svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_province_of_Caserta.svg
+- europe/it-catania.png — File:Flag of Catania.svg — Public domain — https://commons.wikimedia.org/wiki/File:Catania-Bandiera_(senza_stemma).svg
+- europe/it-catanzaro.png — File:Flag of the Province of Catanzaro.svg (Ddurbmonnejg) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Catanzaro.svg
+- europe/it-chieti.png — File:Flag of the province of Chieti.svg (original by Sayatek , SVG vector by Ddurbmonnejg) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_province_of_Chieti.svg
+- europe/it-como.png — File:Provincia di Como-Bandiera.svg (This vector image includes elements that have been taken or adapted from this file:) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Provincia_di_Como-Bandiera.svg
+- europe/it-cosenza.png — File:Provincia di Cosenza-Bandiera.svg (ashoppio) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Provincia_di_Cosenza-Bandiera.svg
+- europe/it-cremona.png — File:Flag of the Province of Cremona.svg (Ddurbmonnejg) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Cremona.svg
+- europe/it-crotene.png — File:Flag of the Province of Crotone.svg (Ddurbmonnejg) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Crotone.svg
+- europe/it-cuneo.png — File:Flag of the Province of Cuneo.svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Cuneo.svg
+- europe/it-enna.png — File:Provincia di Enna-Gonfalone.svg (Francesco Belletta) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Provincia_di_Enna-Gonfalone.svg
+- europe/it-fermo.png — File:Provincia di Fermo-Bandiera.svg (ashoppio) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Provincia_di_Fermo-Bandiera.svg
+- europe/it-ferrara.png — File:Flag of the province of Ferrara.svg (Ketipmaig) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_province_of_Ferrara.svg
+- europe/it-firenze.png — File:Flag of the Province of Florence.svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Florence.svg
+- europe/it-foggia.png — File:Provincia di Foggia-Bandiera.svg (ashoppio) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Provincia_di_Foggia-Bandiera.svg
+- europe/it-forli-cesena.png — File:Flag of the Province of Forlì-Cesena.svg (Ddurbmonnejg) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Forl%C3%AC-Cesena.svg
+- europe/it-frosinone.png — File:Flag of the Province of Frosinone.svg (Ddurbmonnejg) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Frosinone.svg
+- europe/it-genova.png — File:Flag of the Province of Genoa.svg (Ddurbmonnejg) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Genoa.svg
+- europe/it-gorizia.png — File:Flag of the County of Gorizia.svg (Germenfer) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_County_of_Gorizia.svg
+- europe/it-grosseto.png — File:Flag of the Province of Grosseto.svg (Ddurbmonnejg) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Grosseto.svg
+- europe/it-imperia.png — File:Flag of the Province of Imperia.svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Imperia.svg
+- europe/it-isernia.png — File:Flag of the Province of Isernia.svg (Ddurbmonnejg) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Isernia.svg
+- europe/it-l-aquila.png — File:Flag of the Province of L'Aquila.svg (original by Sayatek , SVG vector by Ddurbmonnejg) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_L%27Aquila.svg
+- europe/it-la-spezia.png — File:Provincia della Spezia-Bandiera.svg (ashoppio) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Provincia_della_Spezia-Bandiera.svg
+- europe/it-latina.png — File:Flag of The Province of Latina-2.svg (Original: Ddurbmonnejg Derivative work: Arrow303) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_The_Province_of_Latina-2.svg
+- europe/it-lecce.png — File:Flag of the Province of Lecce.svg (Ddurbmonnejg) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Lecce.svg
+- europe/it-lecco.png — File:Provincia di Lecco-Bandiera.svg (ashoppio) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Provincia_di_Lecco-Bandiera.svg
+- europe/it-livorno.png — File:Flag of the province of Livorno.svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_province_of_Livorno.svg
+- europe/it-lodi.png — File:Flag of the Province of Lodi.svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Lodi.svg
+- europe/it-lucca.png — File:Provincia di Lucca-Bandiera.svg (File:Provincia di Lucca-Stemma.svg : ashoppio derivative work: Arrow303) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Provincia_di_Lucca-Bandiera.svg
+- europe/it-mantova.png — File:Flag of the Province of Mantua.svg (Ddurbmonnejg) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Mantua.svg
+- europe/it-massa-carrara.png — File:Flag of the Province of Massa-Carrara.svg (Ddurbmonnejg) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Massa-Carrara.svg
+- europe/it-matera.png — File:Flag of the Province of Matera.svg (Ddurbmonnejg) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Matera.svg
+- europe/it-messina.png — File:Flag of Messina.svg (Ninane) — Public domain — https://commons.wikimedia.org/wiki/File:Messina-Bandiera.svg
+- europe/it-milano.png — File:Provincia di Milano-Bandiera 2.svg (This vector image includes elements that have been taken or adapted from this file:) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Provincia_di_Milano-Bandiera_2.svg
+- europe/it-modena.png — File:Flag of the province of Modena.svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_province_of_Modena.svg
+- europe/it-monza-e-brianza.png — File:Provincia di Monza e della Brianza-Bandiera.svg (Original: Unknown author Vector: Vale93b) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Provincia_di_Monza_e_della_Brianza-Bandiera.svg
+- europe/it-napoli.png — File:Flag of the province of Naples (Variant).svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_province_of_Naples_(Variant).svg
+- europe/it-novara.png — File:Provincia di Novara-Bandiera.svg (Ashoppione) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Provincia_di_Novara-Bandiera.svg
+- europe/it-nuoro.png — File:Flag of the Province of Nuoro.svg (Nilo1926) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Nuoro.svg
+- europe/it-ogliastra.png — File:Flag of the Province of Ogliastra.svg (Nilo1926) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Ogliastra.svg
+- europe/it-oristrano.png — File:Flag of the Province of Oristano.svg (Nilo1926) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Oristano.svg
+- europe/it-padova.png — File:Flag of the Province of Padua.svg (Ddurbmonnejg) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Padua.svg
+- europe/it-palermo.png — File:Flag of the Province of Palermo.svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Palermo.svg
+- europe/it-parma.png — File:Flag of the province of Parma.svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_province_of_Parma.svg
+- europe/it-pavia.png — File:Flag of Pavia.svg (Ddurbmonnejg) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Pavia.svg
+- europe/it-perugia.png — File:Flag of the province of Perugia.svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_province_of_Perugia.svg
+- europe/it-pesaro-e-urbino.png — File:Flag of the province of Pesaro-Urbino.svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_province_of_Pesaro-Urbino.svg
+- europe/it-pescara.png — File:Flag of the Province of Pescara.svg (original by Sayatek , SVG vector by Ddurbmonnejg) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Pescara.svg
+- europe/it-piacenza.png — File:Flag of the province of Piacenza.svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_province_of_Piacenza.svg
+- europe/it-pisa.png — File:Flag of the province of Pisa.svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_province_of_Pisa.svg
+- europe/it-pistoia.png — File:Provincia di Pistoia-Bandiera.svg (This vector image includes stemma provinciale, adattato e ricolorato that have been taken or adapted from this file:) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Provincia_di_Pistoia-Bandiera.svg
+- europe/it-pordenone.png — File:Provincia di Pordenone-Bandiera.svg (ashoppio) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Provincia_di_Pordenone-Bandiera.svg
+- europe/it-potenza.png — File:Flag of the Province of Potenza.svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Potenza.svg
+- europe/it-prato.png — File:Flag of the Province of Prato.svg (Ddurbmonnejg) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Prato.svg
+- europe/it-ravenna.png — File:Flag of the province of Ravenna.svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_province_of_Ravenna.svg
+- europe/it-reggio-calabria.png — File:Flag of the province of Reggio Calabria.svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_province_of_Reggio_Calabria.svg
+- europe/it-reggio-emilia.png — File:Flag of the province of Reggio Emilia.svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_province_of_Reggio_Emilia.svg
+- europe/it-rieti.png — File:Flag of the province of Rieti.svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_province_of_Rieti.svg
+- europe/it-rimini.png — File:Flag of the province of Rimini.svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_province_of_Rimini.svg
+- europe/it-roma.png — File:Flag of the Province of Rome.svg (Argean) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Rome.svg
+- europe/it-rovigo.png — File:Flag of the Province of Rovigo.svg (Ddurbmonnejg) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Rovigo.svg
+- europe/it-salerno.png — File:Flag of the province of Salerno.svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_province_of_Salerno.svg
+- europe/it-sassari.png — File:Flag of the province of Sassari.svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_province_of_Sassari.svg
+- europe/it-savona.png — File:Provincia di Savona-Bandiera.svg (ashoppio) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Provincia_di_Savona-Bandiera.svg
+- europe/it-siena.png — File:Flag of Siena.svg (Own work) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Siena.svg
+- europe/it-sondrio.png — File:Flag of the Province of Sondrio.svg (Ddurbmonnejg) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Sondrio.svg
+- europe/it-taranto.png — File:Flag of the Province of Taranto.svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Taranto.svg
+- europe/it-teramo.png — File:Flag of Teramo.svg (original by Sayatek , SVG vector by Ddurbmonnejg) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Teramo.svg
+- europe/it-terni.png — File:Flag of the province of Terni.svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_province_of_Terni.svg
+- europe/it-trapani.png — File:Flag of the Province of Trapani.svg (Ddurbmonnejg) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Trapani.svg
+- europe/it-trento.png — File:Flag of the Province of Trento.svg (User:Fulvio314) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Trento.svg
+- europe/it-treviso.png — File:Flag of the Province of Treviso.svg (Ddurbmonnejg) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Treviso.svg
+- europe/it-trieste.png — File:Provincia di Trieste-Bandiera.svg (This vector image includes stemma provinciale centrato sul drappo that have been taken or adapted from this file:) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Provincia_di_Trieste-Bandiera.svg
+- europe/it-turin.png — File:Flag of the Province of Turin.svg (Gigillo83) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Turin.svg
+- europe/it-udine.png — File:Provincia di Udine-Bandiera.svg (This vector image includes aquila, corona ducale e corona provinciale, adattate allo scudo senza bordura del bozzetto that have been taken or adapted from this ) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Provincia_di_Udine-Bandiera.svg
+- europe/it-varese.png — File:Flag of the Province of Varese.svg (Ddurbmonnejg) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Varese.svg
+- europe/it-venezia.png — File:Flag of the Province of Venice.svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Venice.svg
+- europe/it-verbano-cusio-ossola.png — File:Provincia del Verbano-Cusio-Ossola-Bandiera.svg (ashoppio) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Provincia_del_Verbano-Cusio-Ossola-Bandiera.svg
+- europe/it-vercelli.png — File:Provincia di Vercelli-Gonfalone.svg (This vector image includes lancia, adattata that have been taken or adapted from this file:) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Provincia_di_Vercelli-Gonfalone.svg
+- europe/it-verona.png — File:Flag of the Province of Verona.svg (Ketipmaig) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Verona.svg
+- europe/it-vibo-valentia.png — File:Flag of the Province of Vibo Valentia.svg (Ddurbmonnejg) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Vibo_Valentia.svg
+- europe/it-vicenza.png — File:Flag of Vicenza.svg (This vector image includes elements that have been taken or adapted from this file:) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Vicenza.svg
+- europe/it-viterbo.png — File:Provincia di Viterbo-Bandiera.svg (ashoppio) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Provincia_di_Viterbo-Bandiera.svg
+- europe/it.png — File:Flag of Italy.svg (See below.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Italy.svg
+
+### Jersey
+- europe/je-jersey.png — File:Flag of Jersey.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Jersey.svg
+- europe/je.png — File:Flag of Jersey.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Jersey.svg
+
+### Kosovo
+- europe/xk-leposavic.png — File:Flag of Leposavić, Kosovo.svg (Government of Leposavić) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Leposavi%C4%87,_Kosovo.svg
+- europe/xk-pec.png — File:Flag of Peć.svg (GaelVector) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Pe%C4%87.svg
+- europe/xk-pristina.png — File:Flag of Pristina.svg (Flagvisioner (SVG), Cordyceps-Zombie (rasster)) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Pristina.svg
+- europe/xk-prizren.png — File:Flag of Prizren.svg (GaelVector) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Prizren.svg
+- europe/xk-strpce.png — File:Flag of Štrpce.svg (Flagvisioner) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_%C5%A0trpce.svg
+- europe/xk.png — File:Flag of Kosovo.svg (Cradel (current version), earlier version by Ningyou) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kosovo.svg
+
+### Latvia
+- europe/lv-adazi.png — File:Ādažu novads Flag.png (Ādažu novads) — Public domain — https://commons.wikimedia.org/wiki/File:%C4%80da%C5%BEu_novads_Flag.png
+- europe/lv-aglonas.png — File:Aglona novads Flag.png (Māris Rumaks) — Public domain — https://commons.wikimedia.org/wiki/File:Aglona_novads_Flag.png
+- europe/lv-aizputes.png — File:Flag of Aizpute Municipality.svg (Vectorization by Fenn-O-maniC , based on file by Kikos) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Aizpute_Municipality.svg
+- europe/lv-aluksne.png — File:Alūksnes novada karogs.svg (AlmePond , coat of arms by Fenn-O-maniC) — Public domain — https://commons.wikimedia.org/wiki/File:Al%C5%ABksnes_novada_karogs.svg
+- europe/lv-auces.png — File:Flag of Auces novads.png (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Auces_novads.png
+- europe/lv-babites.png — File:Babītes novads Flag.png (Novada simbolika - Babītes novads) — Public domain — https://commons.wikimedia.org/wiki/File:Bab%C4%ABtes_novads_Flag.png
+- europe/lv-baldones.png — File:Flag of Baldone municipality.png (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Baldone_municipality.png
+- europe/lv-baltinavas.png — File:Baltinavas novads Flag.png (Baltinavas novads) — Public domain — https://commons.wikimedia.org/wiki/File:Baltinavas_novads_Flag.png
+- europe/lv-balvu.png — File:Flag of Balvu novads.png (Kikos) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Balvu_novads.png
+- europe/lv-bauska.png — File:Flag of Bauskas novads.png (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bauskas_novads.png
+- europe/lv-brocenu.png — File:BROCENU NOVADA KAROGS.png (Kikos) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:BROCENU_NOVADA_KAROGS.png
+- europe/lv-carnikavas.png — File:LVA Carnikavas novads flag.png (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:LVA_Carnikavas_novads_flag.png
+- europe/lv-ciblas.png — File:Flag of Ciblas novads.png (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ciblas_novads.png
+- europe/lv-dagdas.png — File:Flag of Dagdas novads.png (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Dagdas_novads.png
+- europe/lv-daugavpils-2.png — File:Flag of Daugavpils.svg (Daugavpils City Council File:Coat of arms of Daugavpils.svg vectorized by McSush Derivative work (this file) created by Patrick87) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Daugavpils.svg
+- europe/lv-dobele.png — File:LVA Dobeles novads flag.png (Ilze Lībiete, Juris Ivanovs) — Public domain — https://commons.wikimedia.org/wiki/File:LVA_Dobeles_novads_flag.png
+- europe/lv-dundagas.png — File:Flag of Dundaga Municipality.jpg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Dundaga_Municipality.jpg
+- europe/lv-durbes.png — File:Durbes novada karogs.png (Kikos) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Durbes_novada_karogs.png
+- europe/lv-engures.png — File:Engures novads Flag.png (Kikos) — Public domain — https://commons.wikimedia.org/wiki/File:Engures_novads_Flag.png
+- europe/lv-garkalnes.png — File:Flag of Garkalne Municipality.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Garkalne_Municipality.svg
+- europe/lv-grobinas.png — File:Grobiņas novada karogs.svg (Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Grobi%C5%86as_novada_karogs.svg
+- europe/lv-gulbene.png — File:LVA Gulbenes novads flag.png (The original uploader was Kikos at Latvian Wikipedia .) — Public domain — https://commons.wikimedia.org/wiki/File:LVA_Gulbenes_novads_flag.png
+- europe/lv-iecavas.png — File:Flag of Iecavas novads.png (Ilze Lībiete) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Iecavas_novads.png
+- europe/lv-ilukstes.png — File:LVA Ilūkstes novads flag.png (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:LVA_Il%C5%ABkstes_novads_flag.png
+- europe/lv-incukalna.png — File:Flag of Inčukalna novads.png (Kikos) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_In%C4%8Dukalna_novads.png
+- europe/lv-jaunjelgavas.png — File:Jaunjelgavas novads Flag.png (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Jaunjelgavas_novads_Flag.png
+- europe/lv-jaunpils.png — File:Jaunpils novads Flag.png (Jaunpils municipality) — Public domain — https://commons.wikimedia.org/wiki/File:Jaunpils_novads_Flag.png
+- europe/lv-jekabpils-2.png — File:Jēkabpils flag.svg (Fenn-O-maniC) — Public domain — https://commons.wikimedia.org/wiki/File:J%C4%93kabpils_flag.svg
+- europe/lv-jekabpils.png — File:Jēkabpils flag.svg (Fenn-O-maniC) — Public domain — https://commons.wikimedia.org/wiki/File:J%C4%93kabpils_flag.svg
+- europe/lv-jelgava-2.png — File:Jelgava flag.svg (Fenn-O-maniC) — Public domain — https://commons.wikimedia.org/wiki/File:Jelgava_flag.svg
+- europe/lv-jurmala.png — File:Flag of Jurmala.svg (Unknown Unknown , SVG by FaustGT) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Jurmala.svg
+- europe/lv-kandavas.png — File:Kandavas novads Flag.png (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Kandavas_novads_Flag.png
+- europe/lv-karsavas.png — File:Flag of Kārsavas novads.png (Kikos) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_K%C4%81rsavas_novads.png
+- europe/lv-kekavas.png — File:Ķekavas novada karogs.svg (Ilze Lībiete and Juris Ivanovs for Ķekava Municipality) — Public domain — https://commons.wikimedia.org/wiki/File:%C4%B6ekavas_novada_karogs.svg
+- europe/lv-kokneses.png — File:Kokneses novada karogs.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Kokneses_novada_karogs.svg
+- europe/lv-kraslavas.png — File:Krāslavas novads Flag.png (Kikos) — Public domain — https://commons.wikimedia.org/wiki/File:Kr%C4%81slavas_novads_Flag.png
+- europe/lv-krimuldas.png — File:Flag of Krimuldas novads.png (Kikos) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Krimuldas_novads.png
+- europe/lv-krustpils.png — File:Flag of Krustpils novads.png (Līga Koržeņecka [ 4 ]) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Krustpils_novads.png
+- europe/lv-lielvardes.png — File:Flag of Lielvārdes novads.png (Kikos) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Lielv%C4%81rdes_novads.png
+- europe/lv-liepaja.png — File:Flag of Liepāja.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Liep%C4%81ja.svg
+- europe/lv-limbazi.png — File:Flag of Limbaži Municipality.svg (SVG-image-maker) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Limba%C5%BEi_Municipality.svg
+- europe/lv-livanu.png — File:Flag of Līvānu novads.png (Kikos) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_L%C4%ABv%C4%81nu_novads.png
+- europe/lv-ludzas.png — File:Ludzas-novads-Flag.png (Natālija Losāne un Ilze Kukule) — Public domain — https://commons.wikimedia.org/wiki/File:Ludzas-novads-Flag.png
+- europe/lv-madona.png — File:Flag of Madona.svg (Artis Zvirgzdins) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Madona.svg
+- europe/lv-marupes.png — File:Mārupes novada karogs.svg (Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:M%C4%81rupes_novada_karogs.svg
+- europe/lv-mersraga.png — File:Mērsraga novads Flag.png (Kikos) — Public domain — https://commons.wikimedia.org/wiki/File:M%C4%93rsraga_novads_Flag.png
+- europe/lv-neretas.png — File:Neretas novada karogs.png (Neretas novads) — Public domain — https://commons.wikimedia.org/wiki/File:Neretas_novada_karogs.png
+- europe/lv-nicas.png — File:Nīcas novada karogs.png (Kikos) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:N%C4%ABcas_novada_karogs.png
+- europe/lv-ogre.png — File:Ogres novads Flag.png (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Ogres_novads_Flag.png
+- europe/lv-olaines.png — File:Olaines novads Flag.png (Olaine Municipality) — Public domain — https://commons.wikimedia.org/wiki/File:Olaines_novads_Flag.png
+- europe/lv-ozolnieku.png — File:Ozolnieku novada karogs.png (Riharcc) — Public domain — https://commons.wikimedia.org/wiki/File:Ozolnieku_novada_karogs.png
+- europe/lv-plavinu.png — File:Flag of Pļaviņu novads.png (Kikos) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_P%C4%BCavi%C5%86u_novads.png
+- europe/lv-preilu.png — File:Flag of Preiļu novads.png (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Prei%C4%BCu_novads.png
+- europe/lv-priekules.png — File:Flag of Priekules novads.png (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Priekules_novads.png
+- europe/lv-rezekne.png — File:Flag of Rēzekne.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_R%C4%93zekne.svg
+- europe/lv-rezeknes.png — File:Flag of Rēzekne.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_R%C4%93zekne.svg
+- europe/lv-riebinu.png — File:LVA Riebiņu novads flag.png (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:LVA_Riebi%C5%86u_novads_flag.png
+- europe/lv-riga.png — File:Flag of Riga.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Riga.svg
+- europe/lv-rojas.png — File:Rojas pagasta karogs.svg (Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Rojas_pagasta_karogs.svg
+- europe/lv-ropazu.png — File:Ropažu novads Flag.png (ropažu novads) — Public domain — https://commons.wikimedia.org/wiki/File:Ropa%C5%BEu_novads_Flag.png
+- europe/lv-rucavas.png — File:Rucavas novada karogs.png (Māris Muitenieks and Martins Muitenieks [ 2 ] for Rucava Municipality) — Public domain — https://commons.wikimedia.org/wiki/File:Rucavas_novada_karogs.png
+- europe/lv-rundales.png — File:Rundāles novads Flag.png (Kikos) — Public domain — https://commons.wikimedia.org/wiki/File:Rund%C4%81les_novads_Flag.png
+- europe/lv-salacgrivas.png — File:Flag of Salacgrīvas novads.png (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Salacgr%C4%ABvas_novads.png
+- europe/lv-salas.png — File:Salas novada karogs apstiprinaatais.png (Radīts 2016.gadā, autore ir māksliniece Jolanta Ābele.) — Public domain — https://commons.wikimedia.org/wiki/File:Salas_novada_karogs_apstiprinaatais.png
+- europe/lv-salaspils.png — File:Flag of Salaspils Municipality.jpg (Jānis Strupulis) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Salaspils_Municipality.jpg
+- europe/lv-saldus.png — File:Flag of Saldus novads.svg (AlmePond , coat of arms by Fenn-O-maniC) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Saldus_novads.svg
+- europe/lv-saulkrastu.png — File:Flag of Saulkrastu novads 2010-2021.png (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Saulkrastu_novads_2010-2021.png
+- europe/lv-sejas.png — File:Flag of Sējas novads.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_S%C4%93jas_novads.svg
+- europe/lv-siguldas.png — File:Siguldas novads Flag.png (Sigulda municipality) — Public domain — https://commons.wikimedia.org/wiki/File:Siguldas_novads_Flag.png
+- europe/lv-skrundas.png — File:Flag of Skrundas novads.png (Kikos) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Skrundas_novads.png
+- europe/lv-stopinu.png — File:Flag of Stopiņu novads.svg (Jānis Strupulis) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Stopi%C5%86u_novads.svg
+- europe/lv-talsi.png — File:Flag of Talsi Municipality 2010-2021.png (Antra Auziņa-Bajāre for Talsi Municipality) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Talsi_Municipality_2010-2021.png
+- europe/lv-tervetes.png — File:Tērvetes-novads-Flag.png (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:T%C4%93rvetes-novads-Flag.png
+- europe/lv-tukums.png — File:Flag of Tukuma novads.png (Līga Veldze) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tukuma_novads.png
+- europe/lv-valmiera.png — File:Valmiera flag.svg (Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Valmiera_flag.svg
+- europe/lv-varkavas.png — File:Flag of Vārkavas novads.png (Ilze Lībiete, Juris Ivanovs) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_V%C4%81rkavas_novads.png
+- europe/lv-vecumnieku.png — File:Flag of Vecumnieku novads.svg (Vladimirs Ladusāns) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Vecumnieku_novads.svg
+- europe/lv-ventspils-2.png — File:Flag of Ventspils.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ventspils.svg
+- europe/lv-vilakas.png — File:Flag of Viļakas novads.png (Vilis Bukšs) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Vi%C4%BCakas_novads.png
+- europe/lv.png — File:Flag of Latvia.svg (Original: Ansis Cīrulis Vector: SKopp) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Latvia.svg
+
+### Liechtenstein
+- europe/li-balzers.png — File:Flag of Balzers Liechtenstein-1.svg (Mevsfotw) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Balzers_Liechtenstein-1.svg
+- europe/li-eschen.png — File:Flag of Eschen Liechtenstein-1.svg (Mevsfotw) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Eschen_Liechtenstein-1.svg
+- europe/li-gamprin.png — File:Flag of Gamprin Liechtenstein-1.svg (Mevsfotw) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Gamprin_Liechtenstein-1.svg
+- europe/li-mauren.png — File:Flag of Mauren Liechtenstein-1.svg (Mevsfotw) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Mauren_Liechtenstein-1.svg
+- europe/li-planken.png — File:Flag of Planken Liechtenstein-1.svg (Mevsfotw) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Planken_Liechtenstein-1.svg
+- europe/li-ruggell.png — File:Flag of Ruggell Liechtenstein-1.svg (Mevsfotw) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ruggell_Liechtenstein-1.svg
+- europe/li-schaan.png — File:Flag of Schaan Liechtenstein-1.svg (Mevsfotw) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Schaan_Liechtenstein-1.svg
+- europe/li-schellenberg.png — File:Flag of Schellenberg Liechtenstein-1.svg (Mevsfotw) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Schellenberg_Liechtenstein-1.svg
+- europe/li-triesen.png — File:Flag of Triesen Liechtenstein-1.svg (Mevsfotw) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Triesen_Liechtenstein-1.svg
+- europe/li-triesenberg.png — File:Flag of Triesenberg Liechtenstein-1.svg (Mevsfotw) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Triesenberg_Liechtenstein-1.svg
+- europe/li-vaduz.png — File:Flag of Vaduz Liechtenstein-1.svg (Mevsfotw) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Vaduz_Liechtenstein-1.svg
+- europe/li.png — File:Flag of Liechtenstein.svg (Mnmazur and others) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Liechtenstein.svg
+
+### Lithuania
+- europe/lt-kauno.png — File:LTU Kauno apskritis flag.svg (Magul) — Public domain — https://commons.wikimedia.org/wiki/File:LTU_Kauno_apskritis_flag.svg
+- europe/lt-klaipedos.png — File:LTU Klaipėdos apskritis flag.svg (Magul) — Public domain — https://commons.wikimedia.org/wiki/File:LTU_Klaip%C4%97dos_apskritis_flag.svg
+- europe/lt-marijampoles.png — File:Marijampole County flag.svg (GTRus) — Public domain — https://commons.wikimedia.org/wiki/File:Marijampole_County_flag.svg
+- europe/lt-panevezio.png — File:Panevezys County flag.svg (Arvydas Každailis or Rimvydas Rimkūnas) — Public domain — https://commons.wikimedia.org/wiki/File:Panevezys_County_flag.svg
+- europe/lt-siauliai.png — File:Siauliai County flag.svg (Tohaomg) — Public domain — https://commons.wikimedia.org/wiki/File:Siauliai_County_flag.svg
+- europe/lt-taurages.png — File:Taurage County flag.svg (Original: Unknown author Vector: Jurkij) — Public domain — https://commons.wikimedia.org/wiki/File:Taurage_County_flag.svg
+- europe/lt-telsiai.png — File:Telšiai County flag.svg (Malarz pl) — Public domain — https://commons.wikimedia.org/wiki/File:Tel%C5%A1iai_County_flag.svg
+- europe/lt-utenos.png — File:Utena County flag.svg (Tohaomg) — Public domain — https://commons.wikimedia.org/wiki/File:Utena_County_flag.svg
+- europe/lt-vilniaus.png — File:Vilnius County flag.svg (Tohaomg) — Public domain — https://commons.wikimedia.org/wiki/File:Vilnius_County_flag.svg
+- europe/lt.png — File:Flag of Lithuania.svg (Original: Jonas Basanavičius, Tadas Daugirdas and Antanas Žmuidzinavičius Vector: SKopp The SVG code is valid . This flag was created with a text editor . Previ) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Lithuania.svg
+
+### Luxembourg
+- europe/lu-diekirch.png — File:Flag of Diekirch, Luxembourg.svg (Flagvisioner) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Diekirch,_Luxembourg.svg
+- europe/lu.png — File:Flag of Luxembourg.svg (Drawn by User:SKopp) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Luxembourg.svg
+
+### Malta
+- europe/mt-amrun.png — File:Flag of Hamrun.svg (NikNaks93) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Hamrun.svg
+- europe/mt-attard.png — File:Flag of Attard.svg (NikNaks93) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Attard.svg
+- europe/mt-balzan.png — File:Flag of Balzan.svg (NikNaks93) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Balzan.svg
+- europe/mt-birgu.png — File:Flag of Birgu.svg (GIF flag: Tsum60 Coat of arms: Inkwina SVG flag: SiBr 4) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Birgu.svg
+- europe/mt-birkirkara.png — File:Flag of Birkirkara.svg (Mrmw) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Birkirkara.svg
+- europe/mt-birzebbuga.png — File:Flag of Birżebbuġa.svg (Rusja6000) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Bir%C5%BCebbu%C4%A1a.svg
+- europe/mt-cospicua.png — File:Flag of Cospicua (Bormla).svg (Mrmw) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Cospicua_(Bormla).svg
+- europe/mt-dingli.png — File:Flag of Dingli.svg (NikNaks93) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Dingli.svg
+- europe/mt-fgura.png — File:Flag of Il-Fgura.svg (User:Entropy) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Il-Fgura.svg
+- europe/mt-floriana.png — File:Flag of Floriana.svg (BaptisteGrandGrand) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Floriana.svg
+- europe/mt-fontana-gozo.png — File:Flag of Fontana.svg (GIF flag: Tsum60 Coat of arms: Inkwina SVG flag: SiBr 4) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Fontana.svg
+- europe/mt-gajnsielem.png — File:Flag of Għajnsielem.svg (Rehua) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_G%C4%A7ajnsielem.svg
+- europe/mt-garb.png — File:Flag of Gharb.svg (GIF flag: Tsum60 Coat of arms: Inkwina SVG flag: SiBr 4) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Gharb.svg
+- europe/mt-gargur.png — File:Flag of Għargħur.svg (Tsum60 (original)) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_G%C4%A7arg%C4%A7ur.svg
+- europe/mt-gasri.png — File:Flag of Għasri.svg (Mrmw) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_G%C4%A7asri.svg
+- europe/mt-gaxaq.png — File:Flag of Għaxaq.svg (Germenfer) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_G%C4%A7axaq.svg
+- europe/mt-gudja.png — File:Flag of Gudja.svg (DoktorRF) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Gudja.svg
+- europe/mt-gzira.png — File:Flag of Gżira.svg (Mrmw) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_G%C5%BCira.svg
+- europe/mt-iklin.png — File:Flag of Iklin.svg (Coat of arms: Inkwina SVG flag: SiBr 4) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Iklin.svg
+- europe/mt-isla.png — File:Flag of Isla.svg (GIF flag: Tsum60 Coat of arms: Inkwina SVG flag: SiBr 4) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Isla.svg
+- europe/mt-kercem.png — File:Flag of Kercem.svg (TheBlueJett4) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Kercem.svg
+- europe/mt-kirkop.png — File:Flag of Kirkop.svg (optigan13) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kirkop.svg
+- europe/mt-lija.png — File:Flag of Lija.svg (Mrmw) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Lija.svg
+- europe/mt-luqa.png — File:Flag of Luqa.svg (NikNaks93) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Luqa.svg
+- europe/mt-marsa.png — File:Flag of Marsa.svg (Alex Great) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Marsa.svg
+- europe/mt-marsaskala.png — File:Flag of Marsaskala.svg (Tsum60 (raster image) SiBr4 (vector image)) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Marsaskala.svg
+- europe/mt-marsaxlokk.png — File:Flag of Marsaxlokk.svg (NikNaks93) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Marsaxlokk.svg
+- europe/mt-mdina.png — File:Flag of Mdina, Malta.svg (Johannes Rössel) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Mdina,_Malta.svg
+- europe/mt-melliea.png — File:Flag of Mellieħa.svg (Tsum60 at English Wikipedia) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Mellie%C4%A7a.svg
+- europe/mt-mgarr.png — File:Flag of Mġarr.svg (Mrmw) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_M%C4%A1arr.svg
+- europe/mt-mosta.png — File:Flag of Mosta.svg (TheBlueJett4) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Mosta.svg
+- europe/mt-mqabba.png — File:Flag of Mqabba.svg (NikNaks93) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Mqabba.svg
+- europe/mt-msida.png — File:Flag of Msida.svg (NikNaks93) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Msida.svg
+- europe/mt-mtarfa.png — File:Flag of Mtarfa.svg (Original PNG: Tsum60 Vectorization: SiBr4) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Mtarfa.svg
+- europe/mt-munxar.png — File:Flag of Munxar.svg (DoktorRF) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Munxar.svg
+- europe/mt-nadur.png — File:Flag of Nadur.svg (GIF flag: Tsum60 Coat of arms: Inkwina SVG flag: SiBr 4) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Nadur.svg
+- europe/mt-naxxar.png — File:Flag of Naxxar.svg (NikNaks93) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Naxxar.svg
+- europe/mt-pembroke.png — File:Flag of Pembroke.svg (GIF flag: Tsum60 Coat of arms: Inkwina SVG flag: SiBr 4) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Pembroke.svg
+- europe/mt-pieta.png — File:Flag of Pietà.svg (Mrmw) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Piet%C3%A0.svg
+- europe/mt-qala.png — File:Flag of Qala.svg (Mrmw) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Qala.svg
+- europe/mt-qormi.png — File:Flag of Qormi.svg (Tsum60 at en.wikipedia Vectorization: Magasjukur2) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Qormi.svg
+- europe/mt-qrendi.png — File:Flag of Qrendi.svg (NikNaks) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Qrendi.svg
+- europe/mt-rabat.png — File:Flag of Rabat.svg (Mrmw) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Rabat.svg
+- europe/mt-san-giljan.png — File:Flag of San Ġiljan.svg (Original: Unknown Vector: Ricordisamoa) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_San_%C4%A0iljan.svg
+- europe/mt-san-gwann.png — File:Flag of San Ġwann.svg (Mrmw) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_San_%C4%A0wann.svg
+- europe/mt-san-lawrenz.png — File:Flag of San Lawrenz.svg (Mrmw) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_San_Lawrenz.svg
+- europe/mt-san-pawl-il-bahar.png — File:Flag of Saint Paul's Bay.svg (GIF flag: Tsum60 Coat of arms: Inkwina SVG flag: SiBr 4) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Saint_Paul%27s_Bay.svg
+- europe/mt-sannat.png — File:Flag of Sannat.svg (GIF flag: Tsum60 Coat of arms: Inkwina SVG flag: SiBr 4) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Sannat.svg
+- europe/mt-santa-lucija.png — File:Flag of Santa Lucija.svg (GIF flag: Tsum60 Coat of arms: Inkwina SVG flag: SiBr 4) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Santa_Lucija.svg
+- europe/mt-santa-venera.png — File:Flag of Santa Venera.svg (GIF flag: Tsum60 Coat of arms: Inkwina SVG flag: SiBr 4) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Santa_Venera.svg
+- europe/mt-siggiewi.png — File:Flag of Siġġiewi.svg (NikNaks) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Si%C4%A1%C4%A1iewi.svg
+- europe/mt-sliema.png — File:Flag of Sliema.svg (Tsum60 (raster image) SiBr4 (vector image)) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Sliema.svg
+- europe/mt-swieqi.png — File:Flag of Swieqi.svg (Original: Tsum60 Vector: SiBr4) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Swieqi.svg
+- europe/mt-ta-xbiex.png — File:Flag of Ta' Xbiex.svg (Mrmw) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Ta%27_Xbiex.svg
+- europe/mt-tarxien.png — File:Flag of Tarxien.svg (NikNaks93) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Tarxien.svg
+- europe/mt-valletta.png — File:Flag of Valletta, Malta.svg (PNG flag: Jean Körp Coat of arms: Inkwina SVG flag: SiBr 4) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Valletta,_Malta.svg
+- europe/mt-victoria.png — File:Flag of Victoria, Gozo.svg (PNG flag: Xwejnusgozo Coat of arms: Inkwina SVG flag: SiBr 4) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Victoria,_Gozo.svg
+- europe/mt-xagra.png — File:Flag of Xagħra.svg (DoktorRF) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Xag%C4%A7ra.svg
+- europe/mt-xewkija.png — File:Flag of Xewkija, Malta.svg (An Encore Performance From The Boys In The Band) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Xewkija,_Malta.svg
+- europe/mt-xgajra.png — File:Flag of Xgħajra.svg (GIF flag: Tsum60 Coat of arms: Anskar SVG flag: SiBr 4) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Xg%C4%A7ajra.svg
+- europe/mt-zabbar.png — File:Flag of Żabbar.svg (NikNaks93) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_%C5%BBabbar.svg
+- europe/mt-zebbug-2.png — File:Flag of Żebbuġ, Gozo.svg (An Encore Performance From The Boys In The Band) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_%C5%BBebbu%C4%A1,_Gozo.svg
+- europe/mt-zejtun.png — File:Flag of Żejtun.svg (Rehua) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_%C5%BBejtun.svg
+- europe/mt-zurrieq.png — File:Flag of Żurrieq.svg (NikNaks93) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_%C5%BBurrieq.svg
+- europe/mt.png — File:Flag of Malta.svg (See File history below for details.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Malta.svg
+
+### Moldova
+- europe/md-anenii-noi.png — File:Flag of Anenii Noi District.gif (Authorities of Moldova) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Anenii_Noi_District.gif
+- europe/md-balti.png — File:Flag of Bălți.png (Silviu ANDRIEȘ-TABAC; Sergius CIOCANU) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_B%C4%83l%C8%9Bi.png
+- europe/md-basarabeasca.png — File:Flag of Basarabeasca District.png (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Basarabeasca_District.png
+- europe/md-bender.png — File:Flag of Bendery District.svg (GaelVector) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bendery_District.svg
+- europe/md-briceni.png — File:Flag of Briceni.svg (Silviu ANDRIEȘ-TABAC; Mariana ȘLAPAC) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Briceni.svg
+- europe/md-cahul.png — File:Flag of District Cahul.svg (Blackcoffee Wik) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_District_Cahul.svg
+- europe/md-cantemir.png — File:Flag of Cantemir District.gif (Jens Pattke) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Cantemir_District.gif
+- europe/md-causeni.png — File:Flag of Căușeni District.jpg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_C%C4%83u%C8%99eni_District.jpg
+- europe/md-chisinau.png — File:Drapel Municipiul Chisinau.jpg (David G217) — Public domain — https://commons.wikimedia.org/wiki/File:Drapel_Municipiul_Chisinau.jpg
+- europe/md-cimislia.png — File:Cimislia flag.png (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Cimislia_flag.png
+- europe/md-criuleni.png — File:Drapel Raionul Criuleni.gif (vexillographia.ru) — Public domain — https://commons.wikimedia.org/wiki/File:Drapel_Raionul_Criuleni.gif
+- europe/md-donduseni.png — File:Flag of Dondușeni District.gif (Authorities of Moldova) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Dondu%C8%99eni_District.gif
+- europe/md-drochia.png — File:Drochia rajon flag.png (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Drochia_rajon_flag.png
+- europe/md-edinet.png — File:Flag of Edineț District.gif (Authorities of Moldova) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Edine%C8%9B_District.gif
+- europe/md-falesti.png — File:Rajon Fălești Flag.gif (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Rajon_F%C4%83le%C8%99ti_Flag.gif
+- europe/md-floresti.png — File:Flag of Floreşti District.gif (Jens Pattke) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Flore%C5%9Fti_District.gif
+- europe/md-glodeni.png — File:Flag of Glodeni District.gif (Siviu Tabac) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Glodeni_District.gif
+- europe/md-hincesti.png — File:Hincesti rajon flag.gif (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Hincesti_rajon_flag.gif
+- europe/md-ialoveni.png — File:Flag of Ialoveni District.gif (Authorities of Moldova) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ialoveni_District.gif
+- europe/md-leova.png — File:Drapel Raionul Leova.png (Consiliul Raional Leova) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Drapel_Raionul_Leova.png
+- europe/md-nisporeni.png — File:Nisporeni rajon flag.gif (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Nisporeni_rajon_flag.gif
+- europe/md-ocnita.png — File:Ocnitar.gif (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Ocnitar.gif
+- europe/md-orhei.png — File:Orhei2.gif (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Orhei2.gif
+- europe/md-rezina-2.png — File:Flag of District Rezina.svg (Blackcoffee Wik) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_District_Rezina.svg
+- europe/md-riscani.png — File:Riscani rajon flag.gif (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Riscani_rajon_flag.gif
+- europe/md-singerei.png — File:Singerei rajon flag.gif (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Singerei_rajon_flag.gif
+- europe/md-soldanesti.png — File:Soldanesti rajon flag.gif (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Soldanesti_rajon_flag.gif
+- europe/md-soroca.png — File:Flag of District Soroca.svg (Blackcoffee Wik) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_District_Soroca.svg
+- europe/md-stefan-voda.png — File:Stefan voda rajon flag.gif (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Stefan_voda_rajon_flag.gif
+- europe/md-straseni.png — File:Straseni rajon flag.gif (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Straseni_rajon_flag.gif
+- europe/md-taraclia.png — File:Drapel Raionul Taraclia.png (Consiliul Raional Taraclia) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Drapel_Raionul_Taraclia.png
+- europe/md-telenesti.png — File:Flag of Telenești District.gif (Authorities of Moldova) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Telene%C8%99ti_District.gif
+- europe/md-transnistria.png — File:Flag of Transnistria.svg (See File history (below) for details.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Transnistria_(state).svg
+- europe/md-ungheni.png — File:Flag of District Ungheni.svg (Blackcoffee Wik) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_District_Ungheni.svg
+- europe/md.png — File:Flag of Moldova.svg (Gheorghe Vrabie) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Moldova.svg
+
+### Monaco
+- europe/mc-monaco.png — File:Flag of Monaco.svg (Drawn by User:SKopp) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Monaco.svg
+- europe/mc.png — File:Flag of Monaco.svg (Drawn by User:SKopp) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Monaco.svg
+
+### Montenegro
+- europe/me-bar.png — File:Flag of Bar, Montenegro.svg (Vectorized by Froztbyte) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bar,_Montenegro.svg
+- europe/me-berane.png — File:Flag of Berane.png (Tomislav Šipek) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Berane.png
+- europe/me-bijelo-polje.png — File:Flag of Bijelo Polje.png (Tomislav Šipek) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bijelo_Polje.png
+- europe/me-budva.png — File:Flag of Budva, Montenegro.svg (Slav) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Budva,_Montenegro.svg
+- europe/me-cetinje.png — File:Flag of Cetinje.svg (Дмитрий-5-Аверин) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Cetinje.svg
+- europe/me-danilovgrad.png — File:Flag of Danilovgrad.png (Tomislav Šipek) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Danilovgrad.png
+- europe/me-herceg-novi.png — File:Flag of Herceg Novi, Montenegro.svg (Srđan Marlović) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Herceg_Novi,_Montenegro.svg
+- europe/me-kolasin.png — File:Flag of Kolašin, Montenegro.png (Opština Kolašin) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kola%C5%A1in,_Montenegro.png
+- europe/me-kotor.png — File:Flag of Kotor, Montenegro.jpg (Srđan Marlović) — CC BY 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Kotor,_Montenegro.jpg
+- europe/me-mojkovac.png — File:Flag of Mojkovac.png (Tomislav Šipek) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Mojkovac.png
+- europe/me-niksic.png — File:Flag of Nikšić.gif (Tomislav Šipek) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Nik%C5%A1i%C4%87.gif
+- europe/me-plav.png — File:Flag of Plav.gif (Tomislav Šipek) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Plav.gif
+- europe/me-pljevlja.png — File:Flag of Pljevlja.svg (Desemeus) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Pljevlja.svg
+- europe/me-pluzine.png — File:Flag of Plužine, Montenegro.svg (Plužine Municipality) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Plu%C5%BEine,_Montenegro.svg
+- europe/me-podgorica.png — File:Flag of Podgorica, Montenegro.svg (Lewis R) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Podgorica,_Montenegro.svg
+- europe/me-rozaje.png — File:Flag of Rozaje.svg (Government of Montenegro Vectorized Coat of Armsby DeVos Max Vectorized Flag by AT44) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Rozaje.svg
+- europe/me-savnik.png — File:Flag of Šavnik, Montenegro.svg (Šavnik Municipality) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_%C5%A0avnik,_Montenegro.svg
+- europe/me-tivat.png — File:Flag of Tivat.svg (Government of Montenegro Vectorized Flag by AT44) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Tivat.svg
+- europe/me-ulcinj.png — File:Flag of Ulcinj.svg (AT44) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Ulcinj.svg
+- europe/me-zabljak.png — File:Flag of Žabljak, Montenegro.png (User:WikiNameBaks) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_%C5%BDabljak,_Montenegro.png
+- europe/me.png — File:Flag of Montenegro.svg (B1mbo , Froztbyte , Great Brightstar) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Montenegro.svg
+
+### Netherlands
+- europe/nl-bonaire.png — File:Flag of Bonaire.svg (Mike Rohsopht) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bonaire.svg
+- europe/nl-drenthe.png — File:Flag of Drenthe.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Drenthe.svg
+- europe/nl-flevoland.png — File:Flag of Flevoland.svg (Public domain Public domain false false This work has been released into the public domain by its author, GeeKaa . This applies worldwide. In some countries thi) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Flevoland.svg
+- europe/nl-friesland.png — File:Frisian flag.svg (P.H. Wagemakers and Joh. Koopmans) — Public domain — https://commons.wikimedia.org/wiki/File:Frisian_flag.svg
+- europe/nl-gelderland.png — File:Flag of Gelderland.svg (Public domain Public domain false false This work has been released into the public domain by its author, GeeKaa . This applies worldwide. In some countries thi) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Gelderland.svg
+- europe/nl-groningen.png — File:Flag of Groningen.svg (Jeltz) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Groningen.svg
+- europe/nl-limburg.png — File:Flag of Limburg (Netherlands).svg (Louis Maris, SVG by User:GeeKaa , and SVG revision bij User:D'Arch) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Limburg_(Netherlands).svg
+- europe/nl-noord-brabant.png — File:North Brabant-Flag.svg (GeeKaa) — Public domain — https://commons.wikimedia.org/wiki/File:North_Brabant-Flag.svg
+- europe/nl-noord-holland.png — File:Flag of North Holland.svg (GeeKaa) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_North_Holland.svg
+- europe/nl-overijssel.png — File:Flag of Overijssel.svg (Public domain Public domain false false This work has been released into the public domain by its author, GeeKaa . This applies worldwide. In some countries thi) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Overijssel.svg
+- europe/nl-saba.png — File:Flag of Saba.svg — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Saba.svg
+- europe/nl-st-eustatius.png — File:Flag of Sint Eustatius.svg (User:Andrwsc) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Sint_Eustatius.svg
+- europe/nl-utrecht.png — File:Utrecht (province)-Flag.svg — Public domain — https://commons.wikimedia.org/wiki/File:Utrecht_(province)-Flag.svg
+- europe/nl-zeeland.png — File:Flag of Zeeland.svg (T.A.J.W. Schorer) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Zeeland.svg
+- europe/nl-zuid-holland.png — File:Flag of Zuid-Holland.svg (Public domain Public domain false false This work has been released into the public domain by its author, GeeKaa . This applies worldwide. In some countries thi) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Zuid-Holland.svg
+- europe/nl.png — File:Flag of the Netherlands.svg (Zscout370) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Netherlands.svg
+
+### North Macedonia
+- europe/mk-aerodrom.png — File:Flag of Aerodrom Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Aerodrom_Municipality,_North_Macedonia.svg
+- europe/mk-aracinovo.png — File:Flag of Aracinovo Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Aracinovo_Municipality,_North_Macedonia.svg
+- europe/mk-berovo.png — File:Flag of Berovo Municipality, North Macedonia.svg (Original work: MacedonianBoy ( talk ) Derivative work: KES47 ( talk )) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Berovo_Municipality,_North_Macedonia.svg
+- europe/mk-bitola.png — File:Flag of Bitola Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Bitola_Municipality,_North_Macedonia.svg
+- europe/mk-bogdanci.png — File:Flag of Bogdanci Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Bogdanci_Municipality,_North_Macedonia.svg
+- europe/mk-bogovinje.png — File:Flag of Bogovinje Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Bogovinje_Municipality,_North_Macedonia.svg
+- europe/mk-bosilovo.png — File:Flag of the Bosilovo Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Bosilovo_Municipality,_North_Macedonia.svg
+- europe/mk-brod.png — File:Flag of Makedonski Brod Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Makedonski_Brod_Municipality,_North_Macedonia.svg
+- europe/mk-brvenica.png — File:Flag of Brvenica Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Brvenica_Municipality,_North_Macedonia.svg
+- europe/mk-butel.png — File:Flag of Butel Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Butel_Municipality,_North_Macedonia.svg
+- europe/mk-cair.png — File:Flag of Čair Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_%C4%8Cair_Municipality,_North_Macedonia.svg
+- europe/mk-caska.png — File:Flag of Čaška Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_%C4%8Ca%C5%A1ka_Municipality,_North_Macedonia.svg
+- europe/mk-centar-zupa.png — File:Flag of Centar Župa Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Centar_%C5%BDupa_Municipality,_North_Macedonia.svg
+- europe/mk-centar.png — File:Flag of Centar Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Centar_Municipality,_North_Macedonia.svg
+- europe/mk-cesinovo-oblesevo.png — File:Flag of Češinovo-Obleševo Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_%C4%8Ce%C5%A1inovo-Oble%C5%A1evo_Municipality,_North_Macedonia.svg
+- europe/mk-cucer-sandevo.png — File:Flag of Čučer Sandevo Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_%C4%8Cu%C4%8Der_Sandevo_Municipality,_North_Macedonia.svg
+- europe/mk-debar.png — File:Flag of Dibër Municipality.svg (Coliop-Kolchovo) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Dib%C3%ABr_Municipality.svg
+- europe/mk-debarca.png — File:Flag of Debarca Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Debarca_Municipality,_North_Macedonia.svg
+- europe/mk-delcevo.png — File:Flag of Delčevo Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Del%C4%8Devo_Municipality,_North_Macedonia.svg
+- europe/mk-demir-hisar.png — File:Flag of Demir Hisar Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Demir_Hisar_Municipality,_North_Macedonia.svg
+- europe/mk-demir-kapija.png — File:Flag of Demir Kapija Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Demir_Kapija_Municipality,_North_Macedonia.svg
+- europe/mk-dojran.png — File:Flag of Dojran Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Dojran_Municipality,_North_Macedonia.svg
+- europe/mk-dolneni.png — File:Flag of Dolneni Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Dolneni_Municipality,_North_Macedonia.svg
+- europe/mk-drugovo.png — File:Flag of Drugovo Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Drugovo_Municipality,_North_Macedonia.svg
+- europe/mk-gazi-baba.png — File:Flag of Gazi Baba Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Gazi_Baba_Municipality,_North_Macedonia.svg
+- europe/mk-gevgelija.png — File:Flag of Gevgelija Municipality, North Macedonia.svg (KES47 and MacedonianBoy) — CC BY 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Gevgelija_Municipality,_North_Macedonia.svg
+- europe/mk-gjorce-petrov.png — File:Flag of Ǵorče Petrov Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_%C7%B4or%C4%8De_Petrov_Municipality,_North_Macedonia.svg
+- europe/mk-gostivar.png — File:Flag of Gostivar Municipality.svg (MacedonianBoy) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Gostivar_Municipality,_North_Macedonia.svg
+- europe/mk-ilinden.png — File:Flag of Ilinden Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Ilinden_Municipality,_North_Macedonia.svg
+- europe/mk-jegunovce.png — File:Flag of Jegunovce Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Jegunovce_Municipality,_North_Macedonia.svg
+- europe/mk-karpos.png — File:Flag of Karpoš Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Karpo%C5%A1_Municipality,_North_Macedonia.svg
+- europe/mk-kavadartsi.png — File:Flag of Kavadarci Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Kavadarci_Municipality,_North_Macedonia.svg
+- europe/mk-kicevo.png — File:Flag of Kičevo Municipality.svg (originals by MacedonianBoy and Kj1595 derivative by B. Jankuloski) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Ki%C4%8Devo_Municipality.svg
+- europe/mk-kisela-voda.png — File:Flag of Kisela Voda Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Kisela_Voda_Municipality,_North_Macedonia.svg
+- europe/mk-kocani.png — File:Flag of Kocani Municipality, North Macedonia.svg (original: Stojanče Veličkovski, vectorized by: MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Kocani_Municipality,_North_Macedonia.svg
+- europe/mk-konce.png — File:Flag of Konče Municipality.svg (MacedonianBoy) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Kon%C4%8De_Municipality,_North_Macedonia.svg
+- europe/mk-kratovo.png — File:Flag of Kratovo Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Kratovo_Municipality,_North_Macedonia.svg
+- europe/mk-kriva-palanka.png — File:Flag of Kriva Palanka Municipality, North Macedonia.svg (original: Stojance Velickovski, vectorized by: MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Kriva_Palanka_Municipality,_North_Macedonia.svg
+- europe/mk-krivogastani.png — File:Flag of Krivogaštani Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Krivoga%C5%A1tani_Municipality,_North_Macedonia.svg
+- europe/mk-krusevo.png — File:Flag of Kruševo Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Kru%C5%A1evo_Municipality,_North_Macedonia.svg
+- europe/mk-kumanovo.png — File:Flag of Kumanovo Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Kumanovo_Municipality,_North_Macedonia.svg
+- europe/mk-lipkovo.png — File:Flag of Lipkovo Municipality, North Macedonia.svg (Vectorised by MacedonianBoy and Froztbyte) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Lipkovo_Municipality,_North_Macedonia.svg
+- europe/mk-lozovo.png — File:Flag of Lozovo Municipality.svg (MacedonianBoy) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Lozovo_Municipality,_North_Macedonia.svg
+- europe/mk-makedonska-kamenica.png — File:Flag of Makedonska Kamenica Municipality, North Macedonia.svg (Beao) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Makedonska_Kamenica_Municipality,_North_Macedonia.svg
+- europe/mk-mavrovo-and-rostusa.png — File:Flag of Mavrovo and Rostuša Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Mavrovo_and_Rostu%C5%A1a_Municipality,_North_Macedonia.svg
+- europe/mk-mogila.png — File:Flag of Mogila Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Mogila_Municipality,_North_Macedonia.svg
+- europe/mk-negotino.png — File:Flag of Negotino Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Negotino_Municipality,_North_Macedonia.svg
+- europe/mk-novaci.png — File:Flag of Novaci Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Novaci_Municipality,_North_Macedonia.svg
+- europe/mk-novo-selo.png — File:Flag of Novo Selo Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Novo_Selo_Municipality,_North_Macedonia.svg
+- europe/mk-ohrid.png — File:Mk-ohri.png (Tomislav Šipek) — Public domain — https://commons.wikimedia.org/wiki/File:Mk-ohri.png
+- europe/mk-oslomej.png — File:Zname na Oslomej.jpg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Zname_na_Oslomej.jpg
+- europe/mk-pehcevo.png — File:Flag of Pehčevo Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Peh%C4%8Devo_Municipality,_North_Macedonia.svg
+- europe/mk-plasnica.png — File:Flag of Plasnica Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Plasnica_Municipality,_North_Macedonia.svg
+- europe/mk-prilep.png — File:Flag of Prilep Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Prilep_Municipality,_North_Macedonia.svg
+- europe/mk-probistip.png — File:Probistip-zname.png (Malena) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Probistip-zname.png
+- europe/mk-radovis.png — File:Flag of Radoviš Municipality.svg (Macedonian Heraldry Society) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Radovi%C5%A1_Municipality.svg
+- europe/mk-rankovce.png — File:Flag of Rankovce Municipality.svg (Original: Stojance Velickovski, vectorized by: MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Rankovce_Municipality.svg
+- europe/mk-resen.png — File:Flag of Resen Municipality.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Resen_Municipality.svg
+- europe/mk-rosoman.png — File:Flag of Rosoman Municipality.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Rosoman_Municipality.svg
+- europe/mk-saraj.png — File:Flag of Saraj Municipality.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Saraj_Municipality.svg
+- europe/mk-skopje.png — File:Flag of Skopje, North Macedonia.svg (MacedonianBoy) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Skopje,_North_Macedonia.svg
+- europe/mk-sopiste.png — File:Flag of Sopište Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Sopi%C5%A1te_Municipality,_North_Macedonia.svg
+- europe/mk-staro-nagoricane.png — File:Flag of Staro Nagoričane, North Macedonia.svg (MacedonianBoy) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Staro_Nagori%C4%8Dane,_North_Macedonia.svg
+- europe/mk-stip.png — File:Flag of Štip Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_%C5%A0tip_Municipality,_North_Macedonia.svg
+- europe/mk-struga.png — File:Flag of Struga Municipality.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Struga_Municipality.svg
+- europe/mk-strumitsa.png — File:Flag of Strumica Municipality.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Strumica_Municipality.svg
+- europe/mk-studenicani.png — File:Flag of Studeničani municipality.png (Sinani milaim) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Studeni%C4%8Dani_municipality.png
+- europe/mk-suto-orizari.png — File:Flag of Šuto Orizari Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_%C5%A0uto_Orizari_Municipality,_North_Macedonia.svg
+- europe/mk-sveti-nikole.png — File:Flag of Sveti Nikole.svg (Hogweard) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Sveti_Nikole.svg
+- europe/mk-tearce.png — File:Flag of Tearce Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Tearce_Municipality,_North_Macedonia.svg
+- europe/mk-tetovo.png — File:Flag of Tetovo Municipality, North Macedonia.svg (Walden69) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tetovo_Municipality,_North_Macedonia.svg
+- europe/mk-valandovo.png — File:Flag of Valandovo Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Valandovo_Municipality,_North_Macedonia.svg
+- europe/mk-vasilevo.png — File:Flag of Vasilevo Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Vasilevo_Municipality,_North_Macedonia.svg
+- europe/mk-veles.png — File:Flag of Veles Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Veles_Municipality,_North_Macedonia.svg
+- europe/mk-vevcani.png — File:Flag of Vevčani Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Vev%C4%8Dani_Municipality,_North_Macedonia.svg
+- europe/mk-vinica.png — File:Flag of Vinica Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Vinica_Municipality,_North_Macedonia.svg
+- europe/mk-vranestica.png — File:Flag of Vraneštica Municipality.png (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Vrane%C5%A1tica_Municipality.png
+- europe/mk-vrapciste.png — File:Flag of Vrapčište Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Vrap%C4%8Di%C5%A1te_Municipality,_North_Macedonia.svg
+- europe/mk-zajas.png — File:Flag of Zajas Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Zajas_Municipality,_North_Macedonia.svg
+- europe/mk-zelenikovo.png — File:Flag of Zelenikovo Municipality.svg (MacedonianBoy) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Zelenikovo_Municipality,_North_Macedonia.svg
+- europe/mk-zelino.png — File:Flag of Želino Municipality, North Macedonia.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_%C5%BDelino_Municipality,_North_Macedonia.svg
+- europe/mk-zrnovci.png — File:Flag of Zrnovci Municipality.svg (vector version: MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Zrnovci_Municipality,_North_Macedonia.svg
+- europe/mk.png — File:Flag of North Macedonia.svg (User:SKopp , redrawn by User:Gabbe) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_North_Macedonia.svg
+
+### Norway
+- europe/no-akershus.png — File:Flag of Akershus.svg (Finn Fagerli, vectorization by Gunnar Offel) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Akershus.svg
+- europe/no-aust-agder.png — File:Flag of Aust-Agder.svg (Hallvard Trætteberg, vectorization self‐made) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Aust-Agder.svg
+- europe/no-buskerud.png — File:Flag of Buskerud.svg (Hallvard Trætteberg, vectorization by VulpesVulpes42 ⸻ (Authorship information for the oldest file version:) PNG flag by AlexR.L. (CC-BY-SA 3.0) Coat of arms by) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Buskerud.svg
+- europe/no-finnmark.png — File:Flag of Finnmark.svg (Hallvard Trætteberg, vectorization by VulpesVulpes42 ⸻ (Authorship information for the oldest file version:) PNG flag by AlexR.L. (CC-BY-SA 3.0) Coat of arms by) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Finnmark.svg
+- europe/no-hedmark.png — File:Flag of Hedmark.svg (Truls Nygaard, vectorization by VulpesVulpes42 ⸻ (Authorship information for the oldest file version:) PNG flag by AlexR.L. (CC-BY-SA 3.0) Coat of arms by SKval) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Hedmark.svg
+- europe/no-hordaland.png — File:Flag of Hordaland.svg (Oldest file version by User:Madden) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Hordaland.svg
+- europe/no-mre-og-romsdal.png — File:Flag of Møre og Romsdal.svg (PNG flag by AlexR.L. (CC-BY-SA 3.0) Coat of arms by Knowledgeisfree (PD-Norwegian CoA) SVG flag by SiBr 4) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_M%C3%B8re_og_Romsdal.svg
+- europe/no-nord-trndelag.png — File:Flag of Nord-Trøndelag.svg (PNG flag by AlexR.L. (CC-BY-SA 3.0) Coat of arms by SKvalen (PD-Norwegian CoA) SVG flag by SiBr 4) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Nord-Tr%C3%B8ndelag.svg
+- europe/no-nordland.png — File:Flag of Nordland.svg (Uwe Dedering) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Nordland.svg
+- europe/no-oppland.png — File:Flag of Oppland.svg (Arvid Sveen, vectorization by VulpesVulpes42 ⸻ (Authorship information for the oldest file versions:) Uploaded by user:Denelson83 , courtesy of an e-mail from t) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Oppland.svg
+- europe/no-oslo.png — File:Flag of Oslo.svg (Connormah) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Oslo.svg
+- europe/no-rogaland.png — File:Flag of Rogaland.svg (Hallvard Trætteberg, vectorization by VulpesVulpes42 ⸻ (Authorship information for the oldest file version:) PNG flag by AlexR.L. (CC-BY-SA 3.0) Coat of arms by) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Rogaland.svg
+- europe/no-sogn-og-fjordane.png — File:Flag of Sogn og Fjordane.svg (User Zscout370 on en.wikipedia) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Sogn_og_Fjordane.svg
+- europe/no-sr-trndelag.png — File:Flag of Sør-Trøndelag.svg (PNG flag by AlexR.L. (CC-BY-SA 3.0) Coat of arms by SKvalen (PD-Norwegian CoA) SVG flag by SiBr 4) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_S%C3%B8r-Tr%C3%B8ndelag.svg
+- europe/no-stfold.png — File:Flag of Østfold.svg (Hallvard Trætteberg, vectorization by VulpesVulpes42 ⸻ (Authorship information for the oldest file version:) PNG flag by AlexR.L. (CC-BY-SA 3.0) Coat of arms by) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_%C3%98stfold.svg
+- europe/no-svalbard.png — File:Flag of Norway.svg (Original: Fredrik Meltzer Vector: Gutten på Hemsen) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Norway.svg
+- europe/no-telemark.png — File:Flag of Telemark.svg (PNG flag by AlexR.L. (CC-BY-SA 3.0) Coat of arms by SKvalen (PD-Norwegian CoA) SVG flag by SiBr 4) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Telemark.svg
+- europe/no-troms.png — File:Flag of Troms.svg (PNG flag by AlexR.L. (CC-BY-SA 3.0) Coat of arms by Havarhen (PD-Norwegian CoA) SVG flag by SiBr 4) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Troms.svg
+- europe/no-vest-agder.png — File:Flag of Vest-Agder.svg (Gunnar Offel) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Vest-Agder.svg
+- europe/no-vestfold.png — File:Flag of Vestfold.svg (Hallvard Trætteberg, vectorization by VulpesVulpes42 Oldest file version created by Gunnar Offel) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Vestfold.svg
+- europe/no.png — File:Flag of Norway.svg (Original: Fredrik Meltzer Vector: Gutten på Hemsen) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Norway.svg
+
+### Poland
+- europe/pl-greater-poland.png — File:POL województwo wielkopolskie flag.svg — Public domain — https://commons.wikimedia.org/wiki/File:POL_wojew%C3%B3dztwo_wielkopolskie_flag.svg
+- europe/pl-kuyavian-pomeranian.png — File:POL województwo kujawsko-pomorskie flag.svg (Lech Tadeusz Karczewski (2000), then changed ratio (2009)) — Public domain — https://commons.wikimedia.org/wiki/File:POL_wojew%C3%B3dztwo_kujawsko-pomorskie_flag.svg
+- europe/pl-lesser-poland.png — File:POL województwo małopolskie flag.svg (vector version Bastian) — Public domain — https://commons.wikimedia.org/wiki/File:POL_wojew%C3%B3dztwo_ma%C5%82opolskie_flag.svg
+- europe/pl-lower-silesian.png — File:POL województwo dolnośląskie flag.svg (Poznaniak) — Public domain — https://commons.wikimedia.org/wiki/File:POL_wojew%C3%B3dztwo_dolno%C5%9Bl%C4%85skie_flag.svg
+- europe/pl-lublin.png — File:POL województwo lubelskie flag.svg (Poznaniak) — Public domain — https://commons.wikimedia.org/wiki/File:POL_wojew%C3%B3dztwo_lubelskie_flag.svg
+- europe/pl-lubusz.png — File:POL województwo lubuskie flag.svg (vectorization: JDavid) — Public domain — https://commons.wikimedia.org/wiki/File:POL_wojew%C3%B3dztwo_lubuskie_flag.svg
+- europe/pl-masovian.png — File:POL województwo mazowieckie flag.svg (Poznaniak) — Public domain — https://commons.wikimedia.org/wiki/File:POL_wojew%C3%B3dztwo_mazowieckie_flag.svg
+- europe/pl-odz.png — File:POL województwo łódzkie 1 flag.svg (Bastianow ( Bastian )) — Public domain — https://commons.wikimedia.org/wiki/File:POL_wojew%C3%B3dztwo_%C5%82%C3%B3dzkie_1_flag.svg
+- europe/pl-opole.png — File:POL województwo opolskie flag.svg (Michał Marciniak-Kożuchowski, vectorization JDavid) — Public domain — https://commons.wikimedia.org/wiki/File:POL_wojew%C3%B3dztwo_opolskie_flag.svg
+- europe/pl-podlachian.png — File:POL województwo podlaskie flag.svg (vectorization JDavid) — Public domain — https://commons.wikimedia.org/wiki/File:POL_wojew%C3%B3dztwo_podlaskie_flag.svg
+- europe/pl-pomeranian.png — File:POL województwo pomorskie flag.svg (This W3C-unspecified vector image was created with Inkscape .) — Public domain — https://commons.wikimedia.org/wiki/File:POL_wojew%C3%B3dztwo_pomorskie_flag.svg
+- europe/pl-silesian.png — File:POL województwo śląskie flag.svg (Barbara Widłak, vectorization JDavid) — Public domain — https://commons.wikimedia.org/wiki/File:POL_wojew%C3%B3dztwo_%C5%9Bl%C4%85skie_flag.svg
+- europe/pl-subcarpathian.png — File:POL województwo podkarpackie flag.svg (Mirosław Toton ( mir @ )) — Public domain — https://commons.wikimedia.org/wiki/File:POL_wojew%C3%B3dztwo_podkarpackie_flag.svg
+- europe/pl-swietokrzyskie.png — File:POL województwo świętokrzyskie flag.svg (Poznaniak) — Public domain — https://commons.wikimedia.org/wiki/File:POL_wojew%C3%B3dztwo_%C5%9Bwi%C4%99tokrzyskie_flag.svg
+- europe/pl-warmian-masurian.png — File:POL województwo warmińsko-mazurskie flag.svg (Poznaniak) — Public domain — https://commons.wikimedia.org/wiki/File:POL_wojew%C3%B3dztwo_warmi%C5%84sko-mazurskie_flag.svg
+- europe/pl-west-pomeranian.png — File:POL województwo zachodniopomorskie flag.svg (flag: Hanna Dąbrowska, then added CoA by Urząd Marszałkowski, vectorization Bastianow) — Public domain — https://commons.wikimedia.org/wiki/File:POL_wojew%C3%B3dztwo_zachodniopomorskie_flag.svg
+- europe/pl.png — File:Flag of Poland.svg (See below.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Poland.svg
+
+### Portugal
+- europe/pt-azores.png — File:Flag of the Azores.svg (Tonyjeff) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Azores.svg
+- europe/pt-beja.png — File:Flag of Beja.svg (117-M-I-K-E) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Beja.svg
+- europe/pt-braganca.png — File:Flag of Bragança.svg (GaelVector) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bragan%C3%A7a.svg
+- europe/pt-castelo-branco.png — File:Flag of Castelo Branco.svg (GaelVector) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Castelo_Branco.svg
+- europe/pt-coimbra.png — File:Flag of Coimbra.svg (GumballNine1Nine) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Coimbra.svg
+- europe/pt-lisboa.png — File:Bandeira de Lisboa.svg (User:Tuvalkin) — Public domain — https://commons.wikimedia.org/wiki/File:23Flag(diagonalGyronny8)WN.svg
+- europe/pt-madeira.png — File:Flag of Madeira.svg (Original: Brian Boru Vector: Nuno Tavares) — CC BY-SA 1.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Madeira.svg
+- europe/pt-porto.png — File:Flag of Porto.svg (Crest_of_Porto.png : Brgesto derivative work: Brgesto) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Porto.svg
+- europe/pt.png — File:Flag of Portugal (official).svg (Original: Columbano Bordalo Pinheiro Vector: Vítor Luís Rodrigues, António Martins-Tuválkin) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Portugal_(official).svg
+
+### Romania
+- europe/ro-alba.png — File:Flag of Alba County.jpg (County Council of Alba County) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Alba_County.jpg
+- europe/ro-bihor.png — File:Flag of Bihor County, Romania.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bihor_County,_Romania.svg
+- europe/ro-brasov.png — File:Flag of Brasov, Romania.svg (RCraig09) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Brasov,_Romania.svg
+- europe/ro-bucharest.png — File:Flag of Bucharest, Romania.svg (Дмитрий-5-Аверин) — Public domain — https://commons.wikimedia.org/wiki/File:ROU_Bucharest_Flag.svg
+- europe/ro-caras-severin.png — File:Flag of Caras-Severin County.gif (Zoltan Horvath) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Caras-Severin_County.gif
+- europe/ro-constanta.png — File:Flag of Constanta, Romania.svg (Transformed into vector image by User:Baltaci) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Constanta,_Romania.svg
+- europe/ro-covasna.png — File:Flag of Kovászna County.png (Mikovari) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Kov%C3%A1szna_County.png
+- europe/ro-giurgiu.png — File:Flag of Giurgiu County, Romania.svg (Giurgiu County Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Giurgiu_County,_Romania.svg
+- europe/ro-harghita.png — File:Flag of Harghita County.gif (Răzvan) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Harghita_County.gif
+- europe/ro-ialomita.png — File:Flag of Ialomiţa County, Romania.svg (Ialomiţa County Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ialomi%C5%A3a_County,_Romania.svg
+- europe/ro-maramures.png — File:Flag of Maramureș County.svg (Original: Maramureș County Council Vector: 燃灯) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Maramure%C8%99_County.svg
+- europe/ro-satu-mare.png — File:Flag of Satu Mare County.png (Koralovescoas) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Satu_Mare_County.png
+- europe/ro.png — File:Flag of Romania.svg (AdiJapan) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Romania.svg
+
+### Russia
+- europe/ru-adygey.png — File:Flag of Adygea.svg (Conscious) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Adygea.svg
+- europe/ru-altay.png — File:Flag of Altai Krai.svg (Дмитрий-5-Аверин) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Altai_Krai.svg
+- europe/ru-amur.png — File:Flag of Amur Oblast (large).svg (Vichycombo) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Amur_Oblast_(large).svg
+- europe/ru-arkhangel-sk.png — File:Flag of Arkhangelsk Oblast.svg (Закон Архангельской области от 23 сентября 2009 г. N 56-5-ОЗ "О флаге Архангельской области") — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Arkhangelsk_Oblast.svg
+- europe/ru-astrakhan.png — File:Flag of Astrakhan Oblast.svg (drawn by Conscious) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Astrakhan_Oblast.svg
+- europe/ru-bashkortostan.png — File:Flag of Bashkortostan.svg (multiple Автор: Conscious) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bashkortostan.svg
+- europe/ru-belgorod.png — File:New Flag of Belgorod Oblast.svg (Лобачев Владимир . Base: Flag of Belgorod Oblast.svg , New Coat of Arms of Belgorod Oblast.svg , Coat of arms of Belgorod oblast dimensioning.svg) — Public domain — https://commons.wikimedia.org/wiki/File:New_Flag_of_Belgorod_Oblast.svg
+- europe/ru-bryansk.png — File:Flag of Bryansk Oblast.svg (Cian Akril) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bryansk_Oblast.svg
+- europe/ru-buryat.png — File:Flag of Buryatia.svg (Elvonudinium) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Buryatia.svg
+- europe/ru-chechnya.png — File:Flag of the Chechen Republic.svg (Lokal Profil) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Chechen_Republic.svg
+- europe/ru-chelyabinsk.png — File:Flag of Chelyabinsk Oblast.svg (Mysid) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Chelyabinsk_Oblast.svg
+- europe/ru-chita.png — File:Flag of Zabaykalsky Krai.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Zabaykalsky_Krai.svg
+- europe/ru-chukchi-autonomous-okrug.png — File:Flag of Chukotka.svg (Fibonacci) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Chukotka.svg
+- europe/ru-chuvash.png — File:Flag of Chuvashia.svg (Elli Mikhailovich Yuriev) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Chuvashia.svg
+- europe/ru-city-of-st-petersburg.png — File:Flag of Saint Petersburg (large).svg (Vichycombo) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Saint_Petersburg_(large).svg
+- europe/ru-crimea.png — File:Flag of Crimea.svg (А.Мальгін, В.Трусов ( Vectorization: Madden )) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Crimea.svg
+- europe/ru-dagestan.png — File:Flag of Dagestan.svg (Stianbh) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Dagestan.svg
+- europe/ru-gorno-altay.png — File:Flag of Altai Republic.svg (Comment – This license tag is also applicable to official documents, state symbols and signs of the Russian Soviet Federative Socialist Republic and the Union o) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Altai_Republic.svg
+- europe/ru-ingush.png — File:Flag of Ingushetia.svg (Mysid) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ingushetia.svg
+- europe/ru-irkutsk.png — File:Flag of Irkutsk Oblast.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Irkutsk_Oblast.svg
+- europe/ru-ivanovo.png — File:Flag of Ivanovo Oblast.svg (User:Hellerick) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ivanovo_Oblast.svg
+- europe/ru-kabardin-balkar.png — File:Flag of Kabardino-Balkaria.svg (Original: Unknown Vector: Conscious) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kabardino-Balkaria.svg
+- europe/ru-kaliningrad.png — File:Flag of Kaliningrad Oblast.svg (RaviC at English Wikipedia) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kaliningrad_Oblast.svg
+- europe/ru-kalmyk.png — File:Flag of Kalmykia.svg (Bata Badmayevich Erdneyev) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kalmykia.svg
+- europe/ru-kaluga.png — File:Flag of Kaluga Oblast (large).svg (Vichycombo) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Kaluga_Oblast_(large).svg
+- europe/ru-kamchatka.png — File:Flag of Kamchatka Krai.svg (Permjak) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kamchatka_Krai.svg
+- europe/ru-karachay-cherkess.png — File:Flag of Karachay-Cherkessia.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Karachay-Cherkessia.svg
+- europe/ru-karelia.png — File:Flag of Karelia.svg (Fibonacci) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Karelia.svg
+- europe/ru-kemerovo.png — File:Flag of Kemerovo Oblast (large).svg (Vichycombo) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Kemerovo_Oblast_(large).svg
+- europe/ru-khabarovsk.png — File:Flag of Khabarovsk Krai (large).svg (Vichycombo) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Khabarovsk_Krai_(large).svg
+- europe/ru-khakass.png — File:Flag of Khakassia.svg (Original: Unknown author Vector: Fibonacci) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Khakassia.svg
+- europe/ru-khanty-mansiy.png — File:Flag of Yugra.svg (Threefolder) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Yugra.svg
+- europe/ru-kirov.png — File:Flag of Kirov Oblast.svg (Евгений Катышев) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kirov_Oblast.svg
+- europe/ru-komi.png — File:Flag of Komi (large).svg (Vichycombo) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Komi_(large).svg
+- europe/ru-kostroma.png — File:Flag of Kostroma Oblast.svg (Own work) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kostroma_Oblast.svg
+- europe/ru-krasnodar.png — File:Flag of Krasnodar Krai.svg (Hellerick) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Krasnodar_Krai.svg
+- europe/ru-krasnoyarsk.png — File:Flag of Krasnoyarsk Krai.svg (No machine-readable author provided. Hellerick assumed (based on copyright claims).) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Krasnoyarsk_Krai.svg
+- europe/ru-kurgan.png — File:Flag of Kurgan Oblast.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kurgan_Oblast.svg
+- europe/ru-kursk.png — File:Flag of Kursk Oblast (large fix).svg (Ameli Sanchos) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kursk_Oblast_(large_fix).svg
+- europe/ru-leningrad.png — File:Flag of Leningrad Oblast.svg (Own work) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Leningrad_Oblast.svg
+- europe/ru-lipetsk.png — File:Flag of Lipetsk Oblast.svg (Popadius) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Lipetsk_Oblast.svg
+- europe/ru-maga-buryatdan.png — File:Flag of Magadan Oblast.svg (Popadius) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Magadan_Oblast.svg
+- europe/ru-mariy-el.png — File:Flag of Mari El.svg (Urmas) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Mari_El.svg
+- europe/ru-mordovia.png — File:Flag of Mordovia.svg (Original: Unknown author Vector: Fry1989) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Mordovia.svg
+- europe/ru-moskovskaya.png — File:Flag of Moscow Oblast (large).svg (SkyBon) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Moscow_Oblast_(large).svg
+- europe/ru-moskva.png — File:Flag of Moscow, Russia.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Moscow,_Russia.svg
+- europe/ru-murmansk.png — File:Flag of Murmansk Oblast (large).svg (Vichycombo) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Murmansk_Oblast_(large).svg
+- europe/ru-nenets.png — File:Flag of Nenets Autonomous District.svg (Original: Unknown Vector: Conscious) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Nenets_Autonomous_District.svg
+- europe/ru-nizhegorod.png — File:Flag of Nizhny Novgorod Region.svg (Евгений Катышев) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Nizhny_Novgorod_Region.svg
+- europe/ru-north-ossetia.png — File:Flag of North Ossetia.svg (Nardo Polo) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_North_Ossetia.svg
+- europe/ru-novgorod.png — File:Flag of Novgorod Oblast.svg (Loginname) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Novgorod_Oblast.svg
+- europe/ru-novosibirsk.png — File:Flag of Novosibirsk Oblast.svg (Georgiy Osipov Nokka) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Novosibirsk_Oblast.svg
+- europe/ru-omsk.png — File:Flag of Omsk Oblast.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Omsk_Oblast.svg
+- europe/ru-orel.png — File:Flag of Oryol Oblast.svg (Own work) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Oryol_Oblast.svg
+- europe/ru-orenburg.png — File:Flag of Orenburg Oblast.svg (Own work) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Orenburg_Oblast.svg
+- europe/ru-penza.png — File:Flag of Penza Oblast, center.svg (Vichycombo) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Penza_Oblast,_center.svg
+- europe/ru-perm.png — File:Flag of Perm Krai.svg (Const_st) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Perm_Krai.svg
+- europe/ru-primor-ye.png — File:Flag of Primorsky Krai.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Primorsky_Krai.svg
+- europe/ru-pskov.png — File:Flag of Pskov Oblast (Latest version).svg (Katuni5) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Pskov_Oblast_(Latest_version).svg
+- europe/ru-rostov.png — File:Flag of Rostov Oblast.svg (Законодательное Собрание Ростовской области) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Rostov_Oblast.svg
+- europe/ru-ryazan.png — File:Flag of Ryazan Oblast.svg (Михаил Константинович Шелковенко) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ryazan_Oblast.svg
+- europe/ru-sakha-yakutia.png — File:Flag of Sakha.svg (Lyudmila Sleptsova, Mikhail Starostin, Pyotr Zakharov (Людмила Слепцова, Михаил Старостин, Пётр Захаров)) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Sakha.svg
+- europe/ru-sakhalin.png — File:Flag of Sakhalin Oblast.svg (Original: Vitaliy Evgenievich Gomilevsky Vector: Conscious) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Sakhalin_Oblast.svg
+- europe/ru-samara.png — File:Flag of Samara Oblast.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Samara_Oblast.svg
+- europe/ru-saratov.png — File:Flag of Saratov Oblast.svg (Re-rendered by User:Hellerick ; authors unknown.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Saratov_Oblast.svg
+- europe/ru-sevastopol.png — File:Flag of Sevastopol.svg (Leonid 2) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Sevastopol.svg
+- europe/ru-smolensk.png — File:Flag of Smolensk Oblast.svg (Popadius) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Smolensk_Oblast.svg
+- europe/ru-stavropol.png — File:Flag of Stavropol Krai.svg (Hellerick) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Stavropol_Krai.svg
+- europe/ru-sverdlovsk.png — File:Flag of Sverdlovsk Oblast.svg (Conscious) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Sverdlovsk_Oblast.svg
+- europe/ru-tambov.png — File:Flag of Tambov Oblast.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tambov_Oblast.svg
+- europe/ru-tatarstan.png — File:Flag of Tatarstan.svg (Urmas) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tatarstan.svg
+- europe/ru-tomsk.png — File:Flag of Tomsk Oblast.svg (Re-rendered by User:Hellerick) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tomsk_Oblast.svg
+- europe/ru-tula.png — File:Flag of Tula Oblast (design, Dark color).svg (Vichycombo) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tula_Oblast_(design,_Dark_color).svg
+- europe/ru-tuva.png — File:Flag of Tuva.svg (Mysid) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tuva.svg
+- europe/ru-tver.png — File:Flag of Tver Oblast.svg (derivative work: Popadius) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tver_Oblast.svg
+- europe/ru-tyumen.png — File:Flag of Tyumen Oblast.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tyumen_Oblast.svg
+- europe/ru-udmurt.png — File:Flag of Udmurtia.svg (Fibonacci) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Udmurtia.svg
+- europe/ru-ul-yanovsk.png — File:Flag of Ulyanovsk Oblast.svg (Анатолий Сергеев, Николай Сергеев, Константин Мочёнов, Ольга Салова) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ulyanovsk_Oblast.svg
+- europe/ru-vladimir.png — File:Flag of Vladimir Oblast.svg (Администрация Владимирской области) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Vladimir_Oblast.svg
+- europe/ru-volgograd.png — File:Flag of Volgograd Oblast.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Volgograd_Oblast.svg
+- europe/ru-vologda.png — File:Flag of Vologda oblast.svg (Popadius) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Vologda_oblast.svg
+- europe/ru-voronezh.png — File:Flag of Voronezh Oblast (large).svg (Vichycombo) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Voronezh_Oblast_(large).svg
+- europe/ru-yamal-nenets.png — File:Flag of Yamal-Nenets Autonomous District.svg (See file history) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Yamal-Nenets_Autonomous_District.svg
+- europe/ru-yaroslavl.png — File:Flag of Yaroslavl Oblast.svg (Mikhail Medvedev, Dmitry Ivanov) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Yaroslavl_Oblast.svg
+- europe/ru-yevrey.png — File:Flag of the Jewish Autonomous Oblast.svg (Manually edited by Philippe Verdy ( fr:User:Verdy_p on Wikipedia or verdy_p on Commons) and optimized without using any SVG editor. (this image was originally l) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Jewish_Autonomous_Oblast.svg
+- europe/ru.png — File:Flag of Russia.svg (Peter the Great) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Russia.svg
+
+### San Marino
+- europe/sm-acquaviva.png — File:Acquaviva (RSM)-Bandiera.svg (Derivative work: Arrow303) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Acquaviva_(RSM)-Bandiera.svg
+- europe/sm-borgo-maggiore.png — File:Borgo Maggiore (RSM)-Bandiera.svg (Derivative work: Arrow303) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Borgo_Maggiore_(RSM)-Bandiera.svg
+- europe/sm-chiesanuova.png — File:Chiesanuova (RSM)-Bandiera.svg (Derivative work: Arrow303) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Chiesanuova_(RSM)-Bandiera.svg
+- europe/sm-domagnano.png — File:Domagnano (RSM)-Bandiera.svg (Derivative work: Arrow303) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Domagnano_(RSM)-Bandiera.svg
+- europe/sm-faetano.png — File:Faetano (RSM)-Bandiera.svg (Derivative work: Arrow303) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Faetano_(RSM)-Bandiera.svg
+- europe/sm-fiorentino.png — File:Fiorentino (RSM)-Bandiera.svg (Derivative work: Arrow303) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Fiorentino_(RSM)-Bandiera.svg
+- europe/sm-montegiardino.png — File:Montegiardino (RSM)-Bandiera.svg (Derivative work: Arrow303) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Montegiardino_(RSM)-Bandiera.svg
+- europe/sm-san-marino.png — File:San Marino (RSM)-Bandiera.svg (Derivative work: Arrow303) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:San_Marino_(RSM)-Bandiera.svg
+- europe/sm-serravalle.png — File:Serravalle (RSM)-Bandiera.svg (Derivative work: Arrow303) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Serravalle_(RSM)-Bandiera.svg
+- europe/sm.png — File:Flag of San Marino.svg (Zscout370) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_San_Marino.svg
+
+### Serbia
+- europe/rs-grad-beograd.png — File:Flag of Belgrade, Serbia.svg (The original uploader was Zscout370 at English Wikipedia .) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Belgrade,_Serbia.svg
+- europe/rs.png — File:Flag of Serbia.svg (See File history below for details.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Serbia.svg
+
+### Slovakia
+- europe/sk-banskobystricky.png — File:Banskobystricky vlajka.svg — CC BY-SA 2.5 — https://commons.wikimedia.org/wiki/File:Banskobystricky_vlajka.svg
+- europe/sk-bratislavsky.png — File:Bratislavsky vlajka.svg — CC BY-SA 2.5 — https://commons.wikimedia.org/wiki/File:Bratislavsky_vlajka.svg
+- europe/sk-kosicky.png — File:Kosicky vlajka.svg (Zirland , own work) — Public domain — https://commons.wikimedia.org/wiki/File:Kosicky_vlajka.svg
+- europe/sk-nitriansky.png — File:Nitriansky vlajka.svg — CC BY-SA 2.5 — https://commons.wikimedia.org/wiki/File:Nitriansky_vlajka.svg
+- europe/sk-presov.png — File:Presovsky vlajka.svg — CC BY-SA 2.5 — https://commons.wikimedia.org/wiki/File:Presovsky_vlajka.svg
+- europe/sk-trenciansky.png — File:Trenciansky vlajka.svg — CC BY-SA 2.5 — https://commons.wikimedia.org/wiki/File:Trenciansky_vlajka.svg
+- europe/sk-trnavsky.png — File:Trnavsky vlajka.svg — CC BY-SA 2.5 — https://commons.wikimedia.org/wiki/File:Trnavsky_vlajka.svg
+- europe/sk-zilinsky.png — File:Zilinsky vlajka.svg — CC BY-SA 2.5 — https://commons.wikimedia.org/wiki/File:Zilinsky_vlajka.svg
+- europe/sk.png — File:Flag of Slovakia.svg (Original: Ladislav Čisárik and Ladislav Vrtel Vector: SKopp) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Slovakia.svg
+
+### Slovenia
+- europe/si-beltinci.png — File:Flag of Beltinci.svg (Občina Beltinci) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Beltinci.svg
+- europe/si-bled.png — File:Flag of Bled.svg (Občina Bled) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bled.svg
+- europe/si-bloke.png — File:Flag of Bloke.svg (Občina Bloke) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bloke.svg
+- europe/si-bohinj.png — File:Flag of Bohinj.svg (Občina Bohinj) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bohinj.svg
+- europe/si-braslovce.png — File:Flag of Braslovce.svg (Občina Braslovče) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Braslovce.svg
+- europe/si-brda.png — File:Zastava Občine Brda.png (Občina Brda) — Public domain — https://commons.wikimedia.org/wiki/File:Zastava_Ob%C4%8Dine_Brda.png
+- europe/si-celje.png — File:Flag of Celje.svg (City Municipality of Celje) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Celje.svg
+- europe/si-cerklje-na-gorenjskem.png — File:Flag of Cerklje na Gorenjskem.svg (EuropeanV) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Cerklje_na_Gorenjskem.svg
+- europe/si-cerknica.png — File:Flag of Cerknica.svg (Občina Cerknica) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Cerknica.svg
+- europe/si-dol-pri-ljubljani.png — File:Flag of Dol pri Ljubljani.svg (HapHaxion) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Dol_pri_Ljubljani.svg
+- europe/si-domzale.png — File:Flag of Domžale.svg (Občina Domžale) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Dom%C5%BEale.svg
+- europe/si-duplek.png — File:Flag of Duplek.svg (Občina Duplek) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Duplek.svg
+- europe/si-gornja-radgona.png — File:Flag of Gornja Radgona.svg (Občina Gornja Radgona) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Gornja_Radgona.svg
+- europe/si-gornji-grad.png — File:Flag of Gornji Grad.svg (Občina Gornji Grad) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Gornji_Grad.svg
+- europe/si-grad.png — File:Flag of Grad.png (Občina Grad) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Grad.png
+- europe/si-grosuplje.png — File:Flag of Grosuplje.svg (Občina Grosuplje) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Grosuplje.svg
+- europe/si-hrastnik.png — File:Flag of Hrastnik.svg (Občina Hrastnik) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Hrastnik.svg
+- europe/si-idrija.png — File:Flag of Idrija.svg (Občina Idrija) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Idrija.svg
+- europe/si-izola.png — File:Izola flag.gif (Mrwho00tm ( talk )) — Public domain — https://commons.wikimedia.org/wiki/File:Izola_flag.gif
+- europe/si-jesenice.png — File:Flag of Jesenice.svg (Isidor Welti) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Jesenice.svg
+- europe/si-jezersko.png — File:Flag of Jezersko.svg (Občina Jezersko) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Jezersko.svg
+- europe/si-kobilje.png — File:Flag of Kobilje.svg (Občina Kobilje) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kobilje.svg
+- europe/si-koper.png — File:Flag of Koper.svg (City Municipality of Koper) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Koper.svg
+- europe/si-kranj.png — File:Zastava Kranja.svg (Conquistador) — Public domain — https://commons.wikimedia.org/wiki/File:Zastava_Kranja.svg
+- europe/si-lasko.png — File:Flag of Laško.svg (Občina Laško) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_La%C5%A1ko.svg
+- europe/si-ljubljana.png — File:Flag of Ljubljana (2x1 ratio).svg (City Municipality of Ljubljana) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ljubljana_(2x1_ratio).svg
+- europe/si-lovrenc-na-pohorju.png — File:Flag of Lovrenc na Pohorju.svg (Občina Lovrenc na Pohorju) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Lovrenc_na_Pohorju.svg
+- europe/si-majsperk.png — File:Flag of Majšperk.svg (Občina Majšperk) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Maj%C5%A1perk.svg
+- europe/si-maribor.png — File:Flag of Maribor (2020).svg (Mestna Občina Maribor) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Maribor_(2020).svg
+- europe/si-markovci.png — File:Flag of Markovci.svg (Občina Markovci) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Markovci.svg
+- europe/si-medvode.png — File:Flag of Medvode.svg (Občina Medvode) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Medvode.svg
+- europe/si-murska-sobota.png — File:Murska Sobota flag.svg (WikiSamurai) — Public domain — https://commons.wikimedia.org/wiki/File:Murska_Sobota_flag.svg
+- europe/si-naklo.png — File:Flag of Naklo.svg (Občina Naklo) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Naklo.svg
+- europe/si-novo-mesto.png — File:Flag of Novo Mesto.svg (Mestna Občina Novo Mesto) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Novo_Mesto.svg
+- europe/si-piran.png — File:Flag of Piran.gif (Občina Piran) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Piran.gif
+- europe/si-podlehnik.png — File:Flag of Podlehnik.svg (Občina Podlehnik) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Podlehnik.svg
+- europe/si-postojna.png — File:Flag of Postojna.svg (Občina Postojna) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Postojna.svg
+- europe/si-ptuj.png — File:Flag of Ptuj.svg (Isidor Welti) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ptuj.svg
+- europe/si-ribnica.png — File:Flag of Ribnica.svg (Občina Ribnica) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ribnica.svg
+- europe/si-rogaska-slatina.png — File:Flag of Rogaška Slatina.svg (Občina Rogaška Slatina) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Roga%C5%A1ka_Slatina.svg
+- europe/si-ruse.png — File:Flag of Ruše.svg (Občina Ruše) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ru%C5%A1e.svg
+- europe/si-salovci.png — File:Flag of Šalovci.svg (Občina Šalovci) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_%C5%A0alovci.svg
+- europe/si-sezana.png — File:Flag of Sežana.svg (Občina Sežana) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Se%C5%BEana.svg
+- europe/si-skofja-loka.png — File:Flag of Škofja Loka.svg (Občina Škofja Loka) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_%C5%A0kofja_Loka.svg
+- europe/si-tolmin.png — File:Flag of Tolmin.svg (Občina Tolmin) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tolmin.svg
+- europe/si-trbovlje.png — File:Zastavatrbovlje-1.svg (Municipality of Trbovlje) — Public domain — https://commons.wikimedia.org/wiki/File:Zastavatrbovlje-1.svg
+- europe/si-turnisce.png — File:Flag of Turnišče.svg (Občina Turnišče) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Turni%C5%A1%C4%8De.svg
+- europe/si-velenje.png — File:Flag of Velenje.svg (Občina Velenje) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Velenje.svg
+- europe/si-velika-polana.png — File:Flag of Velika Polana.svg (Občina Velika Polana) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Velika_Polana.svg
+- europe/si-zelezniki.png — File:Flag of Železniki.png (Občina Železniki) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_%C5%BDelezniki.png
+- europe/si-ziri.png — File:Flag of Žiri.svg (Občina Žiri) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_%C5%BDiri.svg
+- europe/si-zirovnica.png — File:Flag of Žirovnica.svg (Občina Žirovnica) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_%C5%BDirovnica.svg
+- europe/si.png — File:Flag of Slovenia.svg (Original: Marko Pogačnik Vector: Achim1999) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Slovenia.svg
+
+### Spain
+- europe/es-alava.png — File:Flag of Álava.svg (HansenBCN) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_%C3%81lava.svg
+- europe/es-albacete.png — File:Bandera provincia Albacete.svg (Espanish AlB ; SanchoPanzaXXI ; HansenBCN) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Bandera_provincia_Albacete.svg
+- europe/es-alicante.png — File:Flag of Alicante.svg (Mutxamel , based on SanchoPanzaXXI 's work) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Alicante.svg
+- europe/es-almeria.png — File:Flag Almería Province.svg (Almju) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_Almer%C3%ADa_Province.svg
+- europe/es-asturias.png — File:Flag of Asturias.svg (Banderas) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Asturias.svg
+- europe/es-avila.png — File:Bandera de la provincia de Ávila.svg (Rastrojo ( D • ES )) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Bandera_de_la_provincia_de_%C3%81vila.svg
+- europe/es-badajoz.png — File:Provincia de Badajoz - Bandera.svg (HansenBCN) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Provincia_de_Badajoz_-_Bandera.svg
+- europe/es-baleares.png — File:Flag of the Balearic Islands.svg — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Balearic_Islands.svg
+- europe/es-barcelona.png — File:Flag of Barcelona (province).svg — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Barcelona_(province).svg
+- europe/es-bizkaia.png — File:Bandera de Vizcaya.svg (SanchoPanzaXXI) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Bandera_de_Vizcaya.svg
+- europe/es-burgos.png — File:Flag Burgos Province.svg (HansenBCN) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_Burgos_Province.svg
+- europe/es-caceres.png — File:Flag of the province of Cáceres.svg (Ewan ar Born , Rastrojo and Offnfopt) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_province_of_C%C3%A1ceres.svg
+- europe/es-cadiz.png — File:Flag Cádiz Province.svg (Ulaidh) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_C%C3%A1diz_Province.svg
+- europe/es-cantabria.png — File:Flag of Cantabria (Official).svg (Miguillen) — CC BY-SA 2.5 — https://commons.wikimedia.org/wiki/File:Flag_of_Cantabria_(Official).svg
+- europe/es-ceuta.png — File:Flag of Ceuta.svg (Ulaidh) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Ceuta.svg
+- europe/es-ciudad-real.png — File:Flag Ciudad Real Province.svg (Ulaidh) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_Ciudad_Real_Province.svg
+- europe/es-cordoba.png — File:Provincia de Córdoba - Bandera.svg (HansenBCN) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Provincia_de_C%C3%B3rdoba_-_Bandera.svg
+- europe/es-cuenca.png — File:Flag Cuenca Province.svg (HansenBCN) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_Cuenca_Province.svg
+- europe/es-gerona.png — File:Bandera de la provincia de Gerona.png (Realizado por Eduardo Panizo Gómez y extraído, con su consentimiento, de su página web Vexilla Hispánica , de dirección http://www.vexilologia.es . Autorización) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Bandera_de_la_provincia_de_Gerona.png
+- europe/es-gipuzkoa.png — File:Flag of Guipúzcoa.svg (HansenBCN) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Guip%C3%BAzcoa.svg
+- europe/es-granada.png — File:Bandera de la provincia de Granada (España).svg (Erlenmeyer) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Bandera_de_la_provincia_de_Granada_(Espa%C3%B1a).svg
+- europe/es-guadalajara.png — File:Bandera de la Provincia de Guadalajara.svg (David Ll L) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Bandera_de_la_Provincia_de_Guadalajara.svg
+- europe/es-huelva.png — File:Bandera de la Provincia De Huelva.svg — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Bandera_de_la_Provincia_De_Huelva.svg
+- europe/es-huesca.png — File:Flag of Huesca (province).svg (Willtron) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Huesca_(province).svg
+- europe/es-jaen.png — File:Bandera de la provincia de Jaén.svg (User:Juancharlie) — CC BY 2.5 — https://commons.wikimedia.org/wiki/File:Bandera_de_la_provincia_de_Ja%C3%A9n.svg
+- europe/es-leon.png — File:Bandera de León.svg (jgaray) — Public domain — https://commons.wikimedia.org/wiki/File:Bandera_de_Le%C3%B3n.svg
+- europe/es-lugo.png — File:Flag of Lugo province.svg (Ulaidh) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Lugo_province.svg
+- europe/es-madrid.png — File:Flag of the Community of Madrid.svg (See file history) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Community_of_Madrid.svg
+- europe/es-malaga.png — File:Flag Málaga Province.svg (HansenBCN) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_M%C3%A1laga_Province.svg
+- europe/es-melilla.png — File:Flag of Melilla.svg — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Melilla.svg
+- europe/es-murcia.png — File:Flag of the Region of Murcia.svg — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Region_of_Murcia.svg
+- europe/es-navarra.png — File:Bandera de Navarra.svg (Miguillen) — Public domain — https://commons.wikimedia.org/wiki/File:Bandera_de_Navarra.svg
+- europe/es-orense.png — File:Provincia de Ourense - Bandera.svg (HansenBCN) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Provincia_de_Ourense_-_Bandera.svg
+- europe/es-palencia.png — File:Bandera de la provincia de Palencia1.svg (HansenBCN) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Bandera_de_la_provincia_de_Palencia1.svg
+- europe/es-pontevedra.png — File:Flag Pontevedra Province.svg (HansenBCN) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_Pontevedra_Province.svg
+- europe/es-salamanca.png — File:Bandera de la provincia de Salamanca.svg (HansenBCN) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Bandera_de_la_provincia_de_Salamanca.svg
+- europe/es-segovia.png — File:Flag Segovia province.svg (HansenBCN) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_Segovia_province.svg
+- europe/es-sevilla.png — File:Flag of Diputacion de Sevilla Spain.svg (Apj ( Taller de Heráldica y Vexilología in the Spanish Wikipedia )) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Diputacion_de_Sevilla_Spain.svg
+- europe/es-soria.png — File:Flag Soria province.svg (HansenBCN) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_Soria_province.svg
+- europe/es-tarragona.png — File:Bandera actual de la provincia de Tarragona (alternate).svg (Original version by HansenBCN) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Bandera_actual_de_la_provincia_de_Tarragona_(alternate).svg
+- europe/es-teruel.png — File:Flag of Teruel (province).svg (HansenBCN) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Teruel_(province).svg
+- europe/es-toledo.png — File:Bandera de la provincia de Toledo.svg (Asqueladd) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Bandera_de_la_provincia_de_Toledo.svg
+- europe/es-valencia.png — File:Bandera de Valencia.svg (Litoalban) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Bandera_de_Valencia.svg
+- europe/es-valladolid.png — File:Bandera de la provincia de Valladolid.svg (Original: Vexilla Hispanica. Vectorization: Chabacano) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Bandera_de_la_provincia_de_Valladolid.svg
+- europe/es-zamora.png — File:Bandera de Zamora.svg (Unknown) — Public domain — https://commons.wikimedia.org/wiki/File:Bandera_de_Zamora.svg
+- europe/es-zaragoza.png — File:Bandera de la provincia de Zaragoza.svg (David Ll L) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Bandera_de_la_provincia_de_Zaragoza.svg
+- europe/es.png — File:Flag of Spain.svg (RelShot 263 , Echando una mano ; earlier version was Pedro A. Gracia Fajardo, escudo de Manual de Imagen Institucional de la Administración General del Estado) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Spain.svg
+
+### Sweden
+- europe/se-blekinge.png — File:Blekinge län vapenflagga.svg (Lokal_Profil) — CC BY-SA 2.5 — https://commons.wikimedia.org/wiki/File:Blekinge_l%C3%A4n_vapenflagga.svg
+- europe/se-dalarna.png — File:Dalarnas län vapenflagga.svg (Lokal_Profil) — CC BY-SA 2.5 — https://commons.wikimedia.org/wiki/File:Dalarnas_l%C3%A4n_vapenflagga.svg
+- europe/se-gavleborg.png — File:Gävleborgs län vapenflagga.svg (Lokal_Profil) — CC BY-SA 2.5 — https://commons.wikimedia.org/wiki/File:G%C3%A4vleborgs_l%C3%A4n_vapenflagga.svg
+- europe/se-gotland.png — File:Gotlands län vapenflagga.svg (Lokal_Profil) — CC BY-SA 2.5 — https://commons.wikimedia.org/wiki/File:Gotlands_l%C3%A4n_vapenflagga.svg
+- europe/se-halland.png — File:Hallands län vapenflagga.svg (Lokal_Profil) — CC BY-SA 2.5 — https://commons.wikimedia.org/wiki/File:Hallands_l%C3%A4n_vapenflagga.svg
+- europe/se-jamtland.png — File:Jämtlands län vapenflagga.svg (Lokal_Profil) — CC BY-SA 2.5 — https://commons.wikimedia.org/wiki/File:J%C3%A4mtlands_l%C3%A4n_vapenflagga.svg
+- europe/se-jonkoping.png — File:Jönköpings län vapenflagga.svg (Lokal_Profil) — CC BY-SA 2.5 — https://commons.wikimedia.org/wiki/File:J%C3%B6nk%C3%B6pings_l%C3%A4n_vapenflagga.svg
+- europe/se-kalmar.png — File:Kalmar län vapenflagga.svg (Lokal_Profil) — CC BY-SA 2.5 — https://commons.wikimedia.org/wiki/File:Kalmar_l%C3%A4n_vapenflagga.svg
+- europe/se-kronoberg.png — File:Kronobergs län vapenflagga.svg (Lokal_Profil) — CC BY-SA 2.5 — https://commons.wikimedia.org/wiki/File:Kronobergs_l%C3%A4n_vapenflagga.svg
+- europe/se-norrbotten.png — File:Norrbottens län vapenflagga.svg (Lokal_Profil) — CC BY-SA 2.5 — https://commons.wikimedia.org/wiki/File:Norrbottens_l%C3%A4n_vapenflagga.svg
+- europe/se-orebro.png — File:Örebro län vapenflagga.svg (Lokal_Profil) — CC BY-SA 2.5 — https://commons.wikimedia.org/wiki/File:%C3%96rebro_l%C3%A4n_vapenflagga.svg
+- europe/se-ostergotland.png — File:Östergötlands län vapenflagga.svg (Lokal_Profil) — CC BY-SA 2.5 — https://commons.wikimedia.org/wiki/File:%C3%96sterg%C3%B6tlands_l%C3%A4n_vapenflagga.svg
+- europe/se-skane.png — File:Vapenflagga för Skåne län.svg (Vladimir A. Sagerlund (emblazonment)) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Vapenflagga_f%C3%B6r_Sk%C3%A5ne_l%C3%A4n.svg
+- europe/se-sodermanland.png — File:Södermanlands län vapenflagga.svg (Lokal_Profil) — CC BY-SA 2.5 — https://commons.wikimedia.org/wiki/File:S%C3%B6dermanlands_l%C3%A4n_vapenflagga.svg
+- europe/se-stockholm.png — File:Stockholms län vapenflagga.svg (Lokal_Profil) — CC BY-SA 2.5 — https://commons.wikimedia.org/wiki/File:Stockholms_l%C3%A4n_vapenflagga.svg
+- europe/se-uppsala.png — File:Uppsala län vapenflagga.svg (Lokal_Profil) — CC BY-SA 2.5 — https://commons.wikimedia.org/wiki/File:Uppsala_l%C3%A4n_vapenflagga.svg
+- europe/se-vasterbotten.png — File:Västerbottens län vapenflagga.svg (Lokal_Profil) — CC BY-SA 2.5 — https://commons.wikimedia.org/wiki/File:V%C3%A4sterbottens_l%C3%A4n_vapenflagga.svg
+- europe/se-vasternorrland.png — File:Västernorrlands län vapenflagga.svg (Lokal_Profil) — CC BY-SA 2.5 — https://commons.wikimedia.org/wiki/File:V%C3%A4sternorrlands_l%C3%A4n_vapenflagga.svg
+- europe/se-vastmanland.png — File:Västmanlands län vapenflagga.svg (Lokal_Profil) — CC BY-SA 2.5 — https://commons.wikimedia.org/wiki/File:V%C3%A4stmanlands_l%C3%A4n_vapenflagga.svg
+- europe/se-vastra-gotaland.png — File:Västra Götalands län vapenflagga.svg (Lokal_Profil) — CC BY-SA 2.5 — https://commons.wikimedia.org/wiki/File:V%C3%A4stra_G%C3%B6talands_l%C3%A4n_vapenflagga.svg
+- europe/se.png — File:Flag of Sweden.svg (Jon Harald Søby and others.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Sweden.svg
+
+### Switzerland
+- europe/ch-aargau.png — File:CHE Aargau Flag.svg (Unknown) — Public domain — https://commons.wikimedia.org/wiki/File:CHE_Aargau_Flag.svg
+- europe/ch-appenzell-ausserrhoden.png — File:Flag of Canton of Appenzell Ausserrhoden.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Canton_of_Appenzell_Ausserrhoden.svg
+- europe/ch-appenzell-innerrhoden.png — File:CHE Appenzell Innerrhoden Flag.svg (Original: Unknown author Vector: SpinnerLaserzthe2nd) — Public domain — https://commons.wikimedia.org/wiki/File:CHE_Appenzell_Innerrhoden_Flag.svg
+- europe/ch-basel-landschaft.png — File:Flag of Canton of Basel Land.svg (Unknown Unknown) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Canton_of_Basel_Land.svg
+- europe/ch-basel-stadt.png — File:Flag of Canton of Basel.svg (Edi Hauri) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Canton_of_Basel.svg
+- europe/ch-bern.png — File:CHE Bern BE Flag.svg (Original: Hans Jenni Vector: ARK) — Public domain — https://commons.wikimedia.org/wiki/File:CHE_Bern_BE_Flag.svg
+- europe/ch-fribourg.png — File:Flag of Canton of Fribourg.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Canton_of_Fribourg.svg
+- europe/ch-geneve.png — File:Flag of Canton of Geneva.svg (Original: Werner Luzi for Louis Mühlemann (1977) Vector: Swiss Army) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Canton_of_Geneva.svg
+- europe/ch-glarus.png — File:CHE Kanton Glarus Flag.svg (Original: Unknown author Vector: SpinnerLaserzthe2nd) — Public domain — https://commons.wikimedia.org/wiki/File:CHE_Kanton_Glarus_Flag.svg
+- europe/ch-graubunden.png — File:CHE Graubünden Flag.svg (Kanton Graubünden, Anton Nigg) — Public domain — https://commons.wikimedia.org/wiki/File:CHE_Graub%C3%BCnden_Flag.svg
+- europe/ch-jura.png — File:CHE Jura Flag.svg (Original: Paul Boesch Vector: SpinnerLaserzthe2nd) — Public domain — https://commons.wikimedia.org/wiki/File:CHE_Jura_Flag.svg
+- europe/ch-lucerne.png — File:CHE Luzern Flag.svg (Cantone Ticino) — Public domain — https://commons.wikimedia.org/wiki/File:CHE_Luzern_Flag.svg
+- europe/ch-neuchatel.png — File:Flag of Canton of Neuchâtel.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Canton_of_Neuch%C3%A2tel.svg
+- europe/ch-nidwalden.png — File:Flag of Canton of Nidwalden.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Canton_of_Nidwalden.svg
+- europe/ch-obwalden.png — File:Flag of Canton of Obwalden.svg (Rudolf Münger) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Canton_of_Obwalden.svg
+- europe/ch-sankt-gallen.png — File:Flag of Canton of Sankt Gallen 2011.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Canton_of_Sankt_Gallen_2011.svg
+- europe/ch-schaffhausen.png — File:Flag of Canton of Schaffhausen.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Canton_of_Schaffhausen.svg
+- europe/ch-schwyz.png — File:Flag of Canton of Schwyz.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Canton_of_Schwyz.svg
+- europe/ch-solothurn.png — File:CHE Solothurn SO Flag.svg (Original: Unknown author Vector: SpinnerLaserzthe2nd) — Public domain — https://commons.wikimedia.org/wiki/File:CHE_Solothurn_SO_Flag.svg
+- europe/ch-thurgau.png — File:CHE Thurgau Flag.svg (Original: Unknown author Vector: SpinnerLaserzthe2nd) — Public domain — https://commons.wikimedia.org/wiki/File:CHE_Thurgau_Flag.svg
+- europe/ch-ticino.png — File:CHE Ticino Flag.svg (Cantone Ticino) — Public domain — https://commons.wikimedia.org/wiki/File:CHE_Ticino_Flag.svg
+- europe/ch-uri.png — File:Flag of Canton of Uri.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Canton_of_Uri.svg
+- europe/ch-valais.png — File:CHE Valais Flag.svg (Original: Unknown author Vector: SpinnerLaserzthe2nd) — Public domain — https://commons.wikimedia.org/wiki/File:CHE_Valais_Flag.svg
+- europe/ch-vaud.png — File:CHE Vaud Flag.svg (Original: Unknown author Vector: SpinnerLaserzthe2nd) — Public domain — https://commons.wikimedia.org/wiki/File:CHE_Vaud_Flag.svg
+- europe/ch-zug.png — File:Flag of Canton of Zug.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Canton_of_Zug.svg
+- europe/ch-zurich.png — File:CHE Zürich Flag.svg (Original: Unknown author Vector: SpinnerLaserzthe2nd) — Public domain — https://commons.wikimedia.org/wiki/File:CHE_Z%C3%BCrich_Flag.svg
+- europe/ch.png — File:Flag of Switzerland.svg (Original: Unknown Vector: User:Marc Mongenet Credits: User:-xfi- User:Zscout370) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Switzerland.svg
+
+### Ukraine
+- europe/ua-cherkasy.png — File:Flag of Cherkasy Oblast.svg (Olexandra and Mykola Telizhenko. Svg - Leonid 2) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Cherkasy_Oblast.svg
+- europe/ua-chernihiv.png — File:Flag of Chernihiv Oblast.svg (Alex K) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Chernihiv_Oblast.svg
+- europe/ua-chernivtsi.png — File:Flag of Chernivtsi Oblast.svg (Leonid 2) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Chernivtsi_Oblast.svg
+- europe/ua-dnipropetrovs-k.png — File:Flag of Dnipropetrovsk Oblast.svg (О.Ю.Потап (flag design), user:Hellerick (SVG)) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Dnipropetrovsk_Oblast.svg
+- europe/ua-donets-k.png — File:Flag of Donetsk Oblast.svg (Mysid) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Donetsk_Oblast.svg
+- europe/ua-ivano-frankivs-k.png — File:Flag of Ivano-Frankivsk Oblast.svg (flag design: A.Grechylo ; SVG: User:Shakal07) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ivano-Frankivsk_Oblast.svg
+- europe/ua-kharkiv.png — File:Flag of Kharkiv Oblast Original.svg (Лобачев Владимир .) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kharkiv_Oblast_Original.svg
+- europe/ua-kherson.png — File:Flag of Kherson Oblast.svg (Сергей Сазонов, Юрий Щепелев. Svg - Leonid 2) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kherson_Oblast.svg
+- europe/ua-khmel-nyts-kyy.png — File:Flag of Khmelnytskyi Oblast.svg (Leonid 2) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Khmelnytskyi_Oblast.svg
+- europe/ua-kiev-city.png — File:Flag of Kyiv Kurovskyi.svg (Leonid76) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kyiv_Kurovskyi.svg
+- europe/ua-kiev.png — File:Flag of Kyiv Oblast.svg (Unknown author Unknown author heraldics) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kyiv_Oblast.svg
+- europe/ua-kirovohrad.png — File:Flag of Kirovohrad Oblast.svg (flag design: В. Є. Кривенко, К. В. Шляховий; SVG version: Mysid , Perhelion) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kirovohrad_Oblast.svg
+- europe/ua-l-viv.png — File:Flag of Lviv Oblast (2001).svg (Орест Гнатів, Іван Сварник) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Lviv_Oblast_(2001).svg
+- europe/ua-luhans-k.png — File:Flag of Luhansk Oblast.svg (Leonid 2) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Luhansk_Oblast.svg
+- europe/ua-mykolayiv.png — File:Flag of Mykolaiv Oblast.svg (Ivangricenko) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Mykolaiv_Oblast.svg
+- europe/ua-odessa.png — File:Flag of Odesa Oblast.svg (Leonid 2) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Odesa_Oblast.svg
+- europe/ua-poltava.png — File:Flag of Poltava Oblast.svg (Original: Y.Shyriai Vector: Eugeniy , Permjak) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Poltava_Oblast.svg
+- europe/ua-rivne.png — File:Flag of Rivne Oblast.svg (Coat_of_arms_of_Rivne_Oblast.svg : * Rivne_Oblast_coat_of_arms.svg : UP9 derivative work: Nik Naks talk - gallery - wikipedia derivative work: Nik Naks talk - g) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Rivne_Oblast.svg
+- europe/ua-sumy.png — File:Flag of Sumy Oblast.svg (Ю. Н. Шелковников. Svg - Leonid 2) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Sumy_Oblast.svg
+- europe/ua-ternopil.png — File:Flag of Ternopil Oblast.svg (Ahnode) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ternopil_Oblast.svg
+- europe/ua-transcarpathia.png — File:Flag of Zakarpattia Oblast.svg (YoungstownToast) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Zakarpattia_Oblast.svg
+- europe/ua-vinnytsya.png — File:Prapor Vinnytskoyi oblasti.svg (Alex K) — Public domain — https://commons.wikimedia.org/wiki/File:Prapor_Vinnytskoyi_oblasti.svg
+- europe/ua-volyn.png — File:Flag of Volyn Oblast (3-2).svg (Бондаренко Геннадій Васильович) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Volyn_Oblast_(3-2).svg
+- europe/ua-zaporizhzhya.png — File:Flag of Zaporizhia Oblast.svg (V. Pilipenko) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Zaporizhia_Oblast.svg
+- europe/ua-zhytomyr.png — File:Flag of Zhytomyr Oblast (2003).svg (О. Руденко) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Zhytomyr_Oblast_(2003).svg
+- europe/ua.png — File:Flag of Ukraine.svg (Government of Ukraine) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ukraine.svg
+
+### United Kingdom
+- europe/gb-aberdeen.png — File:City Flag of Aberdeen.svg (JimmyGuano) — CC0 — https://commons.wikimedia.org/wiki/File:City_Flag_of_Aberdeen.svg
+- europe/gb-aberdeenshire.png — File:Flag of Aberdeenshire.svg (Hogweard) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Aberdeenshire.svg
+- europe/gb-anglesey.png — File:Flag of Anglesey.svg (The Flag Institute) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Anglesey.svg
+- europe/gb-angus.png — File:Flag of Angus.svg (Swiãtopôłk) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Angus.svg
+- europe/gb-belfast.png — File:Flag of Belfast.svg (CityOfBelfastFlag.PNG : The College of Arms / The Flag Institute derivative work: Nik Naks talk - gallery - wikipedia) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Belfast.svg
+- europe/gb-birmingham.png — File:Flag of Birmingham, United Kingdom.svg (User:Hogweard) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Birmingham,_United_Kingdom.svg
+- europe/gb-buckinghamshire.png — File:County Flag of Buckinghamshire.svg (County_Flag_of_Buckinghamshire.png : Jza84 derivative work: Urutseg ( talk )) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:County_Flag_of_Buckinghamshire.svg
+- europe/gb-cambridgeshire.png — File:Cambridgeshire Flag.svg (Hogweard) — Public domain — https://commons.wikimedia.org/wiki/File:Cambridgeshire_Flag.svg
+- europe/gb-cardiff.png — File:Flag of Cardiff.svg (City_of_Cardiff_flag.png : The College of Arms / The Flag Institute derivative work: Nik Naks talk - gallery - wikipedia) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Cardiff.svg
+- europe/gb-ceredigion.png — File:Flag of Ceredigion.svg (AlexD) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Ceredigion.svg
+- europe/gb-city.png — File:Flag of the City of London.svg (Greentubing) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_City_of_London.svg
+- europe/gb-cornwall.png — File:Flag of Cornwall.svg (Jon Harald Søby) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Cornwall.svg
+- europe/gb-coventry.png — File:Coventry city flag.svg (Hogweard) — Public domain — https://commons.wikimedia.org/wiki/File:Coventry_city_flag.svg
+- europe/gb-cumbria.png — File:Flag of Cumbria County Council.svg (Original: Ipankonin Vector: Jza84 + Tudor rose.svg : Ipankonin File:Meuble héraldique quintefeuille.svg Odejea derivative work Jza84 File:Meuble héraldique quin) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Cumbria_County_Council.svg
+- europe/gb-derbyshire.png — File:Derbyshire flag.svg (Dyfsunctional at English Wikipedia) — Public domain — https://commons.wikimedia.org/wiki/File:Derbyshire_flag.svg
+- europe/gb-devon.png — File:Flag of Devon.svg (Greentubing) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Devon.svg
+- europe/gb-dorset.png — File:Flag of Dorset.svg (Stephen Coombs & Dave White) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Dorset.svg
+- europe/gb-dundee.png — File:Dundee City Flag.svg (Clydiee) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Dundee_City_Flag.svg
+- europe/gb-durham.png — File:Flag of Durham.svg (Lewis R) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Durham.svg
+- europe/gb-east-lothian.png — File:Flag of East Lothian.svg (Hogweard) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_East_Lothian.svg
+- europe/gb-east-riding-of-yorkshire.png — File:Flag of the East Riding of Yorkshire.svg (Vexilo) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_East_Riding_of_Yorkshire.svg
+- europe/gb-east-sussex.png — File:Flag of East Sussex.svg (Sodacan) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_East_Sussex.svg
+- europe/gb-edinburgh.png — File:Flag of Edinburgh.svg (Nik Naks talk - gallery - wikipedia) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Edinburgh.svg
+- europe/gb-eilean-siar.png — File:Western Isles Council Flag.svg (Leonardo Piccioni de Almeida) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Western_Isles_Council_Flag.svg
+- europe/gb-essex.png — File:Flag of Essex.svg (Greentubing) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Essex.svg
+- europe/gb-flintshire.png — File:Flag of Flintshire.svg (Hogweard) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Flintshire.svg
+- europe/gb-glasgow.png — File:Flag of Glasgow.svg (TilmannR) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Glasgow.svg
+- europe/gb-gwynedd.png — File:Flag of Gwynedd.svg (Oren neu dag) — CC BY-SA 2.5 — https://commons.wikimedia.org/wiki/File:Flag_of_Gwynedd.svg
+- europe/gb-hackney.png — File:Flag of the London Borough of Hackney.svg (Burjkh) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_London_Borough_of_Hackney.svg
+- europe/gb-hampshire.png — File:County Flag of Hampshire.svg (Hogweard) — Public domain — https://commons.wikimedia.org/wiki/File:County_Flag_of_Hampshire.svg
+- europe/gb-haringey.png — File:Flag of the London Borough of Haringey.svg (Burjkh) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_London_Borough_of_Haringey.svg
+- europe/gb-havering.png — File:Flag of the London Borough of Havering.svg (Burjkh) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_London_Borough_of_Havering.svg
+- europe/gb-herefordshire.png — File:County Flag Of Herefordshire.svg (Vexilo) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:County_Flag_Of_Herefordshire.svg
+- europe/gb-hertfordshire.png — File:County Flag of Hertfordshire.svg (FlagOfHertfordshire.PNG : The College of Arms derivative work: Malyszkz ( talk )) — Public domain — https://commons.wikimedia.org/wiki/File:County_Flag_of_Hertfordshire.svg
+- europe/gb-isle-of-wight.png — File:Flag of the Isle of Wight.svg (John Graney and The Flag Institute) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Isle_of_Wight.svg
+- europe/gb-isles-of-scilly.png — File:ScillonianCross.svg (Steve Duncan) — CC BY 2.5 — https://commons.wikimedia.org/wiki/File:ScillonianCross.svg
+- europe/gb-islington.png — File:Flag of the London Borough of Islington.svg (Burjkh) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_London_Borough_of_Islington.svg
+- europe/gb-kent.png — File:FlagOfKent.svg (Hogweard) — Public domain — https://commons.wikimedia.org/wiki/File:FlagOfKent.svg
+- europe/gb-kingston-upon-thames.png — File:Flag of the London Borough of Kingston-upon-Thames.svg (Burjkh) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_London_Borough_of_Kingston-upon-Thames.svg
+- europe/gb-lancashire.png — File:Lancashire County Flag.svg (Hogweard) — Public domain — https://commons.wikimedia.org/wiki/File:Lancashire_County_Flag.svg
+- europe/gb-leicestershire.png — File:Flag of Leicestershire.svg (Hogweard) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Leicestershire.svg
+- europe/gb-lincolnshire.png — File:Lincolnshire flag.svg (Flag of Lincolnshire.svg : Denelson83 derivative work: Hogweard) — Public domain — https://commons.wikimedia.org/wiki/File:Lincolnshire_flag.svg
+- europe/gb-luton.png — File:Flag of Luton.png (TMcB23) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Luton.png
+- europe/gb-middlesbrough.png — File:Flag flown above Middlesbrough town hall.svg (Cakelot1) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_flown_above_Middlesbrough_town_hall.svg
+- europe/gb-monmouthshire.png — File:Flag of Monmouthshire.svg (NikNaks) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Monmouthshire.svg
+- europe/gb-norfolk.png — File:Flag of Norfolk.svg (Hogweard) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Norfolk.svg
+- europe/gb-north-yorkshire.png — File:North-Yorkshire-Flag.svg (Ætoms) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:North-Yorkshire-Flag.svg
+- europe/gb-northamptonshire.png — File:Flag of Northamptonshire.svg (Brady Ells & Ian Chadwick and The Flag Institute) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Northamptonshire.svg
+- europe/gb-northumberland.png — File:Flag of Northumberland.svg (Greentubing) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Northumberland.svg
+- europe/gb-nottinghamshire.png — File:County Flag of Nottinghamshire(200-111).svg (The Flag Institute) — Public domain — https://commons.wikimedia.org/wiki/File:County_Flag_of_Nottinghamshire(200-111).svg
+- europe/gb-orkney.png — File:2007 Flag of Orkney.svg (Rab Knight from en.wikipedia) — Public domain — https://commons.wikimedia.org/wiki/File:2007_Flag_of_Orkney.svg
+- europe/gb-oxfordshire.png — File:Flag of Oxfordshire.svg (Vexilo) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Oxfordshire.svg
+- europe/gb-pembrokeshire.png — File:Flag of Pembrokeshire.svg (Peter Stock. Vectorized by Magasjukur2) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Pembrokeshire.svg
+- europe/gb-plymouth.png — File:Flag of Plymouth.svg (IncoherentP) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Plymouth.svg
+- europe/gb-portsmouth.png — File:City Flag of Portsmouth.svg (JimmyGuano) — CC0 — https://commons.wikimedia.org/wiki/File:City_Flag_of_Portsmouth.svg
+- europe/gb-powys.png — File:Flag of Powys.svg (AlexD) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Powys.svg
+- europe/gb-rutland.png — File:Rutland County Flag.svg (Hogweard) — Public domain — https://commons.wikimedia.org/wiki/File:Rutland_County_Flag.svg
+- europe/gb-shetland-islands.png — File:Flag of Shetland.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Shetland.svg
+- europe/gb-shropshire.png — File:Flag of Shropshire.svg (Hogweard) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Shropshire.svg
+- europe/gb-somerset.png — File:Somerset Flag.svg (User:Hogweard) — Public domain — https://commons.wikimedia.org/wiki/File:Somerset_Flag.svg
+- europe/gb-south-lanarkshire.png — File:Flag of South Lanarkshire.svg (Clydiee) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_South_Lanarkshire.svg
+- europe/gb-staffordshire.png — File:Staffordshire Flag.svg (User:Hogweard) — Public domain — https://commons.wikimedia.org/wiki/File:Staffordshire_Flag.svg
+- europe/gb-stirling.png — File:Flag of Stirling.svg (Lommes) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Stirling.svg
+- europe/gb-suffolk.png — File:County Flag of Suffolk.svg (Vexilo) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:County_Flag_of_Suffolk.svg
+- europe/gb-surrey.png — File:Flag of the County of Surrey.svg (Blake-) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_County_of_Surrey.svg
+- europe/gb-telford-and-wrekin.png — File:Flag of Telford and Wrekin.svg (Burjkh) — CC BY 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Telford_and_Wrekin.svg
+- europe/gb-warwickshire.png — File:Flag of Warwickshire.svg (Vexilo Hogweard) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Warwickshire.svg
+- europe/gb-west-sussex.png — File:Flag of West Sussex.svg (Sodacan) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_West_Sussex.svg
+- europe/gb-wiltshire.png — File:County Flag of Wiltshire.svg (Wiltshire_flag.svg : Tango22 derivative work: Nik Naks talk - gallery - wikipedia) — Public domain — https://commons.wikimedia.org/wiki/File:County_Flag_of_Wiltshire.svg
+- europe/gb-worcestershire.png — File:Flag of Worcestershire.svg (User:Hogweard and The Flag Institute) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Worcestershire.svg
+- europe/gb-york.png — File:Flag of York.svg (Ec.Domnowall) — CC BY 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_York.svg
+- europe/gb.png — File:Flag of the United Kingdom (3-5).svg (Original: Acts of Union 1800 Vector: Yaddah) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_United_Kingdom_(3-5).svg
+
+### Vatican City
+- europe/va-vatican.png — File:Flag of Vatican.svg (Goran_tek-en) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Vatican_City_(2023%E2%80%93present).svg
+- europe/va.png — File:Flag of Vatican City (2023–present).svg (Goran_tek-en) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Vatican_City_(2023%E2%80%93present).svg
+
+### Åland
+- europe/ax.png — File:Flag of Åland.svg (created by Zscout370) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_%C3%85land.svg
+
+### Honest flag gaps (country tint + label in-world)
+
+- Albania: Dibër (no-flag-found)
+- Belgium: Luxembourg (no-flag-found)
+- Bosnia and Herzegovina: Foča (no-flag-found), Sarajevo-romanija (no-flag-found), Trebinje (no-flag-found), Vlasenica (no-flag-found), West Bosnia (no-flag-found)
+- Bulgaria: Burgas (no-flag-found), Gabrovo (no-flag-found), Grad Sofiya (no-flag-found), Kardzhali (no-flag-found), Plovdiv (no-flag-found), Sofia (no-flag-found), Stara Zagora (no-flag-found), Targovishte (no-flag-found), Varna (no-flag-found), Yambol (no-flag-found)
+- Czechia: Plzeňský (no-flag-found), Zlínský (no-flag-found)
+- Faroe Islands: Eysturoyar (no-flag-found)
+- Finland: Northern Ostrobothnia (no-flag-found)
+- France: Corse-du-Sud (no-flag-found), Doubs (no-flag-found), Eure (no-flag-found), Haute-Corse (no-flag-found), Haute-Savoie (no-flag-found), Lot-et-Garonne (no-flag-found), Nord (no-flag-found), Pyrénées-Atlantiques (no-flag-found), Val-de-Marne (no-flag-found)
+- Greece: Anatoliki Makedonia kai Thraki (no-flag-found), Attiki (no-flag-found), Ayion Oros (no-flag-found), Dytiki Ellada (no-flag-found), Dytiki Makedonia (no-flag-found), Ionioi Nisoi (no-flag-found), Ipeiros (no-flag-found), Kriti (no-flag-found), Notio Aigaio (no-flag-found), Peloponnisos (no-flag-found), Stereá Elláda (no-flag-found), Thessalia (no-flag-found), Voreio Aigaio (no-flag-found)
+- Iceland: Austurland (no-flag-found), Höfuðborgarsvæði (no-flag-found), Norðurland eystra (no-flag-found), Norðurland vestra (no-flag-found), Suðurland (no-flag-found), Suðurnes (no-flag-found), Vestfirðir (no-flag-found), Vesturland (no-flag-found)
+- Ireland: Carlow (no-flag-found), Cavan (no-flag-found), Clare (no-flag-found), Cork (no-flag-found), Cork (no-flag-found), Donegal (no-flag-found), Dún Laoghaire–Rathdown (no-flag-found), Fingal (no-flag-found), Galway (no-flag-found), Galway (no-flag-found), Kerry (no-flag-found), Kildare (no-flag-found), Kilkenny (no-flag-found), Laoighis (no-flag-found), Leitrim (no-flag-found), Limerick (no-flag-found), Limerick (no-flag-found), Longford (no-flag-found), Louth (no-flag-found), Mayo (no-flag-found), Meath (no-flag-found), Monaghan (no-flag-found), North Tipperary (no-flag-found), Offaly (no-flag-found), Roscommon (no-flag-found), Sligo (no-flag-found), South Dublin (no-flag-found), South Tipperary (no-flag-found), Waterford (no-flag-found), Waterford (no-flag-found), Westmeath (no-flag-found), Wexford (no-flag-found), Wicklow (no-flag-found)
+- Italy: Caltanissetta (no-flag-found), Carbonia-Iglesias (no-flag-found), Macerata (no-flag-found), Medio Campidano (no-flag-found), Olbia-Tempio (no-flag-found), Ragusa (no-flag-found), Siracusa (no-flag-found)
+- Kosovo: Dečani (no-flag-found), Dragaš (no-flag-found), Glogovac (no-flag-found), Gnjilane (no-flag-found), Istok (no-flag-found), Kačanik (no-flag-found), Klina (no-flag-found), Kosovo Polje (no-flag-found), Kosovska Kamenica (no-flag-found), Kosovska Mitrovica (no-flag-found), Lipljan (no-flag-found), Mališevo (no-flag-found), Novo Brdo (no-flag-found), Obilić (no-flag-found), Orahovac (no-flag-found), Podujevo (no-flag-found), Srbica (no-flag-found), Suva Reka (no-flag-found), Uroševac (no-flag-found), Vitina (no-flag-found), Vučitrn (no-flag-found), Zubin Potok (no-flag-found), Zvečan (no-flag-found), Đakovica (no-flag-found), Štimlje (no-flag-found)
+- Latvia: Aizkraukles (no-flag-found), Aknistes (no-flag-found), Alojas (no-flag-found), Alsungas (no-flag-found), Amatas (no-flag-found), Apes (no-flag-found), Beverinas (no-flag-found), Burtnieku (no-flag-found), Cesu (no-flag-found), Cesvaines (no-flag-found), Daugavpils (no-flag-found), Erglu (no-flag-found), Ikskiles (no-flag-found), Jaunpiebalgas (no-flag-found), Jelgava (no-flag-found), Keguma (no-flag-found), Kocenu (no-flag-found), Kuldigas (no-flag-found), Ligatnes (no-flag-found), Lubanas (no-flag-found), Malpils (no-flag-found), Mazsalacas (no-flag-found), Nauksenu (no-flag-found), Pargaujas (no-flag-found), Pavilostas (no-flag-found), Priekulu (no-flag-found), Raunas (no-flag-found), Rugaju (no-flag-found), Rujienas (no-flag-found), Skriveru (no-flag-found), Smiltenes (no-flag-found), Strencu (no-flag-found), Vainodes (no-flag-found), Valkas (no-flag-found), Varaklanu (no-flag-found), Vecpiebalgas (no-flag-found), Ventspils (no-flag-found), Viesites (no-flag-found), Vilanu (no-flag-found), Zilupes (no-flag-found)
+- Lithuania: Alytaus (no-flag-found)
+- Luxembourg: Grevenmacher (no-flag-found), Luxembourg (no-flag-found)
+- Malta: Kalkara (no-flag-found), Paola (no-flag-found), Safi (licence-not-verified), Żebbuġ (no-flag-found)
+- Moldova: Camenca (no-flag-found), Comrat (no-flag-found), Călărași (no-flag-found), Grigoriopol (no-flag-found), Rezina (no-flag-found), Stîngă Nistrului (no-flag-found)
+- Montenegro: Andrijevica (no-flag-found)
+- North Macedonia: Gradsko (no-flag-found), Karbinci (no-flag-found)
+- Norway: Bouvet Island (no-flag-found)
+- Portugal: Aveiro (no-flag-found), Braga (no-flag-found), Faro (no-flag-found), Guarda (no-flag-found), Leiria (no-flag-found), Portalegre (no-flag-found), Santarém (no-flag-found), Setúbal (no-flag-found), Viana do Castelo (no-flag-found), Vila Real (no-flag-found), Viseu (no-flag-found), Évora (no-flag-found)
+- Romania: Arad (no-flag-found), Arges (no-flag-found), Bacau (no-flag-found), Bistrita-Nasaud (no-flag-found), Botosani (no-flag-found), Braila (no-flag-found), Buzau (no-flag-found), Calarasi (no-flag-found), Cluj (no-flag-found), Dolj (no-flag-found), Dâmbovita (no-flag-found), Galati (no-flag-found), Gorj (no-flag-found), Hunedoara (no-flag-found), Iasi (no-flag-found), Ilfov (no-flag-found), Mehedinti (no-flag-found), Mures (no-flag-found), Neamt (no-flag-found), Olt (no-flag-found), Prahova (no-flag-found), Salaj (no-flag-found), Sibiu (no-flag-found), Suceava (no-flag-found), Teleorman (no-flag-found), Timis (no-flag-found), Tulcea (no-flag-found), Vaslui (no-flag-found), Vrancea (no-flag-found), Vâlcea (no-flag-found)
+- Serbia: Borski (no-flag-found), Branicevski (no-flag-found), Jablanicki (no-flag-found), Južno-Backi (no-flag-found), Južno-Banatski (no-flag-found), Kolubarski (no-flag-found), Macvanski (no-flag-found), Moravicki (no-flag-found), Nišavski (no-flag-found), Pcinjski (no-flag-found), Pirotski (no-flag-found), Podunavski (no-flag-found), Pomoravski (no-flag-found), Pomoravski (no-flag-found), Raški (no-flag-found), Severno-Backi (no-flag-found), Severno-Banatski (no-flag-found), Srednje-Banatski (no-flag-found), Sremski (no-flag-found), Toplicki (no-flag-found), Zajecarski (no-flag-found), Zapadno-Backi (no-flag-found), Zlatiborski (no-flag-found), Šumadijski (no-flag-found)
+- Slovenia: Ajdovščina (no-flag-found), Apace (no-flag-found), Benedikt (no-flag-found), Bistrica ob Sotli (no-flag-found), Borovnica (no-flag-found), Bovec (no-flag-found), Brezovica (no-flag-found), Brežice (no-flag-found), Cankova (no-flag-found), Cerkno (no-flag-found), Cerkvenjak (no-flag-found), Crnomelj (no-flag-found), Destrnik (no-flag-found), Divaca (no-flag-found), Dobje (no-flag-found), Dobrepolje (no-flag-found), Dobrna (no-flag-found), Dobrova-Polhov Gradec (no-flag-found), Dobrovnik (no-flag-found), Dolenjske Toplice (no-flag-found), Dornava (no-flag-found), Dravograd (no-flag-found), Gorenja vas-Poljane (no-flag-found), Gorišnica (no-flag-found), Gornji Petrovci (no-flag-found), Hajdina (no-flag-found), Hoce-Slivnica (no-flag-found), Hodoš (no-flag-found), Horjul (no-flag-found), Hrpelje-Kozina (no-flag-found), Ig (no-flag-found), Ilirska Bistrica (no-flag-found), Ivancna Gorica (no-flag-found), Juršinci (no-flag-found), Kamnik (no-flag-found), Kanal (no-flag-found), Kidricevo (no-flag-found), Kobarid (no-flag-found), Kocevje (no-flag-found), Komen (no-flag-found), Komenda (no-flag-found), Kostel (no-flag-found), Kozje (no-flag-found), Kranjska Gora (no-flag-found), Križevci (no-flag-found), Krsko (no-flag-found), Krško (no-flag-found), Kungota (no-flag-found), Kuzma (no-flag-found), Lenart (no-flag-found), Lendava (no-flag-found), Litija (no-flag-found), Ljubno (no-flag-found), Ljutomer (no-flag-found), Logatec (no-flag-found), Loška dolina (no-flag-found), Loški Potok (no-flag-found), Luce (no-flag-found), Lukovica (no-flag-found), Mengeš (no-flag-found), Metlika (no-flag-found), Mežica (no-flag-found), Miklavž na Dravskem polju (no-flag-found), Miren-Kostanjevica (no-flag-found), Mirna Pec (no-flag-found), Mislinja (no-flag-found), Moravce (no-flag-found), Moravske Toplice (no-flag-found), Mozirje (no-flag-found), Muta (no-flag-found), Nazarje (no-flag-found), Nova Goriška (no-flag-found), Odranci (no-flag-found), Oplotnica (no-flag-found), Ormož (no-flag-found), Pesnica (no-flag-found), Pivka (no-flag-found), Podcetrtek (no-flag-found), Podvelka (no-flag-found), Polzela (no-flag-found), Prebold (no-flag-found), Preddvor (no-flag-found), Prevalje (no-flag-found), Puconci (no-flag-found), Race-Fram (no-flag-found), Radece (no-flag-found), Radenci (no-flag-found), Radlje ob Dravi (no-flag-found), Radovljica (no-flag-found), Ravne na Koroškem (no-flag-found), Razkrižje (no-flag-found), Ribnica na Pohorju (no-flag-found), Rogatec (no-flag-found), Rogašovci (no-flag-found), Selnica ob Dravi (no-flag-found), Semic (no-flag-found), Sevnica (no-flag-found), Slovenj Gradec (no-flag-found), Slovenska Bistrica (no-flag-found), Slovenske Konjice (no-flag-found), Sodražica (no-flag-found), Solcava (no-flag-found), Starše (no-flag-found), Sveta Ana (no-flag-found), Sveti Andraž v Slovenskih Goricah (no-flag-found), Sveti Jurij (no-flag-found), Tabor (no-flag-found), Trebnje (no-flag-found), Trnovska vas (no-flag-found), Trzin (no-flag-found), Tržič (no-flag-found), Velike Lašče (no-flag-found), Veržej (no-flag-found), Videm (no-flag-found), Vipava (no-flag-found), Vitanje (no-flag-found), Vodice (no-flag-found), Vojnik (no-flag-found), Vransko (no-flag-found), Vrhnika (no-flag-found), Vuzenica (no-flag-found), Zasavska (no-flag-found), Zavrc (no-flag-found), Zrece (no-flag-found), Črenšovci (no-flag-found), Črna na Koroškem (no-flag-found), Šempeter-Vrtojba (no-flag-found), Šentilj (no-flag-found), Šentjernej (no-flag-found), Šentjur pri Celju (no-flag-found), Šenčur (no-flag-found), Škocjan (no-flag-found), Škofljica (no-flag-found), Šmarje pri Jelšah (no-flag-found), Šmartno in Litiji (no-flag-found), Šmartno ob Paki (no-flag-found), Šoštanj (no-flag-found), Štore (no-flag-found), Žalec (no-flag-found), Žetale (no-flag-found), Žužemberk (no-flag-found)
+- Spain: Castellón (no-flag-found), La Coruña (no-flag-found), La Rioja (no-flag-found), Las Palmas (no-flag-found), Lérida (no-flag-found), Santa Cruz de Tenerife (no-flag-found)
+- Sweden: Värmland (no-flag-found)
+- United Kingdom: Antrim (no-flag-found), Ards (no-flag-found), Argyll and Bute (no-flag-found), Armagh (no-flag-found), Ballymena (no-flag-found), Ballymoney (no-flag-found), Banbridge (no-flag-found), Barking and Dagenham (no-flag-found), Barnet (no-flag-found), Barnsley (no-flag-found), Bath and North East Somerset (no-flag-found), Bedford (no-flag-found), Bexley (no-flag-found), Blackburn with Darwen (no-flag-found), Blackpool (no-flag-found), Blaenau Gwent (no-flag-found), Bolton (no-flag-found), Bournemouth (no-flag-found), Bracknell Forest (no-flag-found), Bradford (no-flag-found), Brent (no-flag-found), Bridgend (no-flag-found), Brighton and Hove (no-flag-found), Bristol (no-flag-found), Bromley (no-flag-found), Bury (no-flag-found), Caerphilly (no-flag-found), Calderdale (no-flag-found), Camden (no-flag-found), Carmarthenshire (no-flag-found), Carrickfergus (no-flag-found), Castlereagh (no-flag-found), Central Bedfordshire (no-flag-found), Cheshire East (no-flag-found), Cheshire West and Chester (no-flag-found), Clackmannanshire (no-flag-found), Coleraine (no-flag-found), Conwy (no-flag-found), Craigavon (no-flag-found), Croydon (no-flag-found), Darlington (no-flag-found), Denbighshire (no-flag-found), Derby (no-flag-found), Derry (no-flag-found), Doncaster (no-flag-found), Down (no-flag-found), Dudley (no-flag-found), Dumfries and Galloway (no-flag-found), Dungannon (no-flag-found), Ealing (no-flag-found), East Ayrshire (no-flag-found), East Dunbartonshire (no-flag-found), East Renfrewshire (no-flag-found), Enfield (no-flag-found), Falkirk (no-flag-found), Fermanagh (no-flag-found), Fife (no-flag-found), Gateshead (no-flag-found), Gloucestershire (no-flag-found), Greenwich (no-flag-found), Halton (no-flag-found), Halton (no-flag-found), Hammersmith and Fulham (no-flag-found), Harrow (no-flag-found), Hartlepool (no-flag-found), Highland (no-flag-found), Hillingdon (no-flag-found), Hounslow (no-flag-found), Inverclyde (no-flag-found), Kensington and Chelsea (no-flag-found), Kingston upon Hull (no-flag-found), Kirklees (no-flag-found), Knowsley (no-flag-found), Lambeth (no-flag-found), Larne (no-flag-found), Leeds (no-flag-found), Leicester (no-flag-found), Lewisham (no-flag-found), Limavady (no-flag-found), Lisburn (no-flag-found), Liverpool (no-flag-found), Magherafelt (no-flag-found), Manchester (no-flag-found), Medway (no-flag-found), Merseyside (no-flag-found), Merthyr Tydfil (no-flag-found), Merton (no-flag-found), Mid Ulster (no-flag-found), Midlothian (no-flag-found), Milton Keynes (no-flag-found), Moray (no-flag-found), Moyle (no-flag-found), Neath Port Talbot (no-flag-found), Newcastle upon Tyne (no-flag-found), Newham (no-flag-found), Newport (no-flag-found), Newry and Mourne (no-flag-found), Newtownabbey (no-flag-found), North Ayshire (no-flag-found), North Down (no-flag-found), North East Lincolnshire (no-flag-found), North Lanarkshire (no-flag-found), North Lincolnshire (no-flag-found), North Somerset (no-flag-found), North Tyneside (no-flag-found), Nottingham (no-flag-found), Oldham (no-flag-found), Omagh (no-flag-found), Perthshire and Kinross (no-flag-found), Peterborough (no-flag-found), Poole (no-flag-found), Reading (no-flag-found), Redbridge (no-flag-found), Redcar and Cleveland (no-flag-found), Renfrewshire (no-flag-found), Rhondda, Cynon, Taff (no-flag-found), Richmond upon Thames (no-flag-found), Rochdale (no-flag-found), Rotherham (no-flag-found), Royal Borough of Windsor and Maidenhead (no-flag-found), Salford (no-flag-found), Sandwell (no-flag-found), Scottish Borders (no-flag-found), Sefton (no-flag-found), Sheffield (no-flag-found), Slough (no-flag-found), Solihull (no-flag-found), South Ayrshire (no-flag-found), South Gloucestershire (no-flag-found), South Tyneside (no-flag-found), Southampton (no-flag-found), Southend-on-Sea (no-flag-found), Southwark (no-flag-found), Stockport (no-flag-found), Stockton-on-Tees (no-flag-found), Stoke-on-Trent (no-flag-found), Strabane (no-flag-found), Sunderland (no-flag-found), Sutton (no-flag-found), Swansea (no-flag-found), Swindon (no-flag-found), Tameside (no-flag-found), Thurrock (no-flag-found), Torbay (no-flag-found), Torfaen (no-flag-found), Tower Hamlets (no-flag-found), Trafford (no-flag-found), Vale of Glamorgan (no-flag-found), Wakefield (no-flag-found), Walsall (no-flag-found), Waltham Forest (no-flag-found), Wandsworth (no-flag-found), Warrington (no-flag-found), West Berkshire (no-flag-found), West Dunbartonshire (no-flag-found), West Lothian (no-flag-found), Westminster (no-flag-found), Wigan (no-flag-found), Wokingham (no-flag-found), Wolverhampton (no-flag-found), Wrexham (no-flag-found)
+- Åland: Brändö (no-flag-found), Eckerö (no-flag-found), Föglö (no-flag-found), Jomala (no-flag-found), Kumlinge (no-flag-found), Kökar (no-flag-found), Lemland (no-flag-found), Lumparland (no-flag-found), Mariehamn (no-flag-found), Sottunga (no-flag-found), Vårdö (no-flag-found)

@@ -20,7 +20,7 @@ for (const name of ['North America', 'South America', 'Africa', 'Europe', 'Asia'
   ok(CONTINENTS.some((c) => c.name === name), `${name} placed`);
 }
 ok(CONTINENTS.find((c) => c.id === 'north-america').status === 'mastered', 'North America mastered');
-ok(CONTINENTS.filter((c) => c.status === 'placed').length === 5, 'others honestly placed, not faked built');
+ok(CONTINENTS.filter((c) => c.status === 'placed').length === 4, 'others honestly placed, not faked built (Europe built batch 2)');
 
 // All 13 provinces/territories fitted, each with its built world.
 ok(CANADA_PROVINCES.length === 13, '13 provinces and territories');

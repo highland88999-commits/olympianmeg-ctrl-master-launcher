@@ -65,7 +65,7 @@ ok(comp.includes('paintFlag(p.outline, p.flag'),
   'Canada view: province flags in their places');
 ok(comp.includes("canadaAt(lat, lon)") && comp.includes("goView('canada')"),
   'clicking Canada opens province flags');
-ok(comp.includes('searchMasterWorld(query, americas)') && comp.includes('pickResult'),
+ok(comp.includes('searchMasterWorld(query, layerCountries)') && comp.includes('pickResult'),
   'search bar genuinely wired');
 ok(comp.includes('Nothing by that name on the Master World yet'),
   'honest no-match copy');

@@ -60,8 +60,8 @@ ok(searchMasterWorld('alberta', countries)[0]?.slug === 'alberta',
 ok(searchMasterWorld('zzzzqq', countries).length === 0, 'honest no-match');
 ok(CONTINENTS.find((c) => c.id === 'south-america').status === 'mastered',
   'South America mastered');
-ok(CONTINENTS.filter((c) => c.status === 'placed').length === 5,
-  'Africa/Europe/Asia/Oceania/Antarctica honestly awaiting');
+ok(CONTINENTS.filter((c) => c.status === 'placed').length === 4,
+  'Africa/Asia/Oceania/Antarctica honestly awaiting (Europe batch 2 built)');
 const credits = readFileSync(
   new URL('../public/flags/README.md', import.meta.url), 'utf8');
 ok(credits.includes('Americas batch 1'), 'Americas credits section');
@@ -70,7 +70,7 @@ ok(credits.includes('mx.png') && credits.includes('br.png'),
 const comp = readFileSync(
   new URL('../components/master-world/MasterWorld.jsx', import.meta.url), 'utf8');
 ok(comp.includes("/master-world/americas.json"), 'layer lazy-fetched');
-ok(comp.includes('countryAt(americas') && comp.includes('goCountry'),
+ok(comp.includes('countryAt(layerCountries') && comp.includes('goCountry'),
   'tap country opens regions');
 ok(comp.includes('no verified flag'), 'honest fallback copy in-world');
 ok(comp.includes("orb('AMERICAS'"), 'Americas plain circle orb');

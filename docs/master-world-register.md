@@ -23,7 +23,7 @@ then layer the rest of the world layer by layer.
 ## Honest gaps (named, not hidden)
 - GeoNames populated places are gazetteer coverage, not a legal census of every village/hamlet; completeness varies by country
 - Admin3/4/5 names only where GeoNames feature rows exist (admin_features.csv); no global municipal boundary polygons in this foundation
-- Country/admin1 flags: Canada+USA+Americas built (licence-verified per file); other continents' flags registered as to-fetch with per-flag licence verification owed
+- Country/admin1 flags: Canada+USA+Americas+Europe built (licence-verified per file); other continents' flags registered as to-fetch with per-flag licence verification owed
 - Disputed/de facto boundaries follow Natural Earth de facto default; names follow GeoNames/NE, not a political ruling
 
 ## Layer order
@@ -35,6 +35,15 @@ countries/territories, one verified actual flag each; 608 admin1 regions,
 352 wearing verified actual flags, 256 honest country-tint + label gaps
 (named in public/flags/README.md). French Guiana/Guadeloupe/Martinique/
 Bonaire absent from NE admin-0 extract — named gap.
+Europe batch 2 (Dec 26 2026, same engine + public/master-world/europe.json):
+all 51 Natural Earth Europe admin-0 countries/territories (France/Norway/
+Kosovo via ISO EH codes), one verified actual flag each; 1,686 admin1
+regions, 1,127 wearing verified actual flags, 559 honest country-tint +
+label gaps named in public/flags/README.md. Russia included whole
+(transcontinental, NE Europe; not duplicated in Asia). Turkey, Cyprus,
+Georgia, Armenia, Azerbaijan, Kazakhstan are NE Asia and stay for the
+Asia batch whole. France overseas departments + Netherlands Caribbean
+municipalities at true places.
 Next layers continent-by-continent on Merlin's word (data, not code);
 each layer = country flag -> admin1 flags in place -> admin2/municipal
 register -> places, using this register as the spine.
@@ -57,6 +66,10 @@ register -> places, using this register as the spine.
 - Americas flags — Wikimedia Commons, licence checked per file via
   Commons API extmetadata 2026-12-26 (PD/CC0/CC BY/CC BY-SA), credited
   in repo public/flags/README.md; 320px PNG renders, designs unaltered.
+- Europe flags — same licence check 2026-12-26 (PD/CC0/CC BY/CC BY-SA/
+  free use), credited in repo public/flags/README.md; 320px country /
+  256px region PNG renders, designs unaltered. Coats of arms, seals,
+  historical/proposed designs rejected as not flags.
 - Country flags for remaining continents: registered as to-fetch;
   verify per flag before shipping each layer.
 - Names/boundaries are source data, not a political ruling by Olympus.
