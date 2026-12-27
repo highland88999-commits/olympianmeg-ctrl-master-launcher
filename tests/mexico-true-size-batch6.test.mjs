@@ -140,11 +140,12 @@ const mx = americas.countries.find((c) => c.iso2 === 'MX');
 ok(mx.admin1.length === 32, 'Mexico 32 federal entities in Master World');
 const built = mx.admin1.filter((a) => a.route);
 assert.deepStrictEqual(built.map((a) => a.slug).sort(),
-  ['aguascalientes', 'baja-california', 'baja-california-sur', 'chihuahua',
-   'coahuila', 'colima', 'distrito-federal', 'durango', 'guanajuato',
-   'guerrero', 'hidalgo', 'jalisco', 'mexico', 'michoacan', 'morelos',
-   'nayarit', 'nuevo-leon', 'puebla', 'queretaro', 'san-luis-potosi',
-   'sinaloa', 'sonora', 'tamaulipas', 'tlaxcala', 'zacatecas']);
+  ['aguascalientes', 'baja-california', 'baja-california-sur', 'chiapas',
+   'chihuahua', 'coahuila', 'colima', 'distrito-federal', 'durango',
+   'guanajuato', 'guerrero', 'hidalgo', 'jalisco', 'mexico', 'michoacan',
+   'morelos', 'nayarit', 'nuevo-leon', 'oaxaca', 'puebla', 'queretaro',
+   'san-luis-potosi', 'sinaloa', 'sonora', 'tamaulipas', 'tlaxcala',
+   'veracruz', 'zacatecas']);
 checks++;
 for (const a of mx.admin1) {
   if (a.route) ok(a.route === `/${a.slug}` && a.spawn, `${a.slug} ENTER route + spawn`);
@@ -165,9 +166,9 @@ for (const [q, slug] of [['Colima', 'mx-colima'],
     && hit.detail.includes('ENTER'), `Master World search ${q} -> ENTER`);
 }
 // Unbuilt entity stays flag + register, no ENTER in search.
-const ver = searchMasterWorld('Veracruz', americas.countries)
-  .find((r) => r.slug === 'mx-veracruz');
-ok(ver && !ver.route, 'Veracruz unbuilt: search carries no dead ENTER');
+const tab = searchMasterWorld('Tabasco', americas.countries)
+  .find((r) => r.slug === 'mx-tabasco');
+ok(tab && !tab.route, 'Tabasco unbuilt: search carries no dead ENTER');
 // Estado de México flag gap stays honest (no faked flag).
 const edomex = mx.admin1.find((a) => a.slug === 'mexico');
 ok(edomex && !edomex.flag && edomex.flagStatus === 'no-flag-found',
