@@ -125,11 +125,11 @@ for (const { D, slug, spawn, plotted, registered, peak, lake, airport, runway, s
 
 // Master World ENTER: only built states carry a route.
 assert.deepStrictEqual(Object.keys(BUILT_STATE_WORLDS).sort(),
-  ['arizona', 'arkansas', 'california', 'colorado', 'idaho', 'iowa',
-   'kansas', 'louisiana', 'minnesota', 'missouri', 'montana',
-   'nebraska', 'nevada', 'new-mexico', 'north-dakota', 'oklahoma',
-   'oregon', 'south-dakota', 'texas', 'utah', 'washington',
-   'wyoming']);
+  ['arizona', 'arkansas', 'california', 'colorado', 'idaho', 'illinois',
+   'indiana', 'iowa', 'kansas', 'louisiana', 'michigan', 'minnesota',
+   'missouri', 'montana', 'nebraska', 'nevada', 'new-mexico',
+   'north-dakota', 'ohio', 'oklahoma', 'oregon', 'south-dakota',
+   'texas', 'utah', 'washington', 'wisconsin', 'wyoming']);
 checks++;
 for (const st of USA_STATES) {
   if (BUILT_STATE_WORLDS[st.slug]) {
@@ -143,8 +143,8 @@ ok(stateAt(29.7604, -95.3698)?.slug === 'texas', 'stateAt Houston');
 ok(stateAt(35.4676, -97.5164)?.slug === 'oklahoma', 'stateAt Oklahoma City');
 ok(stateAt(30.2672, -97.7431)?.slug === 'texas'
   && stateAt(30.2672, -97.7431).route === '/texas', 'Texas built in batch 4');
-ok(stateAt(43.0389, -87.9065)?.slug === 'wisconsin'
-  && !stateAt(43.0389, -87.9065).route, 'Wisconsin flag-only until its batch');
+ok(stateAt(32.2988, -90.1848)?.slug === 'mississippi'
+  && !stateAt(32.2988, -90.1848).route, 'Mississippi flag-only until its batch');
 for (const [q, slug] of [['New Mexico', 'new-mexico'], ['Texas', 'texas'],
   ['Oklahoma', 'oklahoma'], ['Albuquerque', 'new-mexico'],
   ['Houston', 'texas'], ['Oklahoma City', 'oklahoma']]) {
