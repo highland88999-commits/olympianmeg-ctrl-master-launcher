@@ -13,7 +13,7 @@ create table if not exists public.master_world_bookmarks (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users (id) on delete cascade,
   kind text not null check (kind in ('saved', 'travelled')),
-  name text not null check (char_length(name) between 1 and 120),
+  name text not null check (char_length(name) between 1 and 180),
   lat double precision not null check (lat between -90 and 90),
   lon double precision not null check (lon between -180 and 180),
   span_lon double precision not null default 60
