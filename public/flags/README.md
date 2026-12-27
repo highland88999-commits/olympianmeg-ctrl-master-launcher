@@ -2387,3 +2387,627 @@ Matrouh, former Mbarara municipal) were dropped to honest gaps.
 - Uganda: Abim (no-flag-found), Adjumani (no-flag-found), Agago (no-flag-found), Alebtong (no-flag-found), Amolatar (no-flag-found), Amudat (no-flag-found), Amuria (no-flag-found), Amuru (no-flag-found), Apac (no-flag-found), Arua (no-flag-found), Budaka (no-flag-found), Bududa (no-flag-found), Bugiri (no-flag-found), Buhweju (no-flag-found), Buikwe (no-flag-found), Bukedea (no-flag-found), Bukomansimbi (no-flag-found), Bukwa (no-flag-found), Bulambuli (no-flag-found), Buliisa (no-flag-found), Bundibugyo (no-flag-found), Bushenyi (no-flag-found), Busia (no-flag-found), Butaleja (no-flag-found), Butambala (no-flag-found), Buvuma (no-flag-found), Buyende (no-flag-found), Dokolo (no-flag-found), Gulu (no-flag-found), Hoima (no-flag-found), Ibanda (no-flag-found), Iganga (no-flag-found), Isingiro (no-flag-found), Kaabong (no-flag-found), Kabale (no-flag-found), Kabarole (no-flag-found), Kaberamaido (no-flag-found), Kalangala (no-flag-found), Kaliro (no-flag-found), Kalungu (no-flag-found), Kampala (no-flag-found), Kamuli (no-flag-found), Kamwenge (no-flag-found), Kanungu (no-flag-found), Kapchorwa (no-flag-found), Kasese (no-flag-found), Katakwi (no-flag-found), Kayunga (no-flag-found), Kibale (no-flag-found), Kiboga (no-flag-found), Kibuku (no-flag-found), Kiryandongo (no-flag-found), Kitgum (no-flag-found), Koboko (no-flag-found), Kole (no-flag-found), Kotido (no-flag-found), Kumi (no-flag-found), Kween (no-flag-found), Kyankwanzi (no-flag-found), Kyegegwa (no-flag-found), Kyenjojo (no-flag-found), Lamwo (no-flag-found), Lira (no-flag-found), Luuka (no-flag-found), Luweero (no-flag-found), Lwengo (no-flag-found), Lyantonde (no-flag-found), Manafwa (no-flag-found), Maracha (no-flag-found), Masaka (no-flag-found), Masindi (no-flag-found), Mayuge (no-flag-found), Mbale (no-flag-found), Mbarara (no-flag-found), Mitooma (no-flag-found), Mityana (no-flag-found), Moroto (no-flag-found), Moyo (no-flag-found), Mpigi (no-flag-found), Mubende (no-flag-found), Mukono (no-flag-found), Nakapiripirit (no-flag-found), Nakaseke (no-flag-found), Nakasongola (no-flag-found), Namayingo (no-flag-found), Namutumba (no-flag-found), Napak (no-flag-found), Ngora (no-flag-found), Ntoroko (no-flag-found), Ntungamo (no-flag-found), Nwoya (no-flag-found), Otuke (no-flag-found), Oyam (no-flag-found), Pader (no-flag-found), Pallisa (no-flag-found), Rakai (no-flag-found), Rubirizi (no-flag-found), Rukungiri (no-flag-found), Sembabule (no-flag-found), Serere (no-flag-found), Sheema (no-flag-found), Sironko (no-flag-found), Soroti (no-flag-found), Tororo (no-flag-found), Wakiso (no-flag-found), Yumbe (no-flag-found), Zombo (no-flag-found)
 - Zambia: Central (no-flag-found), Copperbelt (no-flag-found), Eastern (no-flag-found), Luapula (no-flag-found), Lusaka (no-flag-found), Muchinga (no-flag-found), North-Western (no-flag-found), Northern (no-flag-found), Southern (no-flag-found), Western (no-flag-found)
 - Zimbabwe: Manicaland (no-flag-found), Mashonaland Central (no-flag-found), Mashonaland East (no-flag-found), Mashonaland West (no-flag-found), Masvingo (no-flag-found), Matabeleland North (no-flag-found), Matabeleland South (no-flag-found), Midlands (no-flag-found)
+## Asia batch 4 (Dec 26, 2026) — every Natural Earth Asia country/territory
+
+Wikimedia Commons, licence checked per file via Commons API extmetadata
+(found via Wikidata flag image P41, plus strict exact-title Commons search
+whose description must name the country). Coats of arms, seals, logos,
+historical/proposed/unofficial designs were rejected — they are not flags.
+Downloaded as 320 px (country) / 256 px (region) PNG renders; designs
+unaltered. Licence counts: CC BY-SA 2.5 ×1, CC BY-SA 3.0 ×39, CC BY-SA 4.0 ×36, CC0 ×10, OGL-om 1.0 ×1, Public domain ×342.
+CC BY / CC BY-SA files are credited below with artist + source link.
+Regions with no verified flag wear the country tint + label in-world —
+no flag is faked. Named gaps follow the credits.
+
+Scope: all 59 Natural Earth admin-0 features classed Asia plus Maldives
+and British Indian Ocean Territory (Natural Earth Seven seas, geographic
+Asia; BIOT was the Africa batch named exclusion, resolved here) = 61
+countries/territories. Turkey, Cyprus, Georgia, Armenia, Azerbaijan and
+Kazakhstan whole here incl. European Thrace / Kazakhstan's European part;
+Russia whole in the Europe batch, NOT duplicated. No-ISO features keep
+Natural Earth codes as layer ids (Akrotiri WSB, Dhekelia ESB, Northern
+Cyprus CYN, UN Buffer Zone CNM, Scarborough Shoal SCR, Siachen KAS,
+Spratly Islands PGA — Natural Earth names that feature Wake Island;
+label + admin-1 prove Spratly); Baikonur (KAB) and Australian Indian
+Ocean Territories (IOA) share a sovereign ISO code, so Natural Earth
+codes are their layer ids. UN Buffer Zone, Scarborough, Siachen,
+Spratly, the Sovereign Base Areas and Australian Indian Ocean
+Territories have no own/unified flag — tint + label, nothing faked
+(Christmas Island and Cocos flags are inside IOA). Disputed outlines
+are Natural Earth de facto/indeterminate, named in-world. A Wikidata id
+shared by distinct regions was never used to dress regions in one
+place's flag; historical/former flags found in audit were dropped to
+honest gaps. Admin-1 levels are as Natural Earth carries them (e.g.
+Nepal zones, Pakistan areas, Azerbaijan districts+cities).
+
+### Afghanistan
+- asia/af.png — File:Flag of the Taliban.svg (Original: Taliban Vector: Lexicon) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Taliban.svg
+
+### Armenia
+- asia/am-erevan.png — File:Flag of Yerevan.svg (City of Yerevan) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Yerevan.svg
+- asia/am.png — File:Flag of Armenia.svg (Original: Stepan Malkhasyants Vector: SKopp) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Armenia.svg
+
+### Australian Indian Ocean Territories
+- asia/ioa-christmas-island.png — File:Flag of Christmas Island.svg (Tony Couch) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Christmas_Island.svg
+- asia/ioa-cocos-keeling-islands.png — File:Flag of Australia (converted).svg (Unknown (Vector graphics image by Ian Fieggen ) (only minor code changes by uploader.)) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Australia_(converted).svg
+
+### Azerbaijan
+- asia/az-bak.png — File:Flag of Baku, Azerbaijan.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Baku,_Azerbaijan.svg
+- asia/az-yevlakh.png — File:Flag of Yevlakh.svg (GaelVector) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Yevlakh.svg
+- asia/az.png — File:Flag of Azerbaijan.svg (SKopp and others) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Azerbaijan.svg
+
+### Bahrain
+- asia/bh-al-janubiyah.png — File:Bahrain Southern Governorate Flag.svg (Benji Frugoni) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Bahrain_Southern_Governorate_Flag.svg
+- asia/bh-al-manamah.png — File:Bahrain Capital Governorate Flag.svg (Benji Frugoni) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Bahrain_Capital_Governorate_Flag.svg
+- asia/bh-al-muharraq.png — File:Muharraq Governorate Flag.png (Dalakop) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Muharraq_Governorate_Flag.png
+- asia/bh.png — File:Flag of Bahrain.svg (Source: Drawn by SKopp , rewritten by Zscout370) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bahrain.svg
+
+### Baikonur
+- asia/kab-baykonur-lease-in-qyzylorda.png — File:Флаг города Байконур.svg (Dalakop) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:%D0%A4%D0%BB%D0%B0%D0%B3_%D0%B3%D0%BE%D1%80%D0%BE%D0%B4%D0%B0_%D0%91%D0%B0%D0%B9%D0%BA%D0%BE%D0%BD%D1%83%D1%80.svg
+- asia/kab.png — File:Флаг города Байконур.svg (Dalakop) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:%D0%A4%D0%BB%D0%B0%D0%B3_%D0%B3%D0%BE%D1%80%D0%BE%D0%B4%D0%B0_%D0%91%D0%B0%D0%B9%D0%BA%D0%BE%D0%BD%D1%83%D1%80.svg
+
+### Bangladesh
+- asia/bd.png — File:Flag of Bangladesh.svg (See File history below for details.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bangladesh.svg
+
+### Bhutan
+- asia/bt.png — File:Flag of Bhutan.svg (See File history below for details.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bhutan.svg
+
+### British Indian Ocean Territory
+- asia/io-british-indian-ocean-territory.png — File:Flag of British Indian Ocean Territory.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_British_Indian_Ocean_Territory_2025.svg
+- asia/io.png — File:Flag of the Commissioner of the British Indian Ocean Territory.svg (Unknown author Unknown author) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Commissioner_of_the_British_Indian_Ocean_Territory.svg
+
+### Brunei
+- asia/bn.png — File:Flag of Brunei.svg (Nightstallion) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Brunei.svg
+
+### Cambodia
+- asia/kh.png — File:Flag of Cambodia.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Cambodia.svg
+
+### China
+- asia/cn.png — File:Flag of the People's Republic of China.svg (Zeng Liansong) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_People%27s_Republic_of_China.svg
+
+### Cyprus
+- asia/cy.png — File:Flag of Cyprus.svg (İsmet Güney , SVG by User:Vzb83~commonswiki) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Cyprus.svg
+
+### Georgia
+- asia/ge-abkhazia.png — File:Flag of Abkhazia.svg (Drawn by User:Achim1999) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Republic_of_Abkhazia.svg
+- asia/ge-ajaria.png — File:Flag of Adjara.svg (Urmas) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Adjara.svg
+- asia/ge-tbilisi.png — File:Flag of Tbilisi.svg (Tbilisi City Seal.svg : * Tbilisi City Seal.PNG : Tbilisi City Hall derivative work: Nesnad Flag of Georgian Orthodox Church.svg : Gaeser derivative work: Georg) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tbilisi.svg
+- asia/ge.png — File:Flag of Georgia.svg (Last update by MapGrid SKopp) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Georgia.svg
+
+### Hong Kong
+- asia/hk.png — File:Flag of Hong Kong.svg (Designed by Tao Ho SVG code of 24 November 2005 version copied from Open Clip Art SVG code of 20 August 2011 version by Alkari SVG code of 6 September 2021 vers) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Hong_Kong.svg
+
+### India
+- asia/in.png — File:Flag of India.svg (Government of India) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_India.svg
+
+### Indonesia
+- asia/id-aceh.png — File:Flag of Aceh, Indonesia.svg (Germenfer) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Aceh,_Indonesia.svg
+- asia/id-bali.png — File:Flag of Bali.svg (AnonyLog Gunkarta Muffin Wizard This W3C-unspecified vector image was created with Inkscape .) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bali.svg
+- asia/id-bangka-belitung.png — File:Flag of Bangka-Belitung.svg (Indonesian Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bangka-Belitung.svg
+- asia/id-banten.png — File:Flag of Banten, Indonesia.svg (Germenfer) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Banten,_Indonesia.svg
+- asia/id-bengkulu.png — File:Flag of Bengkulu.svg (Germenfer and RaFaDa20631) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bengkulu.svg
+- asia/id-gorontalo.png — File:Flag of Gorontalo.svg (Germenfer) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Gorontalo.svg
+- asia/id-jakarta-raya.png — File:Flag of Jakarta (vectorised).svg (Indonesian Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Jakarta_(vectorised).svg
+- asia/id-jambi.png — File:Flag of Jambi.svg (Indonesian Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Jambi.svg
+- asia/id-jawa-barat.png — File:Flag of West Java (vectorised).svg (Indonesian Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_West_Java_(vectorised).svg
+- asia/id-jawa-tengah.png — File:Flag of Central Java.svg (Indonesian Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Central_Java.svg
+- asia/id-jawa-timur.png — File:Flag of East Java.svg (Fred the Oyster Muffin Wizard This W3C-unspecified vector image was created with Adobe Illustrator . This W3C-unspecified vector image was created with Inkscape) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_East_Java.svg
+- asia/id-kalimantan-barat.png — File:Flag of West Kalimantan.svg (Indonesian Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_West_Kalimantan.svg
+- asia/id-kalimantan-selatan.png — File:Flag of South Kalimantan.svg (Germenfer and RaFaDa20631) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_South_Kalimantan.svg
+- asia/id-kalimantan-tengah.png — File:Flag of Central Kalimantan.svg (Germenfer and RaFaDa20631) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Central_Kalimantan.svg
+- asia/id-kalimantan-timur.png — File:Flag of East Kalimantan.svg (Mazta Muffin Wizard This W3C-unspecified vector image was created with Inkscape .) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_East_Kalimantan.svg
+- asia/id-kepulauan-riau.png — File:Flag of Riau Islands.svg (Germenfer) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Riau_Islands.svg
+- asia/id-lampung.png — File:Flag of Lampung.svg (Indonesian Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Lampung.svg
+- asia/id-maluku-utara.png — File:Flag of North Maluku.svg (Germenfer) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_North_Maluku.svg
+- asia/id-maluku.png — File:Flag of Maluku.svg (Germenfer) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Maluku.svg
+- asia/id-nusa-tenggara-barat.png — File:Flag of West Nusa Tenggara.svg (Indonesian Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_West_Nusa_Tenggara.svg
+- asia/id-nusa-tenggara-timur.png — File:Flag of East Nusa Tenggara.svg (AlexR.L. Muffin Wizard This W3C-unspecified vector image was created with Inkscape .) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_East_Nusa_Tenggara.svg
+- asia/id-papua-barat.png — File:Flag of West Papua (vectorised).svg (Indonesian Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_West_Papua_(vectorised).svg
+- asia/id-papua.png — File:Flag of Papua 2.svg (Government of Papua, Indonesia. Vector by RaFaDa20631) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Papua_2.svg
+- asia/id-riau.png — File:Flag of Riau.svg (Indonesian Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Riau.svg
+- asia/id-sulawesi-barat.png — File:Flag of West Sulawesi.svg (Germenfer) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_West_Sulawesi.svg
+- asia/id-sulawesi-selatan.png — File:Flag of South Sulawesi.svg (Indonesian Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_South_Sulawesi.svg
+- asia/id-sulawesi-tengah.png — File:Flag of Central Sulawesi.svg (Germenfer and User:RaFaDa20631) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Central_Sulawesi.svg
+- asia/id-sulawesi-tenggara.png — File:Flag of Southeast Sulawesi.svg (Indonesian Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Southeast_Sulawesi.svg
+- asia/id-sulawesi-utara.png — File:Flag of North Sulawesi.svg (Indonesian Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_North_Sulawesi.svg
+- asia/id-sumatera-barat.png — File:Flag of West Sumatra.svg (Germenfer) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_West_Sumatra.svg
+- asia/id-sumatera-selatan.png — File:Flag of South Sumatra (vectorised).svg (AlexR.L. Muffin Wizard This W3C-unspecified vector image was created with Inkscape .) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_South_Sumatra_(vectorised).svg
+- asia/id-sumatera-utara.png — File:Flag of North Sumatra.svg (Indonesian Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_North_Sumatra.svg
+- asia/id-yogyakarta.png — File:Flag of Yogyakarta.svg (Fred the Oyster Muffin Wizard This W3C-unspecified vector image was created with Adobe Illustrator . This W3C-unspecified vector image was created with Inkscape) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Yogyakarta.svg
+- asia/id.png — File:Flag of Indonesia.svg (Jayakatwang) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Indonesia.svg
+
+### Iran
+- asia/ir-west-azarbaijan.png — File:Flag of West Azerbaijan.svg (Ceyhun Tağıyev) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_West_Azerbaijan.svg
+- asia/ir.png — File:Flag of Iran.svg (SVG file: SiBr 4 Designer: Hamid Nadimi Construction: ISIRI) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Iran.svg
+
+### Iraq
+- asia/iq-at-ta-mim.png — File:Flag of Kirkuk Governorate.svg (GaelVector) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Kirkuk_Governorate.svg
+- asia/iq-ninawa.png — File:Flag of Nineveh Governorate.svg (GaelVector) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Nineveh_Governorate.svg
+- asia/iq.png — File:Flag of Iraq.svg (See File history below for details.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Iraq.svg
+
+### Israel
+- asia/il.png — File:Flag of Israel.svg (Israel Belkind and Fanny Abramovitch (original) “The Provisional Council of State Proclamation of the Flag of the State of Israel” of 25 Tishrei 5709 (28 Octobe) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Israel.svg
+
+### Japan
+- asia/jp-aichi.png — File:Flag of Aichi Prefecture.svg (en:User:Nameneko) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Aichi_Prefecture.svg
+- asia/jp-akita.png — File:Flag of Akita Prefecture.svg (Monaneko , Mike Rohsopht) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Akita_Prefecture.svg
+- asia/jp-aomori.png — File:Flag of Aomori Prefecture.svg (Monaneko) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Aomori_Prefecture.svg
+- asia/jp-chiba.png — File:Flag of Chiba Prefecture.svg (Unknown) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Chiba_Prefecture.svg
+- asia/jp-ehime.png — File:Flag of Ehime Prefecture.svg (en:User:Nameneko) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ehime_Prefecture.svg
+- asia/jp-fukui.png — File:Flag of Fukui Prefecture.svg (This logo image consists only of simple geometric shapes or text. It does not meet the threshold of originality needed for copyright protection, and is therefor) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Fukui_Prefecture.svg
+- asia/jp-fukuoka.png — File:Flag of Fukuoka Prefecture.svg (Guilherme Paula , Mike Rohsopht) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Fukuoka_Prefecture.svg
+- asia/jp-fukushima.png — File:Flag of Fukushima Prefecture.svg (Monaneko) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Fukushima_Prefecture.svg
+- asia/jp-gifu.png — File:Flag of Gifu Prefecture.svg (Fvasconcellos ( talk · contribs ). PNG version by Kzaral) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Gifu_Prefecture.svg
+- asia/jp-gunma.png — File:Flag of Gunma Prefecture.svg (Monaneko , Mike Rohsopht) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Gunma_Prefecture.svg
+- asia/jp-hiroshima.png — File:Flag of Hiroshima.svg (Kzaral (original raster), Ch1902) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Hiroshima,_Hiroshima.svg
+- asia/jp-hokkaido.png — File:Flag of Hokkaido Prefecture.svg (Monaneko) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Hokkaido_Prefecture.svg
+- asia/jp-hyogo.png — File:Flag of Hyogo Prefecture.svg (Guilherme Paula and Maanshen) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Hyogo_Prefecture.svg
+- asia/jp-ibaraki.png — File:Flag of Ibaraki Prefecture.svg (Monaneko) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ibaraki_Prefecture.svg
+- asia/jp-ishikawa.png — File:Flag of Ishikawa Prefecture.svg (Kzaral) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ishikawa_Prefecture.svg
+- asia/jp-iwate.png — File:Flag of Iwate Prefecture.svg (Original: Unknown author Vector: Monaneko , Zscout370, Mike Rohsopht) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Iwate_Prefecture.svg
+- asia/jp-kagawa.png — File:Flag of Kagawa Prefecture.svg (Zscout370 , Mike Rohsopht) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Kagawa_Prefecture.svg
+- asia/jp-kagoshima.png — File:Flag of Kagoshima Prefecture.svg (Guilherme Paula , Mike Rohsopht) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kagoshima_Prefecture.svg
+- asia/jp-kanagawa.png — File:Flag of Kanagawa Prefecture.svg (Monaneko , Mike Rohsopht) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kanagawa_Prefecture.svg
+- asia/jp-kochi.png — File:Flag of Kochi Prefecture.svg (Kochi prefecture administration Vectorized by Mike Rohsopht) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kochi_Prefecture.svg
+- asia/jp-kumamoto.png — File:Flag of Kumamoto Prefecture.svg (Kzaral , Xeror) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kumamoto_Prefecture.svg
+- asia/jp-kyoto.png — File:Flag of Kyoto Prefecture.svg (Emblem of Kyoto Prefecture.svg by Mike Rohsopht Flag of Kyoto Prefecture.png by Machina in the Deep-Blue Sea (based on a work by Shane Markle ) This derivative ) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kyoto_Prefecture.svg
+- asia/jp-mie.png — File:Flag of Mie Prefecture.svg (NalesnikLD , Mike Rohsopht) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Mie_Prefecture.svg
+- asia/jp-miyagi.png — File:Flag of Miyagi Prefecture.svg (Monaneko , Mike Rohsopht) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Miyagi_Prefecture.svg
+- asia/jp-miyazaki.png — File:Flag of Miyazaki Prefecture.svg (Ninane at nl.wikipedia) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Miyazaki_Prefecture.svg
+- asia/jp-nagano.png — File:Flag of Nagano Prefecture.svg (Unknown) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Nagano_Prefecture.svg
+- asia/jp-nagasaki.png — File:Flag of Nagasaki Prefecture.svg (Original: Unknown author Vector: Alex Tora) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Nagasaki_Prefecture.svg
+- asia/jp-nara.png — File:Flag of Nara Prefecture.svg (Original: PRiMENON Vector: Wrightbus) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Nara_Prefecture.svg
+- asia/jp-niigata.png — File:Flag of Niigata Prefecture.svg (UnreifeKirsche , Mike Rohsopht) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Niigata_Prefecture.svg
+- asia/jp-oita.png — File:Flag of Oita Prefecture.svg (Guilherme Paula , Mike Rohsopht) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Oita_Prefecture.svg
+- asia/jp-okayama.png — File:Flag of Okayama Prefecture.svg (Kzaral) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Okayama_Prefecture.svg
+- asia/jp-okinawa.png — File:Flag of Okinawa Prefecture.svg (Zach Harden ( Zscout370 ) Optimized by Wrightbus) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Okinawa_Prefecture.svg
+- asia/jp-osaka.png — File:Flag of Osaka Prefecture.svg (Shane Markle ( OsgoodeLawyer ) , Mike Rohsopht) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Osaka_Prefecture.svg
+- asia/jp-saga.png — File:Flag of Saga Prefecture.svg (Guilherme Paula , Mike Rohsopht) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Saga_Prefecture.svg
+- asia/jp-saitama.png — File:Flag of Saitama Prefecture.svg (Monaneko , Xeror , Mike Rohsopht) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Saitama_Prefecture.svg
+- asia/jp-shiga.png — File:Flag of Shiga Prefecture.svg (Mike Rohsopht) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Shiga_Prefecture.svg
+- asia/jp-shimane.png — File:Flag of Shimane Prefecture.svg (Guilherme Paula , Mike Rohsopht Insignia This image shows a flag , a coat of arms , a seal or some other official insignia . The use of such symbols is restrict) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Shimane_Prefecture.svg
+- asia/jp-shizuoka.png — File:Flag of Shizuoka Prefecture.svg (Mike Rohsopht Insignia This image shows a flag , a coat of arms , a seal or some other official insignia . The use of such symbols is restricted in many countri) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Shizuoka_Prefecture.svg
+- asia/jp-tochigi.png — File:Flag of Tochigi Prefecture.svg (Monaneko , Mike Rohsopht) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tochigi_Prefecture.svg
+- asia/jp-tokushima.png — File:Flag of Tokushima Prefecture.svg (Guilherme Paula , Mike Rohsopht Insignia This image shows a flag , a coat of arms , a seal or some other official insignia . The use of such symbols is restrict) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tokushima_Prefecture.svg
+- asia/jp-tokyo.png — File:Flag of Tokyo Metropolis.svg (Original: Unknown Vector: Zscout370) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tokyo_Metropolis.svg
+- asia/jp-tottori.png — File:Flag of Tottori Prefecture.svg (Guilherme Paula , Mike Rohsopht Insignia This image shows a flag , a coat of arms , a seal or some other official insignia . The use of such symbols is restrict) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tottori_Prefecture.svg
+- asia/jp-toyama.png — File:Flag of Toyama Prefecture.svg (Guilherme Paula and Maanshen) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Toyama_Prefecture.svg
+- asia/jp-wakayama.png — File:Flag of Wakayama Prefecture.svg (PRiMENON , Zscout370 , Mike Rohsopht) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Wakayama_Prefecture.svg
+- asia/jp-yamagata.png — File:Flag of Yamagata Prefecture.svg (Zscout370) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Yamagata_Prefecture.svg
+- asia/jp-yamaguchi.png — File:Flag of Yamaguchi Prefecture.svg (Alex Tora , Mike Rohsopht) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Yamaguchi_Prefecture.svg
+- asia/jp-yamanashi.png — File:Flag of Yamanashi Prefecture.svg (UnreifeKirsche , Mike Rohsopht) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Yamanashi_Prefecture.svg
+- asia/jp.png — File:Flag of Japan.svg (Various) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Japan.svg
+
+### Jordan
+- asia/jo.png — File:Flag of Jordan.svg (Unknown) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Jordan.svg
+
+### Kazakhstan
+- asia/kz-almaty-city.png — File:Flag of Almaty.svg (Leonid 2) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Almaty.svg
+- asia/kz-almaty.png — File:Flag of Almaty Region.svg (Almaty Region) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Almaty_Region.svg
+- asia/kz-astana.png — File:Flag of Nur-Sultan, Kazakhstan.svg (HapHaxion) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Nur-Sultan,_Kazakhstan.svg
+- asia/kz-atyrau.png — File:Flag of Atyrau, Kazakhstan.svg (Jelican9) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Atyrau,_Kazakhstan.svg
+- asia/kz-east-kazakhstan.png — File:Flag of East Kazakhstan Province.svg (GaelVector) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_East_Kazakhstan_Province.svg
+- asia/kz-pavlodar.png — File:Flag of Pavlodar.svg (Leonid 2) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Pavlodar.svg
+- asia/kz-qaraghandy.png — File:Flag of Karagandy Oblast.svg (Jelican9) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Karagandy_Oblast.svg
+- asia/kz-qyzylorda.png — File:Flag Kyzylorda Oblast.jpg (Dzhalina) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_Kyzylorda_Oblast.jpg
+- asia/kz.png — File:Flag of Kazakhstan.svg (Shaken Niyazbekop) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kazakhstan.svg
+
+### Kuwait
+- asia/kw.png — File:Flag of Kuwait.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kuwait.svg
+
+### Kyrgyzstan
+- asia/kg-batken.png — File:Batken obl flag.svg (Leonid) — Public domain — https://commons.wikimedia.org/wiki/File:Batken_obl_flag.svg
+- asia/kg-bishkek.png — File:Flag of Bishkek.svg (Leonid 2) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bishkek.svg
+- asia/kg-chuy.png — File:Flag of Chuy Province.svg (Leonid 2) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Chuy_Province.svg
+- asia/kg-jalal-abad.png — File:Flag of Jalal-Abad Region.svg (Mirlan Junusaliev; svg by User:Zscout370) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Jalal-Abad_Region.svg
+- asia/kg-naryn.png — File:Naryn obl flag.svg (Leonid) — Public domain — https://commons.wikimedia.org/wiki/File:Naryn_obl_flag.svg
+- asia/kg-osh.png — File:Flag of Osh.svg (Leonid 2) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Osh.svg
+- asia/kg-talas.png — File:Flag of Talas Province Kyrgyzstan.svg (Leonid 2) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Talas_Province_Kyrgyzstan.svg
+- asia/kg-ysyk-kol.png — File:Flag of Issyk-Kul Region.svg (E. Sakeev) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Issyk-Kul_Region.svg
+- asia/kg.png — File:Flag of Kyrgyzstan.svg (Shakiev N.T., Primov U.B.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kyrgyzstan.svg
+
+### Laos
+- asia/la-vientiane.png — File:Flag of Vientiane, Laos.svg (Yupekosi) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Vientiane,_Laos.svg
+- asia/la.png — File:Flag of Laos.svg (SKopp) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Laos.svg
+
+### Lebanon
+- asia/lb-beirut.png — File:Flag of Beirut.svg (SCHW) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Beirut.svg
+- asia/lb.png — File:Flag of Lebanon.svg (Henri Pharaon) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Lebanon.svg
+
+### Macau
+- asia/mo-macau.png — File:Flag of Macau.svg (see File history) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Macau.svg
+- asia/mo.png — File:Flag of Macau.svg (see File history) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Macau.svg
+
+### Malaysia
+- asia/my-johor.png — File:Flag of Johor.svg (Mrmw , Mike Rohsopht) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Johor.svg
+- asia/my-kedah.png — File:Flag of Kedah.svg (Bukhrin at English Wikipedia) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kedah.svg
+- asia/my-kelantan.png — File:Flag of Kelantan.svg (Mysid) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Kelantan.svg
+- asia/my-kuala-lumpur.png — File:Flag of Kuala Lumpur, Malaysia.svg (No machine-readable author provided. Zscout370 assumed (based on copyright claims).) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kuala_Lumpur,_Malaysia.svg
+- asia/my-labuan.png — File:Flag of Labuan.svg (Stefan Fussan) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Labuan.svg
+- asia/my-melaka.png — File:Flag of Malacca.svg (User Mysid on en.wikipedia) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Malacca.svg
+- asia/my-negeri-sembilan.png — File:Flag of Negeri Sembilan.svg (Himasaram) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Negeri_Sembilan.svg
+- asia/my-pahang.png — File:Flag of Pahang.svg (No machine-readable author provided. Urmas assumed (based on copyright claims).) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Pahang.svg
+- asia/my-perak.png — File:Flag of Perak.svg (No machine-readable author provided. Urmas assumed (based on copyright claims).) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Perak.svg
+- asia/my-perlis.png — File:Flag of Perlis.svg (No machine-readable author provided. Urmas assumed (based on copyright claims).) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Perlis.svg
+- asia/my-pulau-pinang.png — File:Flag of Penang (Malaysia).svg (Original designer of the flag is unknown.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Penang_(Malaysia).svg
+- asia/my-putrajaya.png — File:Flag of Putrajaya.svg (This vector image includes elements that have been taken or adapted from this file:) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Putrajaya.svg
+- asia/my-sabah.png — File:Flag of Sabah.svg (Mysid) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Sabah.svg
+- asia/my-sarawak.png — File:Flag of Sarawak.svg (Matthew A. Lockhart) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Sarawak.svg
+- asia/my-selangor.png — File:Flag of Selangor.svg (Mysid) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Selangor.svg
+- asia/my-terengganu.png — File:Flag of Terengganu.svg (Drawn by Mysid .) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Terengganu.svg
+- asia/my.png — File:Flag of Malaysia.svg (MapGrid (old version SKopp , Zscout370 and Ranking Update )) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Malaysia.svg
+
+### Maldives
+- asia/mv.png — File:Flag of Maldives.svg (See File history , below, for details.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Maldives.svg
+
+### Mongolia
+- asia/mn-arhangay.png — File:Mn flag arkhangai aimag 2014.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Mn_flag_arkhangai_aimag_2014.svg
+- asia/mn-bayan-olgiy.png — File:Mn flag bayan olgiy aymag.svg (User:Latebird) — Public domain — https://commons.wikimedia.org/wiki/File:Mn_flag_bayan_olgiy_aymag.svg
+- asia/mn-bayanhongor.png — File:Mn flag bayankhongor aymag.png (ulsuud@yahoo.com) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Mn_flag_bayankhongor_aymag.png
+- asia/mn-bulgan.png — File:Mn flag bulgan aimag.svg (Latebird) — Public domain — https://commons.wikimedia.org/wiki/File:Mn_flag_bulgan_aimag.svg
+- asia/mn-darhan-uul.png — File:Mn flag darkhan uul aymag.svg (User:Latebird) — Public domain — https://commons.wikimedia.org/wiki/File:Mn_flag_darkhan_uul_aymag.svg
+- asia/mn-dornod.png — File:Mn flag dornod aimag 2001.svg (Latebird) — Public domain — https://commons.wikimedia.org/wiki/File:Mn_flag_dornod_aimag_2001.svg
+- asia/mn-dornogovi.png — File:Mn flag dornogovi aimag 2011.svg (Latebird) — Public domain — https://commons.wikimedia.org/wiki/File:Mn_flag_dornogovi_aimag_2011.svg
+- asia/mn-dundgovi.png — File:Mn flag dundgovi aimag.svg (User:Latebird) — Public domain — https://commons.wikimedia.org/wiki/File:Mn_flag_dundgovi_aimag.svg
+- asia/mn-dzavhan.png — File:Mn flag zavkhan aimag.svg (Latebird) — Public domain — https://commons.wikimedia.org/wiki/File:Mn_flag_zavkhan_aimag.svg
+- asia/mn-govi-altay.png — File:Mn flag govi-altai aimag 2011.svg (User:Latebird) — Public domain — https://commons.wikimedia.org/wiki/File:Mn_flag_govi-altai_aimag_2011.svg
+- asia/mn-govi-sumber.png — File:Mn flag govisümber aimag.svg (User:Latebird) — Public domain — https://commons.wikimedia.org/wiki/File:Mn_flag_govis%C3%BCmber_aimag.svg
+- asia/mn-hentiy.png — File:Khentii aimag Flag.svg (Dalakop) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Khentii_aimag_Flag.svg
+- asia/mn-hovd.png — File:Flag of Khovd Aimag (since 2014).svg (Latebird) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Khovd_Aimag_(since_2014).svg
+- asia/mn-hovsgol.png — File:Mn flag khövsgöl aimag 2014.svg (Latebird) — Public domain — https://commons.wikimedia.org/wiki/File:Mn_flag_kh%C3%B6vsg%C3%B6l_aimag_2014.svg
+- asia/mn-omnogovi.png — File:Mn flag ömnögovi aimag 2011.svg (User:Latebird) — Public domain — https://commons.wikimedia.org/wiki/File:Mn_flag_%C3%B6mn%C3%B6govi_aimag_2011.svg
+- asia/mn-orhon.png — File:Orkhon Aimag Flag.svg (Dalakop) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Orkhon_Aimag_Flag.svg
+- asia/mn-ovorhangay.png — File:Mn flag Ovurhangai aymag.svg (Erkin2008) — Public domain — https://commons.wikimedia.org/wiki/File:Mn_flag_Ovurhangai_aymag.svg
+- asia/mn-selenge.png — File:Mn flag selenge aimag 1999.svg (Latebird) — Public domain — https://commons.wikimedia.org/wiki/File:Mn_flag_selenge_aimag_1999.svg
+- asia/mn-suhbaatar.png — File:Mn flag sükhbaatar aimag.svg (User:Latebird) — Public domain — https://commons.wikimedia.org/wiki/File:Mn_flag_s%C3%BCkhbaatar_aimag.svg
+- asia/mn-tov.png — File:Tov aymag flag.svg (ArnoldPlaton) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Tov_aymag_flag.svg
+- asia/mn-ulaanbaatar.png — File:Flag of Ulaanbaatar, Mongolia.svg (Original work by Honored Artist of Mongolia R.Lkhamsuren, faithful reproduction by User:Saruul 04) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ulaanbaatar,_Mongolia.svg
+- asia/mn-uvs.png — File:Uvs Aimag Flag.svg (Dalakop) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Uvs_Aimag_Flag.svg
+- asia/mn.png — File:Flag of Mongolia.svg (See File history below for details.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Mongolia.svg
+
+### Myanmar
+- asia/mm-ayeyarwady.png — File:Flag of Ayeyarwady Region.svg (EmeraldRange) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Ayeyarwady_Region.svg
+- asia/mm-bago.png — File:Flag of Bago Region.png (Government of Myanmar) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bago_Region.png
+- asia/mm-chin.png — File:Flag of Chin State.svg (Flag_of_Chin_State.png : Jolle derivative work: - Begoon (Talk)) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Chin_State.svg
+- asia/mm-kachin.png — File:Flag of Kachin State.svg (Original: Unknown Vector: UnreifeKirsche) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kachin_State.svg
+- asia/mm-kayah.png — File:Flag of Kayah State.svg (Flag_of_Kayah_State.png : Jolle derivative work: - Begoon (Talk)) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kayah_State.svg
+- asia/mm-kayin.png — File:Flag of Kayin State.svg (Jolle) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kayin_State.svg
+- asia/mm-magway.png — File:Flag of Magway Division.svg (Stefan Fussan on Commons under DerFussi) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Magway_Division.svg
+- asia/mm-mandalay.png — File:Flag of Mandalay Region.svg (Albert Poliakoff) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Mandalay_Region.svg
+- asia/mm-mon.png — File:Flag of Mon State (2018).svg (Ninjastrikers) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Mon_State_(2018).svg
+- asia/mm-rakhine.png — File:Flag of Rakhine.svg (Stefan Fussan) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Rakhine.svg
+- asia/mm-sagaing.png — File:Flag of Sagaing Region (2019).svg (Ninjastrikers) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Sagaing_Region_(2019).svg
+- asia/mm-shan.png — File:Flag of Shan State.svg (derivative work from Flag of Myanmar.svg) — CC BY-SA 2.5 — https://commons.wikimedia.org/wiki/File:Flag_of_Shan_State.svg
+- asia/mm-tanintharyi.png — File:Flag of Tanintharyi Region.svg (EmeraldRange) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tanintharyi_Region.svg
+- asia/mm-yangon.png — File:Flag of Yangon Region.svg (Albert Poliakoff) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Yangon_Region.svg
+- asia/mm.png — File:Flag of Myanmar.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Myanmar.svg
+
+### Nepal
+- asia/np.png — File:Flag of Nepal.svg (Drawn by Pumbaa80 , Achim1999) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Nepal.svg
+
+### North Korea
+- asia/kp.png — File:Flag of North Korea (Naenara Oct 2026).svg (Original: Government of North Korea Vector: Victor Bing) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_North_Korea_(2026%E2%80%93present).svg
+
+### Northern Cyprus
+- asia/cyn-northern-cyprus.png — File:Flag of Northern Cyprus.svg (See File History , below for details.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Turkish_Republic_of_Northern_Cyprus.svg
+- asia/cyn.png — File:Flag of the Turkish Republic of Northern Cyprus.svg (See File History , below for details.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Turkish_Republic_of_Northern_Cyprus.svg
+
+### Oman
+- asia/om-muscat.png — File:Flag of Muscat.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Muscat.svg
+- asia/om.png — File:Flag of Oman.svg (See File history below for details.) — OGL-om 1.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Oman.svg
+
+### Pakistan
+- asia/pk-azad-kashmir.png — File:Flag of Azad Kashmir.svg (Himasaram) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Azad_Kashmir.svg
+- asia/pk-baluchistan.png — File:Flag of Balochistan.svg (Baba66) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Balochistan.svg
+- asia/pk-f-a-t-a.png — File:Flag of FATA.svg (MS05L) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_FATA.svg
+- asia/pk-k-p.png — File:Flag of Khyber Pakhtunkhwa.svg (Original uploader was Pahari Sahib at en.wikipedia) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Khyber_Pakhtunkhwa.svg
+- asia/pk-punjab.png — File:Flag of Punjab.svg (Coat_of_arms_of_Punjab.svg : * Pk)punjab.gif : Original uploader was Jolle at es.wikipedia derivative work: MS05L) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Punjab.svg
+- asia/pk-sind.png — File:Flag of Sindh.svg (User:Baba66) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Sindh.svg
+- asia/pk.png — File:Flag of Pakistan.svg (User:Zscout370) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Pakistan.svg
+
+### Palestine
+- asia/ps.png — File:Flag of Palestine.svg (Orionist , previous versions by Makaristos , Mysid , etc.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Palestine.svg
+
+### Philippines
+- asia/ph-abra.png — File:Vlag Fil Abra.gif (The original uploader was Ninane at Dutch Wikipedia .) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Vlag_Fil_Abra.gif
+- asia/ph-agusan-del-norte.png — File:Vlag Fil AgusandelNorte.gif (The original uploader was Ninane at Dutch Wikipedia .) — Public domain — https://commons.wikimedia.org/wiki/File:Vlag_Fil_AgusandelNorte.gif
+- asia/ph-agusan-del-sur.png — File:PH-AGS Flag.png (Provincial Government of Agusan del Sur) — Public domain — https://commons.wikimedia.org/wiki/File:PH-AGS_Flag.png
+- asia/ph-aklan.png — File:PH-AKL Flag.png (Provincial Government of Aklan) — Public domain — https://commons.wikimedia.org/wiki/File:PH-AKL_Flag.png
+- asia/ph-albay.png — File:Vlag Fil Albay.gif (The original uploader was Ninane at Dutch Wikipedia .) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Vlag_Fil_Albay.gif
+- asia/ph-antique.png — File:Vlag Fil Antique.gif (Original uploader was Ninane at nl.wikipedia) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Vlag_Fil_Antique.gif
+- asia/ph-aurora.png — File:Vlag Fil Aurora.gif (The original uploader was Ninane at Dutch Wikipedia .) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Vlag_Fil_Aurora.gif
+- asia/ph-basilan.png — File:Flag of Basilan.svg (Baselle) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Basilan.svg
+- asia/ph-bataan.png — File:Bataan Flag.png (Provincial Government of Bataan) — Public domain — https://commons.wikimedia.org/wiki/File:Bataan_Flag.png
+- asia/ph-batanes.png — File:Flag of Batanes.svg (Provincial Government of Batanes) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Batanes.svg
+- asia/ph-batangas.png — File:Vlag Fil Batangas.gif (The original uploader was Ninane at Dutch Wikipedia .) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Vlag_Fil_Batangas.gif
+- asia/ph-benguet.png — File:PH-BEN Flag.png (Provincial Government of Benguet) — Public domain — https://commons.wikimedia.org/wiki/File:PH-BEN_Flag.png
+- asia/ph-biliran.png — File:Biliran Flag.png (Brad-XXVII) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Biliran_Flag.png
+- asia/ph-bohol.png — File:Flag of Bohol Province, Philippines.svg (The original uploader was Zscout370 at English Wikipedia .) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Bohol_Province,_Philippines.svg
+- asia/ph-bukidnon.png — File:Vlag Fil Bukidnon.gif (The original uploader was Ninane at Dutch Wikipedia .) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Vlag_Fil_Bukidnon.gif
+- asia/ph-bulacan.png — File:PH-BUL Flag.png (Provincial Government of Bulacan) — Public domain — https://commons.wikimedia.org/wiki/File:PH-BUL_Flag.png
+- asia/ph-cagayan.png — File:Flag of Cagayan.svg (Dd2135) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Cagayan.svg
+- asia/ph-camarines-norte.png — File:Vlag Fil CamarinesNorte.gif (The original uploader was Ninane at Dutch Wikipedia .) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Vlag_Fil_CamarinesNorte.gif
+- asia/ph-camarines-sur.png — File:Vlag Fil CamarinesSur.gif (Original uploader was Ninane at nl.wikipedia) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Vlag_Fil_CamarinesSur.gif
+- asia/ph-camiguin.png — File:PH-CAM Flag.png (Provincial Government of Camiguin) — Public domain — https://commons.wikimedia.org/wiki/File:PH-CAM_Flag.png
+- asia/ph-catanduanes.png — File:PH-CAT Flag.png (Provincial Government of Catanduanes) — Public domain — https://commons.wikimedia.org/wiki/File:PH-CAT_Flag.png
+- asia/ph-cavite.png — File:PH-CAV Flag.png (Brad-XXVII) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:PH-CAV_Flag.png
+- asia/ph-cebu.png — File:Flag of Cebu (province).svg (Cebu Provincial Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Cebu_(province).svg
+- asia/ph-compostela-valley.png — File:Davao De Oro Flag.jpg (Provincial Government of Davao de Oro) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Davao_De_Oro_Flag.jpg
+- asia/ph-cotabato.png — File:PH-NCO Flag.png (Provincial Government of Cotabato) — Public domain — https://commons.wikimedia.org/wiki/File:PH-NCO_Flag.png
+- asia/ph-davao-del-norte.png — File:PH-DAV Flag.png (Provincial Government of Davao del Norte) — Public domain — https://commons.wikimedia.org/wiki/File:PH-DAV_Flag.png
+- asia/ph-davao-del-sur.png — File:Vlag Fil DavaodelSur.gif (The original uploader was Ninane at Dutch Wikipedia .) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Vlag_Fil_DavaodelSur.gif
+- asia/ph-davao-oriental.png — File:Flag of Davao Oriental.svg (Provincial Government of Davao Oriental) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Davao_Oriental.svg
+- asia/ph-eastern-samar.png — File:Eastern Samar Flag.png (Brad-XXVII) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Eastern_Samar_Flag.png
+- asia/ph-guimaras.png — File:PH-GUI Flag.png (Brad-XIIVII) — Public domain — https://commons.wikimedia.org/wiki/File:PH-GUI_Flag.png
+- asia/ph-ifugao.png — File:PH-IFU Flag.png (Provincial Government of Ifugao) — Public domain — https://commons.wikimedia.org/wiki/File:PH-IFU_Flag.png
+- asia/ph-ilocos-norte.png — File:Vlag Fil IlocosNorte.gif (The original uploader was Ninane at Dutch Wikipedia .) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Vlag_Fil_IlocosNorte.gif
+- asia/ph-ilocos-sur.png — File:PH-ILS Flag.png (Provincial Government of Ilocos Sur) — Public domain — https://commons.wikimedia.org/wiki/File:PH-ILS_Flag.png
+- asia/ph-iloilo-2.png — File:Flag of the Province of Iloilo.svg (Province of Iloilo) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Iloilo.svg
+- asia/ph-isabela.png — File:PH-ISA Flag.png (Provincial Government of Isabela) — Public domain — https://commons.wikimedia.org/wiki/File:PH-ISA_Flag.png
+- asia/ph-kalinga.png — File:PH-KAL Flag.png (Provincial Government of Kalinga) — Public domain — https://commons.wikimedia.org/wiki/File:PH-KAL_Flag.png
+- asia/ph-la-union.png — File:PH-LUN Flag.png (Provincial Government of La Union) — Public domain — https://commons.wikimedia.org/wiki/File:PH-LUN_Flag.png
+- asia/ph-laguna.png — File:PH-LAG Flag.png (Provincial Government of Laguna) — Public domain — https://commons.wikimedia.org/wiki/File:PH-LAG_Flag.png
+- asia/ph-lanao-del-norte.png — File:PH-LAN Flag.png (Provincial Government of Lanao del Norte) — Public domain — https://commons.wikimedia.org/wiki/File:PH-LAN_Flag.png
+- asia/ph-lanao-del-sur.png — File:PH-LAS Flag.png (Provincial Government of Lanao del Sur) — Public domain — https://commons.wikimedia.org/wiki/File:PH-LAS_Flag.png
+- asia/ph-leyte.png — File:Leyte Flag.png (Brad-XXVII) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Leyte_Flag.png
+- asia/ph-maguindanao.png — File:Flag of Maguindanao (province).svg (Provincial Government of Maguindanao) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Maguindanao_(province).svg
+- asia/ph-manila.png — File:Flag of Manila.svg (Own work by Philtro ( file log )) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Manila.svg
+- asia/ph-marinduque.png — File:PH-MAD Flag.png (Brad-XXVII) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:PH-MAD_Flag.png
+- asia/ph-masbate.png — File:PH-MAS Flag.png (Brad-XXVII) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:PH-MAS_Flag.png
+- asia/ph-mindoro-occidental.png — File:Occ. Mindoro Flag.png (Provincial Government of Occidental Mindoro) — Public domain — https://commons.wikimedia.org/wiki/File:Occ._Mindoro_Flag.png
+- asia/ph-mindoro-oriental.png — File:Orien. Mindoro Flag.png (Brad-XXVII) — Public domain — https://commons.wikimedia.org/wiki/File:Orien._Mindoro_Flag.png
+- asia/ph-misamis-occidental.png — File:Flag of Misamis Occidental.svg (Provincial Government of Misamis Occidental and the National Historical Commission of the Philippines) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Misamis_Occidental.svg
+- asia/ph-misamis-oriental.png — File:PH-MSR Flag.png (Brad-XXVII) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:PH-MSR_Flag.png
+- asia/ph-mountain-province.png — File:Flag of Mountain Province.png (Mountain Province Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Mountain_Province.png
+- asia/ph-negros-occidental.png — File:PH-NEC Flag.png (Brad-XXVII) — Public domain — https://commons.wikimedia.org/wiki/File:PH-NEC_Flag.png
+- asia/ph-negros-oriental.png — File:PH-NER Flag.png (Brad-XXVII) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:PH-NER_Flag.png
+- asia/ph-northern-samar.png — File:PH-NSA Flag.png (Brad-XXVII) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:PH-NSA_Flag.png
+- asia/ph-nueva-ecija.png — File:Vlag Fil NuevaEcija.gif (The original uploader was Ninane at Dutch Wikipedia .) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Vlag_Fil_NuevaEcija.gif
+- asia/ph-nueva-vizcaya.png — File:PH-NUV Flag.png (Brad-XIIVII) — Public domain — https://commons.wikimedia.org/wiki/File:PH-NUV_Flag.png
+- asia/ph-palawan.png — File:Flag of Palawan, Philippines.svg (ヒッパソス) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Palawan,_Philippines.svg
+- asia/ph-pampanga.png — File:Pampanga Flag.png (Provincial Government of Pampanga) — Public domain — https://commons.wikimedia.org/wiki/File:Pampanga_Flag.png
+- asia/ph-pangasinan.png — File:Flag of Pangasinan.svg (Provincial Government of Pangasinan and the National Historical Commission of the Philippines) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Pangasinan.svg
+- asia/ph-pateros.png — File:Flag of Pateros.svg (Local Government Unit of Pateros, Philippines) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Pateros.svg
+- asia/ph-puerto-princesa.png — File:Flag of Puerto Princesa.svg (Puerto Princesa) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Puerto_Princesa.svg
+- asia/ph-quezon.png — File:Quezon Flag.png (Brad-XXVII) — Public domain — https://commons.wikimedia.org/wiki/File:Quezon_Flag.png
+- asia/ph-quirino.png — File:Quirino flag.png (Brad-XXVII) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Quirino_flag.png
+- asia/ph-rizal.png — File:Rizal Flag.png (Brad-XXVII) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Rizal_Flag.png
+- asia/ph-romblon.png — File:PH-ROM Flag.png (Brad-XXVII) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:PH-ROM_Flag.png
+- asia/ph-samar.png — File:Vlag Fil Samar.gif (The original uploader was Ninane at Dutch Wikipedia .) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Vlag_Fil_Samar.gif
+- asia/ph-sarangani.png — File:Flag of Sarangani.png (Province of Sarangani This raster image was created with Microsoft Paint .) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Sarangani.png
+- asia/ph-siquijor.png — File:Siquijor Flag.png (Brad-XXVII) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Siquijor_Flag.png
+- asia/ph-sorsogon.png — File:PH-SOR Flag 2.png (Provincial Government of Sorsogon) — Public domain — https://commons.wikimedia.org/wiki/File:PH-SOR_Flag_2.png
+- asia/ph-south-cotabato.png — File:South Cotabato Flag.png (Brad-XXVII) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:South_Cotabato_Flag.png
+- asia/ph-southern-leyte.png — File:Southern Leyte.gif (Provincial Government of Southern Leyte , Philippines .) — Public domain — https://commons.wikimedia.org/wiki/File:Southern_Leyte.gif
+- asia/ph-sultan-kudarat.png — File:Sultan Kudarat Flag.png (Brad-XXVII This raster image was created with Microsoft Paint .) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Sultan_Kudarat_Flag.png
+- asia/ph-sulu.png — File:Flag of Sulu.svg (Provincial Government of Sulu and the National Historical Commission of the Philippines) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Sulu.svg
+- asia/ph-surigao-del-norte.png — File:PH-DIN Flag.png (Brad-XIIVII) — Public domain — https://commons.wikimedia.org/wiki/File:PH-DIN_Flag.png
+- asia/ph-surigao-del-sur.png — File:Vlag Fil SurigaodelSur.gif (The original uploader was Ninane at Dutch Wikipedia .) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Vlag_Fil_SurigaodelSur.gif
+- asia/ph-tarlac.png — File:Flag of the Province of Tarlac.svg (Provincial Government of Tarlac , Philippines .) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Tarlac.svg
+- asia/ph-tawi-tawi.png — File:Tawi-Tawi Flag.png (Brad-XXVII) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Tawi-Tawi_Flag.png
+- asia/ph-zambales.png — File:Zambales Flag.png (Brad-XXVII) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Zambales_Flag.png
+- asia/ph-zamboanga-del-norte.png — File:Zamboanga del Norte Flag.png (Brad-XXVII) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Zamboanga_del_Norte_Flag.png
+- asia/ph-zamboanga-del-sur.png — File:Zamboanga del Sur gov. Flag.png (Brad-XXVII) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Zamboanga_del_Sur_gov._Flag.png
+- asia/ph-zamboanga-sibugay.png — File:Zamboanga Sibugay Flag.png (Provincial Government of Zamboanga Sibugay) — Public domain — https://commons.wikimedia.org/wiki/File:Zamboanga_Sibugay_Flag.png
+- asia/ph.png — File:Flag of the Philippines.svg (See File history below for details.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Philippines.svg
+
+### Qatar
+- asia/qa.png — File:Flag of Qatar.svg (See File history below for details.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Qatar.svg
+
+### Saudi Arabia
+- asia/sa-ash-sharqiyah.png — File:Flag of Ash Sharqiyah.svg (No machine-readable author provided. Lexicon assumed (based on copyright claims).) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Ash_Sharqiyah.svg
+- asia/sa.png — File:Flag of Saudi Arabia.svg (The Shura Council) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Saudi_Arabia.svg
+
+### Singapore
+- asia/sg.png — File:Flag of Singapore.svg (Original: Government of Singapore Vector: Zscout370) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Singapore.svg
+
+### South Korea
+- asia/kr-busan.png — File:Flag of Busan (2023).svg (Daejeon Metropolitan Government. Replica (this file) made by D6283) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Busan_(2023).svg
+- asia/kr-daegu.png — File:Flag of Daegu.svg (Daegu Metropolitan Government. Replica (this file) made by User:D6283) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Daegu.svg
+- asia/kr-daejeon.png — File:Flag of Daejeon.svg (Daejeon Metropolitan Government. Replica (this file) made by User:D6283) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Daejeon.svg
+- asia/kr-gangwon.png — File:Flag of Gangwon State.svg (Gangwon State Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Gangwon_State.svg
+- asia/kr-gwangju.png — File:Flag of Gwangju.svg (Gwangju Metropolitan Government. Replica (this file) made by User:D6283) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Gwangju.svg
+- asia/kr-gyeonggi.png — File:Flag of Gyeonggi Province.svg (Gyeonggi Province Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Gyeonggi_Province.svg
+- asia/kr-incheon.png — File:Flag of Incheon.svg (Incheon Metropolitan Government. Replica (this file) made by D6283) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Incheon.svg
+- asia/kr-jeju.png — File:Flag of Jeju Province.svg (Jeju Province Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Jeju_Province.svg
+- asia/kr-north-chungcheong.png — File:Flag of North Chungcheong Province.svg (North Chungcheong Province Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_North_Chungcheong_Province.svg
+- asia/kr-north-gyeongsang.png — File:Flag of North Gyeongsang Province.svg (North Gyeongsang Province Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_North_Gyeongsang_Province.svg
+- asia/kr-north-jeolla.png — File:Flag of Jeonbuk State, South Korea.svg (Jeonbuk State (전북특별자치도)) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Jeonbuk_State,_South_Korea.svg
+- asia/kr-sejong.png — File:Flag of Sejong City.svg (The logo is from the Sejong Official Website website.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Sejong_City.svg
+- asia/kr-seoul.png — File:Flag of Seoul.svg (Seoul Metropolitan Government.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Seoul.svg
+- asia/kr-south-chungcheong.png — File:Flag of South Chungcheong Province.svg (South Chungcheong Province Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_South_Chungcheong_Province.svg
+- asia/kr-south-gyeongsang.png — File:Flag of South Gyeongsang Province.svg (South Gyeongsang Province Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_South_Gyeongsang_Province.svg
+- asia/kr-south-jeolla.png — File:Flag of South Jeolla Province.svg (South Jeolla Province Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_South_Jeolla_Province.svg
+- asia/kr-ulsan.png — File:Flag of Ulsan.svg (Ulsan Metropolitan Government. Replica (this file) made by User:D6283) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ulsan.svg
+- asia/kr.png — File:Flag of South Korea.svg (Original: Government of the Republic of Korea Vector: Great Brightstar and others) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_South_Korea.svg
+
+### Sri Lanka
+- asia/lk.png — File:Flag of Sri Lanka.svg (Original: Sri Lanka Vectorization: Zscout370, Mike Rohsopht) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Sri_Lanka.svg
+
+### Syria
+- asia/sy.png — File:Flag of Syria (2025-).svg (Modification by AnonMoos of PD image File:Flag of Syria (1930–1958, 1961–1963).svg (previous non-vector versions were by Coup de crayon 2011)) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Syria_(2025-).svg
+
+### Taiwan
+- asia/tw-changhua.png — File:Flag of Changhua County.svg (Original: zh:彰化縣政府 Vector: Akira123) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Changhua_County.svg
+- asia/tw-chiayi-city.png — File:Flag of Chiayi City.svg (嘉義市政府 Chiayi City Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Chiayi_City.svg
+- asia/tw-chiayi.png — File:Flag of Chiayi County.svg (嘉義縣政府 Chiayi County Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Chiayi_County.svg
+- asia/tw-hsinchu-city.png — File:Flag of Hsinchu City.svg (新竹市政府 Hsinchu City Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Hsinchu_City.svg
+- asia/tw-hsinchu.png — File:Flag of Hsinchu County (Before 2019).svg (新竹縣政府 Hsinchu County Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Hsinchu_County_(Before_2019).svg
+- asia/tw-hualien.png — File:Flag of Hualien County.svg (Hualien County Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Hualien_County.svg
+- asia/tw-kaohsiung-city.png — File:Flag of Kaohsiung City.svg (Original: en:Kaohsiung City Government &林宏澤 Vector: 小鄧) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kaohsiung_City.svg
+- asia/tw-keelung-city.png — File:Flag of Keelung City.svg (Illustrated by Bigmorr and user:jitcji) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Keelung_City.svg
+- asia/tw-kinmen.png — File:Flag of Kinmen County.svg (Hairy35061) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Kinmen_County.svg
+- asia/tw-miaoli.png — File:Flag of Miaoli County.svg (苗栗縣政府 Miaoli County Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Miaoli_County.svg
+- asia/tw-new-taipei-city.png — File:Flag of New Taipei City.svg (新北市政府) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_New_Taipei_City.svg
+- asia/tw-penghu.png — File:Flag of Penghu County.svg (澎湖縣政府 Penghu County Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Penghu_County.svg
+- asia/tw-pingtung.png — File:Flag of Pingtung County.svg (屏東縣政府 Pingtung County Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Pingtung_County.svg
+- asia/tw-tainan-city.png — File:Flag of Tainan City.svg (臺南市政府) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tainan_City.svg
+- asia/tw-taipei-city.png — File:Flag of Taipei City.svg (臺北市政府 Taipei City Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Taipei_City.svg
+- asia/tw-taitung.png — File:Flag of Taitung County (2014).svg (臺東縣政府 Taitung County Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Taitung_County_(2014).svg
+- asia/tw-taoyuan.png — File:Flag of Taoyuan City.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Taoyuan_City.svg
+- asia/tw-yilan.png — File:Flag of Yilan County.svg (Original: en:Yilan County Government Vector: Akira123) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Yilan_County.svg
+- asia/tw-yunlin.png — File:Flag of Yunlin County.svg (雲林縣政府 Yunlin County Government) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Yunlin_County.svg
+- asia/tw.png — File:Flag of the Republic of China.svg (Sun Yat-sen) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Republic_of_China.svg
+
+### Tajikistan
+- asia/tj.png — File:Flag of Tajikistan.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tajikistan.svg
+
+### Thailand
+- asia/th-amnat-charoen.png — File:Flag of Amnat Charoen province.svg (Original: Fine Arts Department Vector: HaeKN) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Amnat_Charoen_province.svg
+- asia/th-ang-thong.png — File:Flag of Ang Thong Province.svg (RWN38) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ang_Thong_Province.svg
+- asia/th-bangkok-metropolis.png — File:Flag of Bangkok.svg (Own Work by Uploader) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bangkok.svg
+- asia/th-bueng-kan.png — File:Flag of Bueng Kan Province.svg (Original: Unknown Vector: Designism) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bueng_Kan_Province.svg
+- asia/th-chai-nat.png — File:Flag of Chai Nat province.svg (HaeKN) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Chai_Nat_province.svg
+- asia/th-chaiyaphum.png — File:Flag of Chaiyaphum province.svg (Bbritteethewise , vectorized by RWN38) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Chaiyaphum_province.svg
+- asia/th-chanthaburi.png — File:Flag of Chanthaburi.svg (HaeKN) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Chanthaburi.svg
+- asia/th-chiang-mai.png — File:Flag of Chiang Mai.svg (HaeKN) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Chiang_Mai.svg
+- asia/th-chiang-rai.png — File:Flag of Chiang Rai.svg (HaeKN) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Chiang_Rai.svg
+- asia/th-chon-buri.png — File:Chonburi flag.svg (RWN38) — Public domain — https://commons.wikimedia.org/wiki/File:Chonburi_flag.svg
+- asia/th-kalasin.png — File:Flag of Kalasin.svg (HaeKN , colors modification by Bbritteethewise) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kalasin.svg
+- asia/th-kamphaeng-phet.png — File:Flag of Kamphaeng Phet.svg (HaeKN) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kamphaeng_Phet.svg
+- asia/th-kanchanaburi.png — File:Flag of Kanchanaburi province (2-1).svg (RWN38) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kanchanaburi_province_(2-1).svg
+- asia/th-khon-kaen.png — File:Flag of Khon Kaen province.png (Bbritteethewise) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Khon_Kaen_province.png
+- asia/th-lamphun.png — File:Flag of Lamphun.svg (HaeKN) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Lamphun.svg
+- asia/th-loei.png — File:Flag of Loei.svg (HaeKN) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Loei.svg
+- asia/th-mae-hong-son.png — File:Flag of Mae Hong Son Province.svg (Th Flag , uploaded by RWN38) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Mae_Hong_Son_Province.svg
+- asia/th-maha-sarakham.png — File:Flag of Maha Sarakham Province.svg (Bbritteethewise , vectorized by RWN38) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Maha_Sarakham_Province.svg
+- asia/th-mukdahan.png — File:Flag of Mokdahan Province.svg (RWN38) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Mokdahan_Province.svg
+- asia/th-nakhon-nayok.png — File:Flag of Nakhon Nayok.svg (HaeKN) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Nakhon_Nayok.svg
+- asia/th-nakhon-pathom.png — File:Flag of Nakhon Pathom.svg (HaeKN) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Nakhon_Pathom.svg
+- asia/th-nakhon-phanom.png — File:Flag of Nakhon Phanom Province.svg (Xiengyod~commonswiki) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Nakhon_Phanom_Province.svg
+- asia/th-nakhon-sawan.png — File:Flag of Nakhon Sawan province.svg (Th Flag , uploaded by RWN38) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Nakhon_Sawan_province.svg
+- asia/th-nakhon-si-thammarat.png — File:Nakhon Si Thammarat Flag.svg (Th flag) — Public domain — https://commons.wikimedia.org/wiki/File:Nakhon_Si_Thammarat_Flag.svg
+- asia/th-nan.png — File:ธงประจำจังหวัดน่าน.svg (Th flag) — Public domain — https://commons.wikimedia.org/wiki/File:%E0%B8%98%E0%B8%87%E0%B8%9B%E0%B8%A3%E0%B8%B0%E0%B8%88%E0%B8%B3%E0%B8%88%E0%B8%B1%E0%B8%87%E0%B8%AB%E0%B8%A7%E0%B8%B1%E0%B8%94%E0%B8%99%E0%B9%88%E0%B8%B2%E0%B8%99.svg
+- asia/th-narathiwat.png — File:Flag of Narathiwat.svg (HaeKN) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Narathiwat.svg
+- asia/th-nong-bua-lam-phu.png — File:Flag of Nong Bua Lamphu province.svg (Original: Fine Arts Department Vector: HaeKN) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Nong_Bua_Lamphu_province.svg
+- asia/th-nong-khai.png — File:Flag of Nong Khai Province.svg (RWN38) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Nong_Khai_Province.svg
+- asia/th-nonthaburi.png — File:ธงจังหวัดนนทบุรี.svg (RWN38 , Bbritteethewise) — Public domain — https://commons.wikimedia.org/wiki/File:%E0%B8%98%E0%B8%87%E0%B8%88%E0%B8%B1%E0%B8%87%E0%B8%AB%E0%B8%A7%E0%B8%B1%E0%B8%94%E0%B8%99%E0%B8%99%E0%B8%97%E0%B8%9A%E0%B8%B8%E0%B8%A3%E0%B8%B5.svg
+- asia/th-pathum-thani.png — File:Flag of Pathum Thani.svg (HaeKN) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Pathum_Thani.svg
+- asia/th-pattani.png — File:Flag of Pattani Province.svg (HaeKN) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Pattani_Province.svg
+- asia/th-phangnga.png — File:Flag of Phang Nga province.svg (RWN38) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Phang_Nga_province.svg
+- asia/th-phatthalung.png — File:Flag of Phatthalung.svg (Uploaded by HaeKN , Revectorized by RWN38) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Phatthalung.svg
+- asia/th-phayao.png — File:Phayao flag.svg (Me.tammalak.nU) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Phayao_flag.svg
+- asia/th-phetchabun.png — File:Flag of Phetchabun province.svg (RWN38) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Phetchabun_province.svg
+- asia/th-phetchaburi.png — File:Flag of Petchaburi.svg (RWN38) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Petchaburi.svg
+- asia/th-phichit.png — File:Flag of Phichit Province.svg (Th Flag , uploaded by RWN38) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Phichit_Province.svg
+- asia/th-phitsanulok.png — File:Pitsanulok flag.svg (Me.tammalak.nU) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Pitsanulok_flag.svg
+- asia/th-phra-nakhon-si-ayutthaya.png — File:Flag of Phra Nakhon Si Ayutthaya Province.svg (Xiengyod~commonswiki) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Phra_Nakhon_Si_Ayutthaya_Province.svg
+- asia/th-phrae.png — File:Phrae flag.svg (Me.tammalak.nU) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Phrae_flag.svg
+- asia/th-phuket.png — File:Flag of Phuket.svg (HaeKN , revectorized by RWN38) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Phuket.svg
+- asia/th-prachin-buri.png — File:Flag of Prachin Buri Province.svg (Th Flag , uploaded by RWN38) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Prachin_Buri_Province.svg
+- asia/th-prachuap-khiri-khan.png — File:Flag of Prachuap Khiri Khan.svg (HaeKN) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Prachuap_Khiri_Khan.svg
+- asia/th-ranong.png — File:Flag of Ranong.svg (HaeKN) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ranong.svg
+- asia/th-ratchaburi.png — File:Flag of Ratchaburi.svg (RWN38) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ratchaburi.svg
+- asia/th-rayong.png — File:Flag of Rayong.svg (HaeKN) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Rayong.svg
+- asia/th-roi-et.png — File:Flag of Roi Et.svg (HaeKN) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Roi_Et.svg
+- asia/th-sa-kaeo.png — File:Flag of Sa Kaeo.svg (HaeKN) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Sa_Kaeo.svg
+- asia/th-sakon-nakhon.png — File:Flag of Sakon Nakhon.svg (RWN38) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Sakon_Nakhon.svg
+- asia/th-samut-prakan.png — File:Flag of Samut Prakan Province.svg (RWN38) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Samut_Prakan_Province.svg
+- asia/th-samut-sakhon.png — File:ธงจังหวัดสมุทรสาคร.svg (RWN38) — Public domain — https://commons.wikimedia.org/wiki/File:%E0%B8%98%E0%B8%87%E0%B8%88%E0%B8%B1%E0%B8%87%E0%B8%AB%E0%B8%A7%E0%B8%B1%E0%B8%94%E0%B8%AA%E0%B8%A1%E0%B8%B8%E0%B8%97%E0%B8%A3%E0%B8%AA%E0%B8%B2%E0%B8%84%E0%B8%A3.svg
+- asia/th-saraburi.png — File:Provincial Flag of Saraburi.svg (Th flag) — Public domain — https://commons.wikimedia.org/wiki/File:Provincial_Flag_of_Saraburi.svg
+- asia/th-si-sa-ket.png — File:Flag of Sisaket.svg (HaeKN) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Sisaket.svg
+- asia/th-sing-buri.png — File:Flag of Sing Buri.svg (RWN38) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Sing_Buri.svg
+- asia/th-songkhla.png — File:Flag of Songkhla.svg (Revectorized by RWN38 , originally uploaded by HaeKN) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Songkhla.svg
+- asia/th-sukhothai.png — File:Flag of Sukhothai Province.svg (Xiengyod~commonswiki) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Sukhothai_Province.svg
+- asia/th-surat-thani.png — File:Flag of Suratthani Province.svg (Th Flag , uploaded by RWN38) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Suratthani_Province.svg
+- asia/th-surin.png — File:Flag of Surin province.svg (Bbritteethewise , vectorized by RWN38) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Surin_province.svg
+- asia/th-tak.png — File:Flag of Tak province.svg (RWN38) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tak_province.svg
+- asia/th-trang.png — File:Flag of Trang.svg (HaeKN) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Trang.svg
+- asia/th-trat.png — File:Flag of Trat Province.svg (Th Flag , uploaded by RWN38) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Trat_Province.svg
+- asia/th-ubon-ratchathani.png — File:Flag of Ubon Ratchathani Province.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ubon_Ratchathani_Province.svg
+- asia/th-udon-thani.png — File:Flag of UdonThani province.svg (RWN38) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_UdonThani_province.svg
+- asia/th-uthai-thani.png — File:Flag of Uthai Thani.svg (RWN38) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Uthai_Thani.svg
+- asia/th-uttaradit.png — File:Flag of Uttaradit.svg (HaeKN) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Uttaradit.svg
+- asia/th-yala.png — File:Flag of Yala province.svg (Bbritteethewise , vectorized by RWN38) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Yala_province.svg
+- asia/th-yasothon.png — File:Flag of Yasothon province.svg (HaeKN) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Yasothon_province.svg
+- asia/th.png — File:Flag of Thailand.svg (Zscout370) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Thailand.svg
+
+### Timor-Leste
+- asia/tl-aileu.png — File:Flag of Aileu.svg (SiBr4) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Aileu.svg
+- asia/tl-ainaro.png — File:Flag of Ainaro.svg (Дмитрий-5-Аверин) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Ainaro.svg
+- asia/tl-ambeno.png — File:Flag of Oecusse.png (GuterresTL) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Oecusse.png
+- asia/tl-bobonaro.png — File:Flag of Bobonaro.svg (SiBr4) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Bobonaro.svg
+- asia/tl-dili.png — File:Flag of Dili.svg (SiBr4) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Dili.svg
+- asia/tl-manatuto.png — File:Flag of Manatuto.svg (SiBr4) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Manatuto.svg
+- asia/tl-viqueque.png — File:Flag of Viqueque.svg (SiBr4) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Viqueque.svg
+- asia/tl.png — File:Flag of East Timor.svg (See File history , below, for details.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_East_Timor.svg
+
+### Turkey
+- asia/tr-kastamonu.png — File:Flag of Kastamonu.svg (PBrieux) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Kastamonu.svg
+- asia/tr.png — File:Flag of Turkey.svg (David Benbennick (original author)) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Turkey.svg
+
+### Turkmenistan
+- asia/tm.png — File:Flag of Turkmenistan.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Turkmenistan.svg
+
+### United Arab Emirates
+- asia/ae-abu-dhabi.png — File:Flag of Abu Dhabi.svg (Madden) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Abu_Dhabi.svg
+- asia/ae-ajman.png — File:Flag of Ajman.svg (No machine-readable author provided. Madden assumed (based on copyright claims).) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ajman.svg
+- asia/ae-dubay.png — File:Flag of Dubai.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Dubai.svg
+- asia/ae-ras-al-khaymah.png — File:Flag of Sharjah and Ras Al Khaimah.svg (No machine-readable author provided. Madden assumed (based on copyright claims).) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Sharjah_and_Ras_Al_Khaimah.svg
+- asia/ae-sharjah.png — File:Flag of Sharjah and Ras Al Khaimah.svg (No machine-readable author provided. Madden assumed (based on copyright claims).) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Sharjah_and_Ras_Al_Khaimah.svg
+- asia/ae-umm-al-qaywayn.png — File:Flag of Umm al-Qaiwain.svg (No machine-readable author provided. Madden assumed (based on copyright claims).) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Umm_al-Qaiwain.svg
+- asia/ae.png — File:Flag of the United Arab Emirates.svg (Abdulla Mohammed Al Maainah) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_United_Arab_Emirates.svg
+
+### Uzbekistan
+- asia/uz-karakalpakstan.png — File:Flag of Karakalpakstan.svg (No machine-readable author provided. Urmas assumed (based on copyright claims).) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Karakalpakstan.svg
+- asia/uz-tashkent-2.png — File:Flag of Tashkent.svg (artist D.Umarbekov, sculptor A.Sharipov, vectorized by Kaidor & SagoShader) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tashkent.svg
+- asia/uz.png — File:Flag of Uzbekistan.svg (Farhod Yoʻldoshev) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Uzbekistan.svg
+
+### Vietnam
+- asia/vn.png — File:Flag of Vietnam.svg (See File history below for details.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Vietnam.svg
+
+### Yemen
+- asia/ye.png — File:Flag of Yemen.svg (Nightstallion et al., see File history below for details.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Yemen.svg
+
+### Honest flag gaps (country tint + label in-world)
+
+- Afghanistan: Badakhshan (no-flag-found), Badghis (no-flag-found), Baghlan (no-flag-found), Balkh (no-flag-found), Bamyan (no-flag-found), Farah (no-flag-found), Faryab (no-flag-found), Ghazni (no-flag-found), Ghor (no-flag-found), Hilmand (no-flag-found), Hirat (no-flag-found), Jawzjan (no-flag-found), Kabul (no-flag-found), Kandahar (no-flag-found), Kapisa (no-flag-found), Khost (no-flag-found), Kunar (no-flag-found), Kunduz (no-flag-found), Laghman (no-flag-found), Logar (no-flag-found), Nangarhar (no-flag-found), Nimroz (no-flag-found), Nuristan (no-flag-found), Paktika (no-flag-found), Paktya (no-flag-found), Parwan (no-flag-found), Samangan (no-flag-found), Sari Pul (no-flag-found), Takhar (no-flag-found), Uruzgan (no-flag-found), Wardak (no-flag-found), Zabul (no-flag-found)
+- Akrotiri Sovereign Base Area: Akrotiri Sovereign Base Area (no-flag-found), Akrotiri (no-flag-found)
+- Armenia: Aragatsotn (no-flag-found), Ararat (no-flag-found), Armavir (no-flag-found), Gegharkunik (no-flag-found), Kotayk (no-flag-found), Lori (no-flag-found), Shirak (no-flag-found), Syunik (no-flag-found), Tavush (no-flag-found), Vayots Dzor (no-flag-found)
+- Australian Indian Ocean Territories: Australian Indian Ocean Territories (no-flag-found)
+- Azerbaijan: Abşeron (no-flag-found), Astara (no-flag-found), Ağcabədi (no-flag-found), Ağdam (no-flag-found), Ağdaş (no-flag-found), Ağstafa (no-flag-found), Ağsu (no-flag-found), Babək (no-flag-found), Balakən (no-flag-found), Beyləqan (no-flag-found), Biləsuvar (no-flag-found), Bərdə (no-flag-found), Culfa (no-flag-found), Cəbrayıl (no-flag-found), Cəlilabad (no-flag-found), Daşkəsən (no-flag-found), Dəvəçi (no-flag-found), Füzuli (no-flag-found), Goranboy (no-flag-found), Göyçay (no-flag-found), Gədəbəy (no-flag-found), Gəncə (no-flag-found), Hajigabul (no-flag-found), Kangarli (no-flag-found), Kürdəmir (no-flag-found), Kəlbəcər (no-flag-found), Lankaran (no-flag-found), Lankaran (no-flag-found), Lerik (no-flag-found), Masallı (no-flag-found), Mingəçevir (no-flag-found), Naftalan (no-flag-found), Naxçıvan (no-flag-found), Neftçala (no-flag-found), Ordubad (no-flag-found), Oğuz (no-flag-found), Qax (no-flag-found), Qazax (no-flag-found), Qobustan (no-flag-found), Quba (no-flag-found), Qubadli (no-flag-found), Qusar (no-flag-found), Qəbələ (no-flag-found), Saatlı (no-flag-found), Sabirabad (no-flag-found), Salyan (no-flag-found), Samux (no-flag-found), Shirvan (no-flag-found), Siyəzən (no-flag-found), Stepanakert (no-flag-found), Sumqayıt (no-flag-found), Sədərək (no-flag-found), Tovuz (no-flag-found), Tərtər (no-flag-found), Ucar (no-flag-found), Xanlar (no-flag-found), Xaçmaz (no-flag-found), Xizı (no-flag-found), Xocalı (no-flag-found), Xocavənd (no-flag-found), Yardımlı (no-flag-found), Yevlakh Rayon (no-flag-found), Zaqatala (no-flag-found), Zəngilan (no-flag-found), Zərdab (no-flag-found), İmişli (no-flag-found), İsmayıllı (no-flag-found), Şahbuz (no-flag-found), Şamaxı (no-flag-found), Şuşa (no-flag-found), Şuşa (no-flag-found), Şəki (no-flag-found), Şəki (no-flag-found), Şəmkir (no-flag-found), Şərur (no-flag-found)
+- Bahrain: Al Wusţá (no-flag-found), Ash Shamālīyah (no-flag-found)
+- Bangladesh: Barisal (no-flag-found), Chittagong (no-flag-found), Dhaka (no-flag-found), Khulna (no-flag-found), Rajshahi (no-flag-found), Rangpur (no-flag-found), Sylhet (no-flag-found)
+- Bhutan: Bumthang (no-flag-found), Chhukha (no-flag-found), Chirang (no-flag-found), Daga (no-flag-found), Gasa (no-flag-found), Geylegphug (no-flag-found), Ha (no-flag-found), Lhuntshi (no-flag-found), Mongar (no-flag-found), Paro (no-flag-found), Pemagatsel (no-flag-found), Punakha (no-flag-found), Samchi (no-flag-found), Samdrup Jongkhar (no-flag-found), Shemgang (no-flag-found), Tashi Yangtse (no-flag-found), Tashigang (no-flag-found), Thimphu (no-flag-found), Tongsa (no-flag-found), Wangdi Phodrang (no-flag-found)
+- Brunei: Belait (no-flag-found), Brunei and Muara (no-flag-found), Temburong (no-flag-found), Tutong (no-flag-found)
+- Cambodia: Batdâmbâng (no-flag-found), Bântéay Méanchey (no-flag-found), Kaôh Kong (no-flag-found), Kep (no-flag-found), Krong Pailin (no-flag-found), Krong Preah Sihanouk (no-flag-found), Krâchéh (no-flag-found), Kâmpóng Cham (no-flag-found), Kâmpóng Chhnang (no-flag-found), Kâmpóng Spœ (no-flag-found), Kâmpóng Thum (no-flag-found), Kâmpôt (no-flag-found), Kândal (no-flag-found), Môndól Kiri (no-flag-found), Otdar Mean Chey (no-flag-found), Phnom Penh (no-flag-found), Pouthisat (no-flag-found), Preah Vihéar (no-flag-found), Prey Vêng (no-flag-found), Rôtânôkiri (no-flag-found), Siemréab (no-flag-found), Stœng Trêng (no-flag-found), Svay Rieng (no-flag-found), Takêv (no-flag-found)
+- China: Anhui (no-flag-found), Beijing (no-flag-found), Chongqing (no-flag-found), Fujian (no-flag-found), Gansu (no-flag-found), Guangdong (no-flag-found), Guangxi (no-flag-found), Guizhou (no-flag-found), Hainan (no-flag-found), Hebei (no-flag-found), Heilongjiang (no-flag-found), Henan (no-flag-found), Hubei (no-flag-found), Hunan (no-flag-found), Inner Mongol (no-flag-found), Jiangsu (no-flag-found), Jiangxi (no-flag-found), Jilin (no-flag-found), Liaoning (no-flag-found), Ningxia (no-flag-found), Paracel Islands (no-flag-found), Qinghai (no-flag-found), Shaanxi (no-flag-found), Shandong (no-flag-found), Shanghai (no-flag-found), Shanxi (no-flag-found), Sichuan (no-flag-found), Tianjin (no-flag-found), Xinjiang (no-flag-found), Xizang (no-flag-found), Yunnan (no-flag-found), Zhejiang (no-flag-found)
+- Cyprus: Famagusta (no-flag-found), Larnaca (no-flag-found), Limassol (no-flag-found), Nicosia (no-flag-found), Paphos (no-flag-found)
+- Dhekelia Cantonment: Dhekelia Cantonment (no-flag-found), Dhekelia (no-flag-found)
+- Georgia: Guria (no-flag-found), Imereti (no-flag-found), Kakheti (no-flag-found), Kvemo Kartli (no-flag-found), Mtskheta-Mtianeti (no-flag-found), Racha-Lechkhumi-Kvemo Svaneti (no-flag-found), Samegrelo-Zemo Svaneti (no-flag-found), Samtskhe-Javakheti (no-flag-found), Shida Kartli (no-flag-found)
+- Hong Kong: Central and Western (no-flag-found), Eastern (no-flag-found), Islands (no-flag-found), Kowloon City (no-flag-found), Kwai Tsing (no-flag-found), Kwun Tong (no-flag-found), North (no-flag-found), Sai Kung (no-flag-found), Sha Tin (no-flag-found), Sham Shui Po (no-flag-found), Southern (no-flag-found), Tai Po (no-flag-found), Tsuen Wan (no-flag-found), Tuen Mun (no-flag-found), Wan Chai (no-flag-found), Wong Tai Sin (no-flag-found), Yau Tsim Mong (no-flag-found), Yuen Long (no-flag-found)
+- India: Andaman and Nicobar (no-flag-found), Andhra Pradesh (no-flag-found), Arunachal Pradesh (no-flag-found), Assam (no-flag-found), Bihar (no-flag-found), Chandigarh (no-flag-found), Chhattisgarh (no-flag-found), Dadra and Nagar Haveli and Daman and Diu (no-flag-found), Delhi (no-flag-found), Goa (no-flag-found), Gujarat (no-flag-found), Haryana (no-flag-found), Himachal Pradesh (no-flag-found), Jammu and Kashmir (no-flag-found), Jharkhand (no-flag-found), Karnataka (no-flag-found), Kerala (no-flag-found), Ladakh (no-flag-found), Lakshadweep (no-flag-found), Madhya Pradesh (no-flag-found), Maharashtra (no-flag-found), Manipur (no-flag-found), Meghalaya (no-flag-found), Mizoram (no-flag-found), Nagaland (no-flag-found), Odisha (no-flag-found), Puducherry (no-flag-found), Punjab (no-flag-found), Rajasthan (no-flag-found), Sikkim (no-flag-found), Tamil Nadu (no-flag-found), Telangana (no-flag-found), Tripura (no-flag-found), Uttar Pradesh (no-flag-found), Uttarakhand (no-flag-found), West Bengal (no-flag-found)
+- Iran: Alborz (no-flag-found), Ardebil (no-flag-found), Bushehr (no-flag-found), Chahar Mahall and Bakhtiari (no-flag-found), East Azarbaijan (no-flag-found), Esfahan (no-flag-found), Fars (no-flag-found), Gilan (no-flag-found), Golestan (no-flag-found), Hamadan (no-flag-found), Hormozgan (no-flag-found), Ilam (no-flag-found), Kerman (no-flag-found), Kermanshah (no-flag-found), Khuzestan (no-flag-found), Kohgiluyeh and Buyer Ahmad (no-flag-found), Kordestan (no-flag-found), Lorestan (no-flag-found), Markazi (no-flag-found), Mazandaran (no-flag-found), North Khorasan (no-flag-found), Qazvin (no-flag-found), Qom (no-flag-found), Razavi Khorasan (no-flag-found), Semnan (no-flag-found), Sistan and Baluchestan (no-flag-found), South Khorasan (no-flag-found), Tehran (no-flag-found), Yazd (no-flag-found), Zanjan (no-flag-found)
+- Iraq: Al-Anbar (no-flag-found), Al-Basrah (no-flag-found), Al-Muthannia (no-flag-found), Al-Qādisiyyah (no-flag-found), An-Najaf (no-flag-found), Arbil (no-flag-found), As-Sulaymaniyah (no-flag-found), Babil (no-flag-found), Baghdad (no-flag-found), Dhi-Qar (no-flag-found), Dihok (no-flag-found), Diyala (no-flag-found), Karbala' (no-flag-found), Maysan (no-flag-found), Sala ad-Din (no-flag-found), Wasit (no-flag-found)
+- Israel: HaDarom (no-flag-found), HaMerkaz (no-flag-found), HaZafon (no-flag-found), Haifa (no-flag-found), Jerusalem (no-flag-found), Tel Aviv (no-flag-found)
+- Jordan: Ajlun (no-flag-found), Amman (no-flag-found), Aqaba (no-flag-found), Balqa (no-flag-found), Irbid (no-flag-found), Jarash (no-flag-found), Karak (no-flag-found), Ma`an (no-flag-found), Madaba (no-flag-found), Mafraq (no-flag-found), Tafilah (no-flag-found), Zarqa (no-flag-found)
+- Kazakhstan: Aqmola (no-flag-found), Aqtöbe (no-flag-found), Mangghystau (no-flag-found), North Kazakhstan (no-flag-found), Qostanay (no-flag-found), South Kazakhstan (no-flag-found), West Kazakhstan (no-flag-found), Zhambyl (no-flag-found)
+- Kuwait: Al Ahmadi (no-flag-found), Al Asimah (no-flag-found), Al Farwaniyah (no-flag-found), Al Jahrah (no-flag-found), Hawalli (no-flag-found), Mubarak Al-Kabeer (no-flag-found)
+- Laos: Attapu (no-flag-found), Bokeo (no-flag-found), Bolikhamxai (no-flag-found), Champasak (no-flag-found), Houaphan (no-flag-found), Khammouan (no-flag-found), Louang Namtha (no-flag-found), Louangphrabang (no-flag-found), Oudômxai (no-flag-found), Phôngsali (no-flag-found), Saravan (no-flag-found), Savannakhét (no-flag-found), Vientiane [prefecture] (no-flag-found), Xaignabouri (no-flag-found), Xiangkhoang (no-flag-found), Xékong (no-flag-found)
+- Lebanon: An Nabatiyah (no-flag-found), Beqaa (no-flag-found), Mount Lebanon (no-flag-found), North Lebanon (no-flag-found), South Lebanon (no-flag-found)
+- Maldives: Addu (no-flag-found), Alifu Alifu (no-flag-found), Alifu Dhaalu (no-flag-found), Baa (no-flag-found), Dhaalu (no-flag-found), Faafu (no-flag-found), Gaafu Alifu (no-flag-found), Gaafu Dhaalu (no-flag-found), Gnaviyani (no-flag-found), Haa Alifu (no-flag-found), Haa Dhaalu (no-flag-found), Kaafu (no-flag-found), Laamu (no-flag-found), Lhaviyani (no-flag-found), Malé (no-flag-found), Meemu (no-flag-found), Noonu (no-flag-found), Raa (no-flag-found), Shaviyani (no-flag-found), Thaa (no-flag-found), Vaavu (no-flag-found)
+- Nepal: Bagmati (no-flag-found), Bheri (no-flag-found), Bhojpur (no-flag-found), Dhawalagiri (no-flag-found), Gandaki (no-flag-found), Janakpur (no-flag-found), Karnali (no-flag-found), Lumbini (no-flag-found), Mahakali (no-flag-found), Mechi (no-flag-found), Narayani (no-flag-found), Rapti (no-flag-found), Sagarmatha (no-flag-found), Seti (no-flag-found)
+- North Korea: Chagang-do (no-flag-found), Hamgyŏng-bukto (no-flag-found), Hamgyŏng-namdo (no-flag-found), Hwanghae-bukto (no-flag-found), Hwanghae-namdo (no-flag-found), Kangwŏn-do (no-flag-found), P'yŏngan-bukto (no-flag-found), P'yŏngan-namdo (no-flag-found), P'yŏngyang (no-flag-found), Rasŏn (no-flag-found), Ryanggang (no-flag-found)
+- Oman: Ad Dakhliyah (no-flag-found), Al Batnah North (no-flag-found), Al Batnah South (no-flag-found), Al Buraymi (no-flag-found), Al Dhahira (no-flag-found), Al Wusta (no-flag-found), Ash Sharqiyah North (no-flag-found), Ash Sharqiyah South (no-flag-found), Dhofar (no-flag-found), Musandam (no-flag-found)
+- Pakistan: F.C.T. (no-flag-found), Northern Areas (no-flag-found)
+- Palestine: Gaza Strip (no-flag-found), West Bank (no-flag-found)
+- Philippines: Angeles (no-flag-found), Apayao (no-flag-found), Bacolod (no-flag-found), Baguio (no-flag-found), Butuan (no-flag-found), Cagayan de Oro (no-flag-found), Caloocan (no-flag-found), Capiz (no-flag-found), Cebu (no-flag-found), Dagupan (no-flag-found), Davao (no-flag-found), General Santos (no-flag-found), Iligan (no-flag-found), Iloilo (no-flag-found), Lapu-Lapu (no-flag-found), Las Pinas (no-flag-found), Lucena (no-flag-found), Makati (no-flag-found), Malabon (no-flag-found), Mandaluyong City (no-flag-found), Mandaue (no-flag-found), Marikina (no-flag-found), Muntinlupa (no-flag-found), Naga (no-flag-found), Navotas (no-flag-found), Olongapo (no-flag-found), Ormoc (no-flag-found), Paranaque (no-flag-found), Pasay (no-flag-found), Pasig (no-flag-found), Quezon City (no-flag-found), San Juan (no-flag-found), Santiago (no-flag-found), Tacloban (no-flag-found), Taguig (no-flag-found), Valenzuela (no-flag-found), Zamboanga (no-flag-found)
+- Qatar: Ad Dawhah (no-flag-found), Al Daayen (no-flag-found), Al Khawr (no-flag-found), Al Wakrah (no-flag-found), Ar Rayyān (no-flag-found), Madinat ach Shamal (no-flag-found), Umm Salal (no-flag-found)
+- Saudi Arabia: Al Bahah (no-flag-found), Al Hudud ash Shamaliyah (no-flag-found), Al Jawf (no-flag-found), Al Madinah (no-flag-found), Al Quassim (no-flag-found), Ar Riyad (no-flag-found), Ha'il (no-flag-found), Jizan (no-flag-found), Makkah (no-flag-found), Najran (no-flag-found), Tabuk (no-flag-found), `Asir (no-flag-found)
+- Scarborough Shoal: Scarborough Shoal (no-flag-found)
+- Siachen Glacier: Siachen Glacier (no-flag-found), Kashmir (no-flag-found)
+- Singapore: Central Singapore (no-flag-found), North East (no-flag-found), North West (no-flag-found), South East (no-flag-found), South West (no-flag-found)
+- Spratly Islands: Spratly Islands (no-flag-found), Spratly Islands (no-flag-found)
+- Sri Lanka: Ampāra (no-flag-found), Anurādhapura (no-flag-found), Badulla (no-flag-found), Gampaha (no-flag-found), Gālla (no-flag-found), Hambantŏṭa (no-flag-found), Kaḷutara (no-flag-found), Kilinŏchchi (no-flag-found), Kuruṇægala (no-flag-found), Kægalla (no-flag-found), Kŏḷamba (no-flag-found), Mahanuvara (no-flag-found), Mannārama (no-flag-found), Maḍakalapuva (no-flag-found), Mulativ (no-flag-found), Mātale (no-flag-found), Mātara (no-flag-found), Mŏṇarāgala (no-flag-found), Nuvara Ĕliya (no-flag-found), Puttalama (no-flag-found), Pŏḷŏnnaruva (no-flag-found), Ratnapura (no-flag-found), Trikuṇāmalaya (no-flag-found), Vavuniyāva (no-flag-found), Yāpanaya (no-flag-found)
+- Syria: Aleppo (no-flag-found), Ar Raqqah (no-flag-found), As Suwayda' (no-flag-found), Damascus (no-flag-found), Dar`a (no-flag-found), Dayr Az Zawr (no-flag-found), Hamah (no-flag-found), Hasaka (Al Haksa) (no-flag-found), Homs (Hims) (no-flag-found), Idlib (no-flag-found), Lattakia (no-flag-found), Quneitra (no-flag-found), Rif Dimashq (no-flag-found), Tartus (no-flag-found), UNDOF (no-flag-found)
+- Taiwan: Nantou (licence-not-verified), Taichung City (no-flag-found)
+- Tajikistan: Dushanbe (no-flag-found), Gorno-Badakhshan (no-flag-found), Khatlon (no-flag-found), Leninabad (no-flag-found), Tadzhikistan Territories (no-flag-found)
+- Thailand: Buri Ram (no-flag-found), Chachoengsao (no-flag-found), Chumphon (no-flag-found), Krabi (no-flag-found), Lampang (no-flag-found), Lop Buri (no-flag-found), Nakhon Ratchasima (no-flag-found), Samut Songkhram (no-flag-found), Satun (no-flag-found), Suphan Buri (no-flag-found)
+- Timor-Leste: Baucau (no-flag-found), Cova Lima (no-flag-found), Ermera (no-flag-found), Lautém (no-flag-found), Liquica (no-flag-found), Manufahi (no-flag-found)
+- Turkey: Adana (no-flag-found), Adiyaman (no-flag-found), Afyonkarahisar (no-flag-found), Agri (no-flag-found), Aksaray (no-flag-found), Amasya (no-flag-found), Ankara (no-flag-found), Antalya (no-flag-found), Ardahan (no-flag-found), Artvin (no-flag-found), Aydin (no-flag-found), Balikesir (no-flag-found), Bartın (no-flag-found), Batman (no-flag-found), Bayburt (no-flag-found), Bilecik (no-flag-found), Bingöl (no-flag-found), Bitlis (no-flag-found), Bolu (no-flag-found), Burdur (no-flag-found), Bursa (no-flag-found), Denizli (no-flag-found), Diyarbakir (no-flag-found), Düzce (no-flag-found), Edirne (no-flag-found), Elazig (no-flag-found), Erzincan (no-flag-found), Erzurum (no-flag-found), Eskisehir (no-flag-found), Gaziantep (no-flag-found), Giresun (no-flag-found), Gümüshane (no-flag-found), Hakkari (no-flag-found), Hatay (no-flag-found), Isparta (no-flag-found), Istanbul (no-flag-found), Izmir (no-flag-found), Iğdir (no-flag-found), K. Maras (no-flag-found), Karabük (no-flag-found), Karaman (no-flag-found), Kars (no-flag-found), Kayseri (no-flag-found), Kilis (no-flag-found), Kinkkale (no-flag-found), Kirklareli (no-flag-found), Kirsehir (no-flag-found), Kocaeli (no-flag-found), Konya (no-flag-found), Kütahya (no-flag-found), Malatya (no-flag-found), Manisa (no-flag-found), Mardin (no-flag-found), Mersin (no-flag-found), Mugla (no-flag-found), Mus (no-flag-found), Nevsehir (no-flag-found), Nigde (no-flag-found), Ordu (no-flag-found), Osmaniye (no-flag-found), Rize (no-flag-found), Sakarya (no-flag-found), Samsun (no-flag-found), Sanliurfa (no-flag-found), Siirt (no-flag-found), Sinop (no-flag-found), Sirnak (no-flag-found), Sivas (no-flag-found), Tekirdag (no-flag-found), Tokat (no-flag-found), Trabzon (no-flag-found), Tunceli (no-flag-found), Usak (no-flag-found), Van (no-flag-found), Yalova (no-flag-found), Yozgat (no-flag-found), Zinguldak (no-flag-found), Çanakkale (no-flag-found), Çankiri (no-flag-found), Çorum (no-flag-found)
+- Turkmenistan: Ahal (no-flag-found), Balkan (no-flag-found), Chardzhou (no-flag-found), Mary (no-flag-found), Tashauz (no-flag-found)
+- United Arab Emirates: Fujayrah (no-flag-found), Neutral Zone (no-flag-found), Neutral Zone (no-flag-found)
+- United Nations Buffer Zone in Cyprus: United Nations Buffer Zone in Cyprus (no-flag-found)
+- Uzbekistan: Andijon (no-flag-found), Bukhoro (no-flag-found), Ferghana (no-flag-found), Jizzakh (no-flag-found), Kashkadarya (no-flag-found), Khorezm (no-flag-found), Namangan (no-flag-found), Navoi (no-flag-found), Samarkand (no-flag-found), Sirdaryo (no-flag-found), Surkhandarya (no-flag-found), Tashkent (no-flag-found)
+- Vietnam: An Giang (no-flag-found), Bà Rịa - Vũng Tàu (no-flag-found), Bình Dương (no-flag-found), Bình Phước (no-flag-found), Bình Thuận (no-flag-found), Bình Định (no-flag-found), Bạc Liêu (no-flag-found), Bắc Giang (no-flag-found), Bắc Ninh (no-flag-found), Bến Tre (no-flag-found), Can Tho (no-flag-found), Cao Bằng (no-flag-found), Cà Mau (no-flag-found), Gia Lai (no-flag-found), Ha Noi (no-flag-found), Ha Tinh (no-flag-found), Hau Giang (no-flag-found), Hà Giang (no-flag-found), Hà Nam (no-flag-found), Hòa Bình (no-flag-found), Hải Dương (no-flag-found), Hải Phòng (no-flag-found), Hồ Chí Minh city (no-flag-found), Khánh Hòa (no-flag-found), Kiên Giang (no-flag-found), Kon Tum (no-flag-found), Lai Chau (no-flag-found), Long An (no-flag-found), Lào Cai (no-flag-found), Lâm Đồng (no-flag-found), Lạng Sơn (no-flag-found), Nam Định (no-flag-found), Nghệ An (no-flag-found), Ninh Bình (no-flag-found), Ninh Thuận (no-flag-found), Phú Thọ (no-flag-found), Phú Yên (no-flag-found), Quàng Nam (no-flag-found), Quảng Bình (no-flag-found), Quảng Ngãi (no-flag-found), Quảng Ninh (no-flag-found), Quảng Trị (no-flag-found), Son La (no-flag-found), Sóc Trăng (no-flag-found), Thanh Hóa (no-flag-found), Thái Bình (no-flag-found), Thái Nguyên (no-flag-found), Thừa Thiên - Huế (no-flag-found), Tiền Giang (no-flag-found), Trà Vinh (no-flag-found), Tuyên Quang (no-flag-found), Tây Ninh (no-flag-found), Vĩnh Long (no-flag-found), Vĩnh Phúc (no-flag-found), Yên Bái (no-flag-found), Ðong Tháp (no-flag-found), Điện Biên (no-flag-found), Đà Nẵng (no-flag-found), Đông Bắc (no-flag-found), Đông Nam Bộ (no-flag-found), Đắk Lắk (no-flag-found), Đắk Nông (no-flag-found), Đồng Bằng Sông Hồng (no-flag-found)
+- Yemen: Abyan (no-flag-found), Al Bayda' (no-flag-found), Al Dali' (no-flag-found), Al Hudaydah (no-flag-found), Al Jawf (no-flag-found), Al Mahrah (no-flag-found), Al Mahwit (no-flag-found), Amanat Al Asimah (no-flag-found), Amran (no-flag-found), Dhamar (no-flag-found), Hadramawt (no-flag-found), Hajjah (no-flag-found), Ibb (no-flag-found), Lahij (no-flag-found), Ma'rib (no-flag-found), Raymah (no-flag-found), Sa`dah (no-flag-found), Sana'a (no-flag-found), Shabwah (no-flag-found), Ta`izz (no-flag-found), `Adan (no-flag-found)

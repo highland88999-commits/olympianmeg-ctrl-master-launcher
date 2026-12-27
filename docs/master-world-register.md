@@ -23,7 +23,7 @@ then layer the rest of the world layer by layer.
 ## Honest gaps (named, not hidden)
 - GeoNames populated places are gazetteer coverage, not a legal census of every village/hamlet; completeness varies by country
 - Admin3/4/5 names only where GeoNames feature rows exist (admin_features.csv); no global municipal boundary polygons in this foundation
-- Country/admin1 flags: Canada+USA+Americas+Europe+Africa built (licence-verified per file); other continents' flags registered as to-fetch with per-flag licence verification owed
+- Country/admin1 flags: Canada+USA+Americas+Europe+Africa+Asia built (licence-verified per file); other continents' flags registered as to-fetch with per-flag licence verification owed
 - Disputed/de facto boundaries follow Natural Earth de facto default; names follow GeoNames/NE, not a political ruling
 
 ## Layer order
@@ -41,8 +41,8 @@ Kosovo via ISO EH codes), one verified actual flag each; 1,686 admin1
 regions, 1,127 wearing verified actual flags, 559 honest country-tint +
 label gaps named in public/flags/README.md. Russia included whole
 (transcontinental, NE Europe; not duplicated in Asia). Turkey, Cyprus,
-Georgia, Armenia, Azerbaijan, Kazakhstan are NE Asia and stay for the
-Asia batch whole. France overseas departments + Netherlands Caribbean
+Georgia, Armenia, Azerbaijan, Kazakhstan are NE Asia, built whole in
+the Asia batch. France overseas departments + Netherlands Caribbean
 municipalities at true places.
 Africa batch 3 (Dec 26 2026, same engine + public/master-world/africa.json):
 all 55 Natural Earth Africa admin-0 features plus Mauritius, Seychelles
@@ -53,7 +53,19 @@ flag (Bir Tawil unclaimed, no flag, honest gap), 921 admin1 regions,
 155 wearing verified actual flags, 766 honest country-tint + label gaps
 named in public/flags/README.md. Somaliland/Western Sahara disputed NE
 de facto; Mayotte/Réunion stay inside France, not duplicated; British
-Indian Ocean Territory named seven-seas exclusion.
+Indian Ocean Territory named seven-seas exclusion (resolved in Asia).
+Asia batch 4 (Dec 26 2026, same engine + public/master-world/asia.json):
+all 59 Natural Earth Asia admin-0 features plus Maldives and British
+Indian Ocean Territory (NE Seven seas, geographic Asia) = 61 countries/
+territories; Turkey/Cyprus/Georgia/Armenia/Azerbaijan/Kazakhstan whole
+here, Russia whole in Europe not duplicated; 54 wearing one verified
+actual flag (UN Buffer Zone/Scarborough/Siachen/Spratly/Sovereign Base
+Areas/Australian Indian Ocean Territories no own/unified flag — tint +
+label, named), 1,120 admin1 regions, 375 wearing verified actual flags,
+745 honest country-tint + label gaps named in public/flags/README.md.
+Disputed outlines NE de facto/indeterminate; NE names its Spratly
+feature Wake Island (display corrected, noted). Indian state emblem
+banners, historical/movement/city-for-region flags dropped in audit.
 Next layers continent-by-continent on Merlin's word (data, not code);
 each layer = country flag -> admin1 flags in place -> admin2/municipal
 register -> places, using this register as the spine.
@@ -85,6 +97,11 @@ register -> places, using this register as the spine.
   PNG renders, designs unaltered. Shared-Wikidata-id regions never
   dressed in one place's flag; historical/movement/former flags
   dropped to honest gaps in audit.
+- Asia flags — same licence check 2026-12-26 (PD/CC0/CC BY/CC BY-SA/
+  OGL-om for Oman), credited in repo public/flags/README.md; 320px
+  country / 256px region PNG renders, designs unaltered. Current Syria
+  (2025-) and Afghanistan de facto flags; French-mandate Syria, Hatay
+  1938-39, separatist/city-for-region/emblem banners dropped in audit.
 - Country flags for remaining continents: registered as to-fetch;
   verify per flag before shipping each layer.
 - Names/boundaries are source data, not a political ruling by Olympus.
