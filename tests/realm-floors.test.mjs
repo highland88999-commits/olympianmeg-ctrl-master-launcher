@@ -1,4 +1,4 @@
-// 284 floors, one per /x realm, grouped god planet sections
+// 273 floors, one per /x realm, grouped god planet sections
 // (Merlin Dec 23 2026) — replaces the 100-floor system.
 import assert from 'node:assert';
 import { readdirSync, existsSync } from 'node:fs';
@@ -20,19 +20,19 @@ const appRoutes = readdirSync(new URL('../app', import.meta.url), { withFileType
     && ['page.jsx', 'page.tsx', 'page.js', 'page.ts']
       .some((f) => existsSync(new URL(`../app/${d.name}/${f}`, import.meta.url))))
   .map((d) => d.name).sort();
-ok(appRoutes.length === 284, `284 /x realms got ${appRoutes.length}`);
+ok(appRoutes.length === 273, `273 /x realms got ${appRoutes.length}`);
 assert.deepEqual([...REALM_ROUTES].sort(), appRoutes); n++;
 
-ok(REALM_FLOOR_COUNT === 284, '284 realm floors');
-ok(new Set(REALM_FLOORS.map((r) => r.slug)).size === 284, 'one floor per realm, no duplicates');
-ok(new Set(REALM_FLOORS.map((r) => r.floor)).size === 284, 'floor ids unique');
-ok(REALM_FLOORS.every((r) => r.floor >= 101 && r.floor <= 384), 'ids 101-384');
+ok(REALM_FLOOR_COUNT === 273, '273 realm floors');
+ok(new Set(REALM_FLOORS.map((r) => r.slug)).size === 273, 'one floor per realm, no duplicates');
+ok(new Set(REALM_FLOORS.map((r) => r.floor)).size === 273, 'floor ids unique');
+ok(REALM_FLOORS.every((r) => r.floor >= 101 && r.floor <= 373), 'ids 101-373');
 ok(GOD_SECTIONS.length === 24, '24 god sections');
-ok(Object.keys(REALM_FLOOR_COPY).length === 284, 'copy for 284 floors');
+ok(Object.keys(REALM_FLOOR_COPY).length === 273, 'copy for 273 floors');
 ok(REALM_ROUTES.every((slug) => REALM_FLOOR_COPY[slug]), 'every realm has title + description');
 ok(REALM_FLOORS.every((r) => r.title && r.description), 'floors carry title + description');
-ok(new Set(REALM_FLOORS.map((r) => r.title)).size === 284, 'titles unique');
-ok(new Set(REALM_FLOORS.map((r) => r.description)).size === 284, 'descriptions unique');
+ok(new Set(REALM_FLOORS.map((r) => r.title)).size === 273, 'titles unique');
+ok(new Set(REALM_FLOORS.map((r) => r.description)).size === 273, 'descriptions unique');
 ok(REALM_FLOORS.every((r) => r.title.length <= 42), 'titles short');
 ok(REALM_FLOORS.every((r) => r.description.length >= 35 && r.description.length <= 110), 'descriptions short');
 ok(REALM_FLOORS.every((r) => /[.!]$/.test(r.description)), 'descriptions complete sentences');
@@ -41,7 +41,7 @@ ok(!REALM_FLOORS.some((r) => /coming soon|under construction/i.test(`${r.title} 
 // Grouped by god planet sections, every floor in exactly one.
 const groups = groupedRealmFloors();
 ok(groups.length === 24, '24 god groups');
-ok(groups.reduce((a, g) => a + g.floors.length, 0) === 284, 'all floors grouped');
+ok(groups.reduce((a, g) => a + g.floors.length, 0) === 273, 'all floors grouped');
 ok(groups.every((g) => g.floors.every((r) => r.god === g.god)), 'floors under their god');
 // Floor ids run in god-group order.
 const godOrder = REALM_FLOORS.map((r) => GOD_SECTIONS.findIndex((s) => s.god === r.god));
@@ -66,10 +66,10 @@ for (const r of [REALM_FLOORS[0], REALM_FLOORS[150], REALM_FLOORS[283]]) {
   ok(sectionLayout(r.floor).length === 24, `${r.name} wedge layout`);
 }
 
-// Elevator: Ground + 284 realm floors + flame + Miles.
+// Elevator: Ground + 273 realm floors + flame + Miles.
 const dest = elevatorDestinations(0);
-ok(dest.length === 287, `287 destinations got ${dest.length}`);
-ok(dest.filter((d) => d.sections === 24).length === 284, '284 realm destinations');
+ok(dest.length === 276, `276 destinations got ${dest.length}`);
+ok(dest.filter((d) => d.sections === 24).length === 273, '273 realm destinations');
 ok(!dest.some((d) => d.floor >= 1 && d.floor <= 98), 'no old suite/god/world floors');
 ok(searchDestinations('atlantis', 0).some((d) => d.route === '/atlantis'), 'realm search');
 ok(searchDestinations('ares section', 0).length >= 20, 'god section search');
@@ -85,7 +85,7 @@ const { REALM_FLOOR_GRAPHICS, GOD_SECTION_SUN, sunForGodSection } =
 const { STAR_TEXTURES } = await import('../lib/stars/textures.js');
 const { hallTheme } = await import('../lib/skyscraper/tower-halls.js');
 const fs = await import('node:fs');
-ok(Object.keys(REALM_FLOOR_GRAPHICS).length === 284, 'graphics every realm');
+ok(Object.keys(REALM_FLOOR_GRAPHICS).length === 273, 'graphics every realm');
 ok(REALM_FLOORS.every((r) => r.graphics && r.sun), 'floor graphics+sun');
 for (const [slug, g] of Object.entries(REALM_FLOOR_GRAPHICS)) {
   if (g.kind === 'realm-procedural') { ok(!!g.pattern, `${slug} pattern`); continue; }

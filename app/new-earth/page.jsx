@@ -455,7 +455,7 @@ export default function NewEarthPage() {
     }
     saveLocalClaims(null, computed.rows);
     setClaims(computed.rows);
-    setClaimMsg(`Tile ${tile.id} is yours — saved on this device. The shared registry opens once Merlin green-lights the Earth 3 tables.`);
+    setClaimMsg(`Tile ${tile.id} is yours — saved on this device. The shared registry opens once Merlin green-lights the New Earth tables.`);
     sfxUi('earth3-claim-chime');
   }, [tile, user, claims, serverReady]);
 
@@ -654,7 +654,7 @@ export default function NewEarthPage() {
         an honest picture of the destination, not a claim about today.</p>
         <p style={{ marginTop: 8 }}>For partners and collaborators: press <strong>TOUR</strong> for the guided
         walkthrough. Drag to look around, use the stick to move, FLY to soar.</p>
-        <p style={{ marginTop: 8 }}>The land: Earth 3 holds ten billion tiles, and the tile under your
+        <p style={{ marginTop: 8 }}>The land: New Earth holds ten billion tiles, and the tile under your
         feet can be yours — free while the world is under construction, one homestead claim per
         explorer. Dinosaurs roam the wilds around you; the same spot always holds the same animal.</p>
         <p style={{ marginTop: 8, fontSize: "0.72rem", color: "#6f8a78" }}>{EARTH3_SOUND_CREDIT}</p>

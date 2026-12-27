@@ -14,7 +14,7 @@ test('menu offers GROUND first, built floors honest, current marked', () => {
   assert.match(d[0].label, /GROUND/);
   // Merlin Dec 23 2026: 284 floors, one per /x realm,
   // grouped god planet sections.
-  assert.equal(d.length, 287); // Ground + 284 realm floors + flame + Miles
+  assert.equal(d.length, 276); // Ground + 273 realm floors + flame + Miles
   assert.equal(d.find((x) => x.floor === 103).current, true);
   assert.equal(d.find((x) => x.floor === 103).built, true);
   assert.ok(!d.some((x) => x.floor >= 1 && x.floor <= 98)); // no old floors

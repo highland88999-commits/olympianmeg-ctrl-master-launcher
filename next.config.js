@@ -73,6 +73,13 @@ const nextConfig = {
         permanent: true,
       },
       {
+        // Earth 4 renamed Earth 3 (Merlin, Dec 26 2026): one
+        // Earth 3 at /earth-3; the old address lands there.
+        source: '/earth-4',
+        destination: '/earth-3',
+        permanent: true,
+      },
+      {
         source: '/portal-room',
         destination: '/?concourse=1&portals3d=1',
         permanent: true,

@@ -25,14 +25,14 @@ const EXPECTED = {
   Ares: ['/colosseum', '/kombat', '/enyo', '/hollow-earth', '/star-wars', '/middle-earth', '/raptor-rush', '/chess', '/hamunaptra', '/alien', '/predator', '/alien-predator', '/zeus-v-hades', '/hawkins'],
   Artemis: ['/argo', '/starforge', '/neon-void', '/omega-pinball', '/dk-hero', '/orbital-ascent', '/astra', '/starblood', '/tornado', '/arachnid-weaver', '/undulatus', '/collapse-run', '/sports-complex', '/excalibur'],
   Athena: ['/profile', '/wallet', '/request-billboard', '/dream-engine', '/venus-wifi', '/order-67', '/ar', '/cloud-gaming', '/console'],
-  Dionysus: ['/solar-suite', '/earth-3', '/earth-4', '/mars-1', '/mars-2', '/jupiter-1', '/nova', '/sun-base', '/earth-walk', '/moon', '/myriad', '/babel', '/mega-city', '/hub'],
+  Dionysus: ['/solar-suite', '/earth-3', '/mars-1', '/mars-2', '/jupiter-1', '/nova', '/sun-base', '/earth-walk', '/moon', '/myriad', '/babel', '/mega-city', '/hub'],
   Diyu: ['/omega-500', '/shadow-realm', '/neon-racer', '/checker-tracks', '/quidditch', '/training-ground', '/tetrus', '/monopoly', '/life', '/zeus-protocol', '/labyrinth', '/krampus', '/trampoline', '/iq-test'],
   Duat: ['/grief-gully', '/social-assistance', '/housing', '/resume', '/job-board', '/education', '/business-services'],
   Helheim: ['/hercules', '/meet-the-gods'],
   Hell: ['/hell', '/diyu', '/nether-realm', '/helheim', '/kur', '/naraka', '/xibalba', '/yomi', '/duat', '/mictlan', '/nav', '/ghost-rider', '/land-of-the-dead', '/the-afterlife'],
   Hephaestus: ['/vortex', '/world-engine', '/geometry-engine', '/nexus-model-generation', '/saber-forge', '/sound-studio'],
   Hermes: ['/alexandria', '/hermes', '/store', '/fortress-of-solitude', '/greeting-globes', '/keepsake', '/museum', '/referral-system', '/olympus-b2b'],
-  Hestia: ['/statue-of-liberty', '/attractions-complex', '/ice-monster', '/truman', '/new-earth', '/mars-moon', '/planet-x', '/erebus'],
+  Hestia: ['/statue-of-liberty', '/earth-1', '/attractions-complex', '/ice-monster', '/truman', '/new-earth', '/mars-moon', '/planet-x', '/erebus'],
   Kur: ['/maya-sky', '/tir-na-nog', '/tlalocan', '/aaru', '/elysium', '/orun', '/svarga', '/takamagahara', '/valhalla', '/vyraj', '/tiangong', '/mount-olympus', '/olympus'],
   Nav: ['/aetheris', '/olympus-aetheris', '/waste-extraction', '/mordor-smelting', '/aura-genesis', '/lit-roads', '/beyond-the-gods', '/renewal', '/renewal-plan'],
   Orun: ['/trifold'],
@@ -54,7 +54,7 @@ test('register: 24 gods once, max 14, placements exact, empty gods empty', () =>
     assert.equal(godRealmPortals(god.toUpperCase()).length, 0, god);
   }
   assert.equal(PLACED_PORTAL_COUNT, 199);
-  assert.equal(RENDERABLE_PORTAL_COUNT, 197);
+  assert.equal(RENDERABLE_PORTAL_COUNT, 198);
 });
 
 test('no route on two planets; every rendered route exists on disk', () => {
@@ -70,11 +70,11 @@ test('no route on two planets; every rendered route exists on disk', () => {
       assert.equal(portal.key, slug);
     }
   }
-  assert.equal(seen.size, 197);
+  assert.equal(seen.size, 198);
 });
 
 test('placed-but-no-route held out of rendering, buckets exact', () => {
-  assert.deepEqual([...PLACED_NO_ROUTE], ['/earth-3', '/mars-1']);
+  assert.deepEqual([...PLACED_NO_ROUTE], ['/mars-1']);
   for (const route of PLACED_NO_ROUTE) {
     const slug = route.slice(1);
     const hasPage = ['page.jsx', 'page.tsx', 'page.js'].some((f) =>
@@ -84,12 +84,11 @@ test('placed-but-no-route held out of rendering, buckets exact', () => {
   }
   const dionysus = PLANET_PORTALS.find((p) => p.god === 'Dionysus');
   assert.deepEqual([...dionysus.heldNoRoute],
-    ['/earth-3', '/mars-1']);
+    ['/mars-1']);
   // Hermes now carries /keepsake singular, which renders.
   assert.ok(portalsOnPlanet('Hermes').some((p) => p.route === '/keepsake'));
-  // Merlin's Dec 26 sorting buckets, exact; sorting only.
-  assert.deepEqual([...DELETE_BUCKET],
-    ['/bearth', '/molly', '/omega', '/world-nexus', '/omega-mansion', '/prime', '/olympus-eclipse', '/project-khaos', '/artemis-hub', '/omega-hub', '/underworld-awakening', '/omega-postal']);
+  // Delete-13 executed Dec 26 on Merlin's word: bucket empty.
+  assert.deepEqual([...DELETE_BUCKET], []);
   assert.deepEqual([...UNDECIDED_BUCKET],
     ['/liquid-gold', '/loki', '/mars', '/hitchhikers-guide', '/languages', '/olympian-education', '/agent-forge', '/apollo-realm', '/guillotine', '/rogers-arena', '/persymphony', '/coney-island', '/underworld', '/merlin-mandates', '/oracle', '/cerberus', '/the-big-bang', '/prometheus', '/t-1000', '/ice-dragon', '/anti-life', '/meaning-of-life']);
   // /lightning-bolt sat in both buckets; Merlin ruled Delete

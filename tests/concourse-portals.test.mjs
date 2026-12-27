@@ -353,7 +353,7 @@ describe('portal video presence (lib/portal-videos.js — the file-presence list
 
   it('the data source carries exactly the videos on disk — no drift either way', () => {
     assert.deepEqual([...PORTAL_VIDEO_KEYS].sort(), onDisk);
-    assert.equal(onDisk.length, 256, 'portal videos deleted with their programs Dec 23, 2026; one portal video deleted with its program Dec 23, 2026; 246 through the Krampus/Alien batch + the missing 15 (candy-cane-village, christmas-light-drive, christmas-market, ice-skating-rink, northern-lights, santas-workshop, sleigh-ride, snowman-village, sentinels, greeting-globes, jupiter-1, blade-runner, hamunaptra, music, earth-bolt), Dec 12, 2026');
+    assert.equal(onDisk.length, 245, 'Delete-13 portal videos deleted with their programs Dec 26, 2026; portal videos deleted with their programs Dec 23, 2026; one portal video deleted with its program Dec 23, 2026; 246 through the Krampus/Alien batch + the missing 15 (candy-cane-village, christmas-light-drive, christmas-market, ice-skating-rink, northern-lights, santas-workshop, sleigh-ride, snowman-village, sentinels, greeting-globes, jupiter-1, blade-runner, hamunaptra, music, earth-bolt), Dec 12, 2026');
   });
 
   it('every video key on disk resolves as video-present from the data source', () => {

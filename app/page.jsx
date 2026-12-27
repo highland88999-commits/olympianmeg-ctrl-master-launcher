@@ -506,16 +506,11 @@ function NexusHub() {
     window.location.href = '/earth-2';
   };
 
-  // Earth 3 + Earth 4 (Merlin, 2026-11-14): unlocked — the chooser
-  // buttons now take the user straight in, same as Earth 2.
+  // Earth 3 (renamed from Earth 4, Merlin Dec 26 2026): the
+  // true-size Earth at /earth-3. /new-earth keeps its own name.
   const chooseEarth3 = () => {
     setShowEarthChooser(false);
-    window.location.href = '/new-earth';
-  };
-
-  const chooseEarth4 = () => {
-    setShowEarthChooser(false);
-    window.location.href = '/earth-4';
+    window.location.href = '/earth-3';
   };
 
   // Omega portal street light (Merlin, 2026-10-31): the Omega Arch's
@@ -540,9 +535,15 @@ function NexusHub() {
     if (!(user || cloudOffline)) return;
     if (appState !== 'hub_freeroam') return;
     try {
-      if (new URLSearchParams(window.location.search).get('enter') === 'earth') {
+      const enter = new URLSearchParams(window.location.search).get('enter');
+      if (enter === 'earth') {
         earthDeepLinkRef.current = true;
         beginEarthDive();
+      } else if (enter === 'earth1') {
+        // Earth 1 portal on Hestia (Merlin Dec 26 2026): land
+        // straight in the cars-and-missiles vehicle menu.
+        earthDeepLinkRef.current = true;
+        chooseEarth1();
       }
     } catch { /* a malformed URL must never break the hub */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2192,7 +2193,7 @@ function NexusHub() {
       {/* Satellite drop → vortex tube: the fullscreen ride carries the
           user from the satellite's portal to the realm. */}
       {/* Earth chooser (Merlin, 2026-10-31): tapping the Earth planet
-          offers Earth 1, Earth 2, Earth 3 or Earth 4 — all four
+          offers Earth 1, Earth 2 or Earth 3 — all three
           unlocked for all users (Merlin, 2026-11-14). */}
       {showEarthChooser && (
         <div
@@ -2222,7 +2223,7 @@ function NexusHub() {
               untouched; the cap only bites on the small phone. */}
           <div className="w-full max-w-sm rounded-2xl bg-slate-900/80 p-6 text-center shadow-2xl backdrop-blur-sm max-h-[calc(100dvh-3rem)] overflow-y-auto">
             <div className={`mb-1 text-2xl font-extrabold ${dialogStyles.goldTitle}`}>Choose your Earth</div>
-            <div className="mb-5 text-sm text-slate-300">Four worlds. One tap.</div>
+            <div className="mb-5 text-sm text-slate-300">Three worlds. One tap.</div>
             {/* Part 12: unified see-through buttons — text only, no
                 image/gradient fills (the Earth 1/2 button photos and
                 the Earth 3/4 gradients are gone); silver text and
@@ -2245,25 +2246,14 @@ function NexusHub() {
               <div className="text-lg font-bold">🌑 Earth 2</div>
               <div className="text-sm opacity-90">Monsters, gunplay, land, building — unlock what you want.</div>
             </button>
-            {/* Earth 3 (Merlin, 2026-11-14): unlocked — tapping it
-                takes the user to /new-earth. */}
+            {/* Earth 3 (renamed from Earth 4, Merlin Dec 26 2026):
+                true Earth size, fully explorable, true textures. */}
             <button
               type="button"
               onClick={chooseEarth3}
               className={`mb-4 block w-full rounded-xl px-4 py-4 text-left ${dialogStyles.btn}`}
             >
               <div className="text-lg font-bold">🌍 Earth 3</div>
-              <div className="text-sm opacity-90">The boundless world. 10 billion tiles.</div>
-            </button>
-            {/* Earth 4 (Merlin, 2026-11-14): unlocked — tapping it
-                takes the user to /earth-4.
-                True Earth size, fully explorable, true textures. */}
-            <button
-              type="button"
-              onClick={chooseEarth4}
-              className={`mb-4 block w-full rounded-xl px-4 py-4 text-left ${dialogStyles.btn}`}
-            >
-              <div className="text-lg font-bold">🌍 Earth 4</div>
               <div className="text-sm opacity-90">True Earth size. Fully explorable. True textures.</div>
             </button>
             <button

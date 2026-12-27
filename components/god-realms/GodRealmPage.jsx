@@ -34,6 +34,8 @@ import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { REALM_INFO_FADE_MS } from '@/components/useRealmInfoFade';
 import PinGate from '@/components/PinGate';
 import { planetDisplayName } from '@/lib/god-realms/planet-portals';
+import { isUserProgramGod, slotPortals, userProgramGod } from '@/lib/user-programs/programs';
+import UserProgramGate from '@/components/god-realms/UserProgramGate';
 import { guardCanvasContext } from '@/lib/scene-context-guard';
 import { isOrbTouch, LOOK_RAD_PER_PX, lookPitchStep } from '@/lib/blade-runner/look';
 import { EYE_HEIGHT, RUN_SPEED, WALK_SPEED, stepPosition } from '@/lib/blade-runner/world';
@@ -493,8 +495,42 @@ function GodRealmPageInner({ god }) {
   const accent = band ? band.color : '#e8b64c';
   // Portal clear (Merlin Dec 25 2026): only his placed
   // portals from lib/god-realms/planet-portals.js stand on
-  // this planet — Apollo included. Empty planet = empty.
-  const portals = useMemo(() => godRealmPortalLayout(god), [god]);
+  // this planet — Apollo included. User Programs planets
+  // (Hades/Mictlan/Naraka/Plutus, Dec 26 2026) instead carry
+  // 14 claimable "Add your link" portals; claimed rows fold in
+  // from the API, unclaimed open the honest locked gate.
+  const userPrograms = isUserProgramGod(god);
+  const [claimedRows, setClaimedRows] = useState([]);
+  const [gateOffline, setGateOffline] = useState(true);
+  const [gateSlot, setGateSlot] = useState(null);
+  useEffect(() => {
+    if (!userPrograms) return;
+    let live = true;
+    fetch(`/api/user-programs?god=${encodeURIComponent(god)}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (!live) return;
+        setGateOffline(Boolean(d.offline));
+        setClaimedRows(Array.isArray(d.portals) ? d.portals : []);
+      })
+      .catch(() => { if (live) setGateOffline(true); });
+    return () => { live = false; };
+  }, [god, userPrograms]);
+  const portals = useMemo(() => {
+    if (!userPrograms) return godRealmPortalLayout(god);
+    const slots = slotPortals(god, claimedRows);
+    const radius = godRealmRingRadius(slots.length);
+    return slots.map((portal, i) => {
+      const theta = -Math.PI / 2 + (i * 2 * Math.PI) / slots.length;
+      return {
+        ...portal,
+        x: radius * Math.cos(theta),
+        z: radius * Math.sin(theta),
+        normal: { x: -Math.cos(theta), z: -Math.sin(theta) },
+        ry: Math.atan2(-Math.cos(theta), -Math.sin(theta)),
+      };
+    });
+  }, [god, userPrograms, claimedRows]);
   const playerRef = useRef({ x: APOLLO_SPAWN.x, z: APOLLO_SPAWN.z, yaw: APOLLO_SPAWN.yaw });
   const horse = useHorseMount();
   useWorldPersistence({
@@ -527,6 +563,12 @@ function GodRealmPageInner({ god }) {
   // Entering: play the portal video (suck overlay), preload the
   // destination meanwhile, then load. Tap skips the video.
   const onEnterPortal = useCallback((portal) => {
+    // Unclaimed User Programs portal: the claim gate, never a
+    // dead doorway. Claimed portals link out like any other.
+    if (portal.userProgram && !portal.claimed) {
+      setGateSlot(portal.slot);
+      return;
+    }
     try { window.sessionStorage.setItem('god-realm-return', godRealmRoute(god) || '/'); } catch { /* private */ }
     try {
       const link = document.createElement('link');
@@ -741,6 +783,16 @@ function GodRealmPageInner({ god }) {
               <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>i</span>
             </OrbButton>
           </div>
+        )}
+
+        {gateSlot !== null && (
+          <UserProgramGate
+            god={userProgramGod(god)}
+            slot={gateSlot}
+            offline={gateOffline}
+            onClose={() => setGateSlot(null)}
+            onClaimed={(row) => setClaimedRows((rows) => [...rows, row])}
+          />
         )}
 
         {/* Entering: the portal video plays fullscreen, destination

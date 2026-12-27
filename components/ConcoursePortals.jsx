@@ -1005,7 +1005,9 @@ export default function ConcoursePortals({
               {searching
                 ? 'No realm matches that search yet.'
                 : activeGroup
-                  ? `No portals stand on ${activeGroup.god} yet — this planet is empty.`
+                  ? (activeGroup.category === 'User Programs'
+                      ? `${activeGroup.god} is a User Programs planet — 14 Add-your-link portals stand on it. Ride there and claim one.`
+                      : `No portals stand on ${activeGroup.god} yet — this planet is empty.`)
                   : 'No portals here yet.'}
             </p>
           )}
