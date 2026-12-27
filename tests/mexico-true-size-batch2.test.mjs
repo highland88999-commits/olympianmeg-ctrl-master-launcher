@@ -137,8 +137,8 @@ const mx = americas.countries.find((c) => c.iso2 === 'MX');
 ok(mx.admin1.length === 32, 'Mexico 32 federal entities in Master World');
 const built = mx.admin1.filter((a) => a.route);
 assert.deepStrictEqual(built.map((a) => a.slug).sort(),
-  ['baja-california', 'baja-california-sur', 'chihuahua', 'durango',
-   'sinaloa', 'sonora']);
+  ['baja-california', 'baja-california-sur', 'chihuahua', 'coahuila',
+   'durango', 'nuevo-leon', 'sinaloa', 'sonora', 'tamaulipas']);
 checks++;
 for (const a of mx.admin1) {
   if (a.route) ok(a.route === `/${a.slug}` && a.spawn, `${a.slug} ENTER route + spawn`);
