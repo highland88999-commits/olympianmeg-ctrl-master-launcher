@@ -88,6 +88,7 @@ export default function MasterWorld() {
   const [activeCountry, setActiveCountry] = useState(null);
   const [layerError, setLayerError] = useState(false);
   const [query, setQuery] = useState('');
+  const [spanLon, setSpanLon] = useState(VIEWS.canada.spanLon);
   const flagsRef = useRef({});
   const pointersRef = useRef(new Map());
   const pinchRef = useRef(null);
@@ -374,6 +375,7 @@ export default function MasterWorld() {
   const goView = (next) => {
     setMode(['americas', 'europe', 'africa', 'asia', 'oceania'].includes(next) ? 'world' : next);
     viewRef.current = { ...VIEWS[next] };
+    setSpanLon(VIEWS[next].spanLon);
     setSelected(null); setContinent(null); setQuery('');
     if (next !== 'country') setActiveCountry(null);
     requestAnimationFrame(draw);
@@ -393,6 +395,7 @@ export default function MasterWorld() {
       lat: centre.lat, lon: centre.lon,
       spanLon: spanForBounds(country.bounds),
     };
+    setSpanLon(viewRef.current.spanLon);
     setContinent(null); setQuery('');
     selectAdmin(country, admin || null);
     requestAnimationFrame(draw);
@@ -437,6 +440,7 @@ export default function MasterWorld() {
         const span = Math.max(28, Math.min(360,
           pinchRef.current.view.spanLon * (pinchRef.current.dist / dist)));
         viewRef.current = { ...pinchRef.current.view, spanLon: span };
+        setSpanLon(span);
         draw();
       }
       return;
@@ -518,6 +522,7 @@ export default function MasterWorld() {
     const v = viewRef.current;
     const span = Math.max(28, Math.min(360, v.spanLon * (e.deltaY > 0 ? 1.18 : 0.85)));
     viewRef.current = { ...v, spanLon: span };
+    setSpanLon(span);
     draw();
   };
   const goTravelMode = (next) => {
@@ -533,6 +538,7 @@ export default function MasterWorld() {
     setQuery('');
     setTravelMode('navigation');
     viewRef.current = { lat: r.lat, lon: r.lon, spanLon: r.spanLon };
+    setSpanLon(r.spanLon);
     if (r.kind === 'province') {
       setMode('canada'); setContinent(null);
       setSelected(CANADA_PROVINCES.find((p) => p.slug === r.slug) || null);
@@ -670,6 +676,39 @@ export default function MasterWorld() {
           </span>
         ))}
       </div>
+      {/* RISK MODE floating plain orb (Merlin Dec 27 2026):
+          divided map view only — continent / divided country.
+          It fades out when the view goes too deep (zoomed past
+          the divided map toward province/state depth), and the
+          game adjusts to the map clicked: the open country, the
+          Canada/USA divided view, or the continent in frame. */}
+      {(() => {
+        const tooDeep = spanLon < 34;
+        const riskHref = activeCountry
+          ? `/risk-mode?country=${encodeURIComponent(activeCountry.slug)}`
+          : mode === 'canada' ? '/risk-mode?country=canada'
+            : mode === 'usa' ? '/risk-mode?country=united-states'
+              : continent ? `/risk-mode?continent=${encodeURIComponent(continent.name)}`
+                : '/risk-mode';
+        return (
+          <a href={riskHref} aria-label="Risk Mode on this divided map"
+            aria-hidden={tooDeep} tabIndex={tooDeep ? -1 : 0}
+            style={{
+              position: 'absolute', right: 12,
+              top: '38%',
+              width: 64, height: 64, borderRadius: '50%',
+              border: '2px solid #d4af37', background: '#0b0b10',
+              color: '#ffffff', textDecoration: 'none',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              textAlign: 'center', fontSize: 10, fontWeight: 800,
+              letterSpacing: 0.6, lineHeight: 1.15, padding: 4,
+              boxSizing: 'border-box', zIndex: 4,
+              opacity: tooDeep ? 0 : 1,
+              pointerEvents: tooDeep ? 'none' : 'auto',
+              transition: 'opacity 0.45s ease',
+            }}>RISK MODE</a>
+        );
+      })()}
       <section style={{
         position: 'absolute', left: 12, right: 12, bottom: 12, minHeight: 64,
         borderRadius: 18, border: '1px solid rgba(125,211,252,0.35)',

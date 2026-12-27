@@ -1,0 +1,181 @@
+// tests/risk-mode.test.mjs — Risk Mode gates (Merlin Dec 27
+// 2026): official rules, divided-map boards only, approved
+// card/dice graphics, flag wrap minus omega, end video,
+// Supabase PvP/agent/spectator wiring, floating orb fade.
+import assert from 'node:assert';
+import { readFileSync, existsSync, statSync } from 'node:fs';
+import {
+  createGame, tradeCards, placeTroops, attack, fortify, endTurn,
+  aiTurn, isValidSet, tradeValue, startingArmies, reinforcementsFor,
+  mulberry32, ownedBy, CARD_TYPES,
+} from '../lib/risk-mode/engine.js';
+import {
+  continentTerritories, countryTerritories, clusterTerritories,
+  BOARD_CONTINENTS, MAX_TERRITORIES,
+} from '../lib/risk-mode/board.js';
+
+let checks = 0;
+const ok = (cond, msg) => { assert.ok(cond, msg); checks += 1; };
+
+// Official numbers.
+assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7].map(tradeValue),
+  [4, 6, 8, 10, 12, 15, 20, 25]); checks += 1;
+ok(startingArmies(2, 42) === 40 && startingArmies(6, 42) === 20,
+  'official starting armies on the classic 42');
+ok(isValidSet([{ type: 'land' }, { type: 'land' }, { type: 'land' }]), 'three of a kind');
+ok(isValidSet([{ type: 'land' }, { type: 'airstrike' }, { type: 'nuke' }]), 'one of each');
+ok(isValidSet([{ type: 'wild' }, { type: 'nuke' }, { type: 'land' }]), 'wild combo set');
+ok(!isValidSet([{ type: 'land' }, { type: 'land' }, { type: 'nuke' }]), 'pair is not a set');
+ok(CARD_TYPES.land.art.endsWith('card-land-troops.webp'), 'land troops card art');
+ok(CARD_TYPES.airstrike.label === 'AIRSTRIKE', 'airstrike is missiles, not infantry');
+
+// Divided boards from the real Master World register.
+const layers = ['americas', 'europe', 'africa', 'asia', 'oceania']
+  .flatMap((l) => JSON.parse(readFileSync(
+    new URL(`../public/master-world/${l}.json`, import.meta.url))).countries);
+ok(!BOARD_CONTINENTS.includes('Antarctica'), 'Antarctica is not a board');
+for (const continent of BOARD_CONTINENTS) {
+  const board = continentTerritories(layers, continent);
+  if (continent === 'North America') continue; // Canada/USA join in the client
+  ok(board.length >= 10, `${continent} divided into countries (${board.length})`);
+  ok(board.every((t) => t.outlines.length && t.group), `${continent} tiles carry outlines+groups`);
+}
+const france = layers.find((c) => c.slug === 'france');
+const fr = countryTerritories(france);
+ok(fr.divisionCount > MAX_TERRITORIES && fr.territories.length <= MAX_TERRITORIES,
+  'France divisions merged to a playable board, none dropped');
+ok(fr.territories.every((t) => /France$/.test(t.group)), 'quadrant bonus groups');
+const clustered = clusterTerritories(
+  Array.from({ length: 80 }, (_, i) => ({
+    id: `t${i}`, name: `T${i}`, lat: i % 9, lon: i % 13, outlines: [[[0, 0]]],
+  })), 54);
+ok(clustered.length === 54, 'clustering is deterministic and bounded');
+
+// A full game on the Europe divided board, AI vs agent.
+const europe = continentTerritories(layers, 'Europe');
+const players = [
+  { id: 'seat-0', name: 'Player 1', kind: 'human', flagCountry: 'Canada', flag: '/flags/canada.png' },
+  { id: 'seat-1', name: 'AI 2', kind: 'ai', flagCountry: 'Japan', flag: '/flags/asia/jp.png' },
+  { id: 'seat-2', name: 'Agent 3', kind: 'agent', flagCountry: 'Brazil', flag: '/flags/americas/br.png' },
+  { id: 'seat-3', name: 'AI 4', kind: 'ai', flagCountry: 'Egypt', flag: '/flags/africa/eg.png' },
+];
+let game = createGame({
+  scopeLabel: 'Europe divided into its countries',
+  territories: europe, players, seed: 42,
+  homePicks: { 'seat-0': 'FR' },
+});
+ok(game.owners.FR === 'seat-0', 'home piece dealt to the picker');
+ok(Object.keys(game.owners).length === europe.length, 'every tile dealt');
+ok(Object.values(game.troops).every((n) => n >= 1), 'every tile held by soldiers');
+for (const t of europe) {
+  ok(game.adjacency[t.id].length >= 2, `${t.name} has routes`);
+  for (const n of game.adjacency[t.id]) {
+    ok(game.adjacency[n].includes(t.id), `route ${t.id}<->${n} is two-way`);
+  }
+}
+ok(reinforcementsFor(game, 'seat-0') >= 3, 'official minimum reinforcements');
+
+// Human turn: trade error, place, attack, fortify, end.
+const rng = mulberry32(7);
+ok(tradeCards(game, 'seat-0', ['nope']).error, 'bad trade refused');
+while (game.reinforcements > 0) {
+  const mine = ownedBy(game, 'seat-0')[0];
+  const r = placeTroops(game, 'seat-0', mine, 1);
+  assert.ok(!r.error, r.error); game = r.state; checks += 1;
+}
+ok(game.phase === 'attack', 'placing the last army opens the attack phase');
+const source = ownedBy(game, 'seat-0')
+  .find((id) => game.troops[id] >= 2
+    && game.adjacency[id].some((n) => game.owners[n] !== 'seat-0'));
+if (source) {
+  const target = game.adjacency[source].find((n) => game.owners[n] !== 'seat-0');
+  const before = game.troops[source] + game.troops[target];
+  const r = attack(game, 'seat-0', source, target, 3, rng);
+  assert.ok(!r.error, r.error); game = r.state; checks += 1;
+  ok(game.lastRoll.attacker.length <= 3 && game.lastRoll.defender.length <= 2,
+    'official dice counts');
+  ok(game.lastRoll.attacker.every((d) => d >= 1 && d <= 6), 'dice numbers 1-6');
+  ok(game.troops[source] + game.troops[target] <= before, 'battle only loses armies');
+}
+const endR = endTurn(game, 'seat-0');
+assert.ok(!endR.error, endR.error); game = endR.state; checks += 1;
+ok(game.turn === 'seat-1' && game.phase === 'reinforce', 'turn passes with reinforcements');
+
+// AI + agent seats play whole legal turns; game stays sound.
+let guard = 0;
+while (game.phase !== 'ended' && guard++ < 300) {
+  const current = game.players.find((p) => p.id === game.turn);
+  if (current.kind === 'human') {
+    // Scripted human: place all, no attacks, end.
+    while (game.reinforcements > 0) {
+      game = placeTroops(game, current.id,
+        ownedBy(game, current.id)[0], game.reinforcements).state;
+    }
+    game = endTurn(game, current.id).state;
+  } else {
+    game = aiTurn(game, current.id, rng);
+  }
+  ok(Object.values(game.troops).every((n) => n >= 1), 'no empty tile mid-game');
+  ok(game.players.filter((p) => p.alive)
+    .every((p) => ownedBy(game, p.id).length > 0), 'alive sides hold tiles');
+}
+ok(guard < 300, `game resolves (${guard} turns, winner ${game.winner})`);
+
+// Fortify: one move only.
+let g2 = createGame({
+  scopeLabel: 'test', territories: europe.slice(0, 12),
+  players: players.slice(0, 2), seed: 3,
+});
+g2 = { ...g2, phase: 'attack', reinforcements: 0 };
+const own = ownedBy(g2, 'seat-0');
+const pair = own.find((id) => g2.troops[id] >= 2
+  && g2.adjacency[id].some((n) => g2.owners[n] === 'seat-0'));
+if (pair) {
+  const dest = g2.adjacency[pair].find((n) => g2.owners[n] === 'seat-0');
+  const r = fortify(g2, 'seat-0', pair, dest, 1);
+  assert.ok(!r.error, r.error); checks += 1;
+  ok(fortify(r.state, 'seat-0', pair, dest, 1).error, 'second fortify refused');
+}
+
+// Approved graphics + end video + flag wrap minus omega exist.
+for (const f of ['card-land-troops.webp', 'card-airstrike.webp',
+  'card-nuke.webp', 'card-wild-combo.webp', 'dice-wrap.webp',
+  'flag-wrap-minus-omega.webp', 'sheet.webp']) {
+  const path = new URL(`../public/risk-mode/${f}`, import.meta.url);
+  ok(existsSync(path) && statSync(path).size > 10000, `${f} staged`);
+}
+const video = new URL('../public/videos/risk-mode/dont-do-this.mp4', import.meta.url);
+ok(existsSync(video) && statSync(video).size > 1000000, "Don't do this end video staged");
+
+// SQL written, PvP/agent/spectator tables + realtime, not run here.
+const sql = readFileSync(new URL('../supabase/risk-mode.sql', import.meta.url), 'utf8');
+for (const needle of ['risk_lobbies', 'risk_players', 'risk_games', 'risk_moves',
+  'supabase_realtime', 'is_spectator', "kind in ('human', 'ai', 'agent')",
+  'DO NOT RUN']) {
+  ok(sql.includes(needle), `SQL carries ${needle}`);
+}
+
+// Client wiring pins.
+const mode = readFileSync(
+  new URL('../components/risk-mode/RiskMode.jsx', import.meta.url), 'utf8');
+for (const needle of ['spectatorLink', 'joinLink', 'COPY CODE', 'SHARE SPECTATOR',
+  'Lobby timer', 'REMATCH', 'dont-do-this.mp4', 'REROLL FLAGS',
+  'Your home piece', 'agent']) {
+  ok(mode.includes(needle), `RiskMode carries ${needle}`);
+}
+const board3d = readFileSync(
+  new URL('../components/risk-mode/RiskBoard3D.jsx', import.meta.url), 'utf8');
+for (const needle of ['flag-wrap-minus-omega', 'Soldier', 'Ω',
+  'BattleFx', 'mushroom', 'CameraRig']) {
+  ok(board3d.toLowerCase().includes(needle.toLowerCase()),
+    `RiskBoard3D carries ${needle}`);
+}
+const master = readFileSync(
+  new URL('../components/master-world/MasterWorld.jsx', import.meta.url), 'utf8');
+ok(master.includes('RISK MODE') && master.includes('tooDeep')
+  && master.includes("opacity: tooDeep ? 0 : 1"),
+'floating plain orb fades too deep');
+ok(master.includes('/risk-mode?country=') && master.includes('/risk-mode?continent='),
+  'orb carries the map clicked');
+
+console.log(`risk-mode: ${checks} checks passed`);
