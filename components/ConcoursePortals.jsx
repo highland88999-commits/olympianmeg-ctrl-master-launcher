@@ -77,9 +77,10 @@ import { CONCOURSE_BG_ART, resolveConcourseBg } from '@/lib/concourse-bg';
 import CheatCodeFeatured from './CheatCodeFeatured';
 import { FintracExplanationMenuButton } from './FintracExplanation';
 import {
-  SECTION_ORDER,
+  buildGodPortalGroups,
   buildPortalRoster,
   filterPortals,
+  flattenGodPortalGroups,
   paginateWall,
   withOwnerPortals,
   withSignedInPortals,
@@ -322,7 +323,7 @@ export default function ConcoursePortals({
   const [panel, setPanel] = useState('portals');
   const [query, setQuery] = useState('');
   // ALL shows ALL portals — every one (Merlin, Nov 18, 2026).
-  const [wallSection, setWallSection] = useState('ALL');
+  const [wallGroup, setWallGroup] = useState('ALL');
   const [page, setPage] = useState(0);
   // Being sucked into a portal: { program, rect } while the
   // fullscreen video plays; cleared when travel engages or Esc
@@ -473,11 +474,16 @@ export default function ConcoursePortals({
     );
   }, [t, sessionEmail, isOwner]);
 
-  const counts = useMemo(() => {
-    const map = new Map();
-    programs.forEach((p) => map.set(p.section, (map.get(p.section) || 0) + 1));
-    return map;
-  }, [programs]);
+  // God-planet organization (Merlin, Dec 26 2026): tabs are
+  // "Category · God" straight from the placement register
+  // (lib/portal-roster.js buildGodPortalGroups — the register
+  // is the one source of truth, nothing re-listed here),
+  // category A-Z then god A-Z, portals alphabetical inside
+  // each god. Empty planets keep an honest 0 tab; programs
+  // on no planet ride the final Awaiting Sorting tab.
+  const godGroups = useMemo(() => buildGodPortalGroups(programs), [programs]);
+  const allPrograms = useMemo(() => flattenGodPortalGroups(godGroups), [godGroups]);
+  const activeGroup = godGroups.find((g) => g.id === wallGroup) || null;
 
   // The Concourse's own cards for the tile panel — the hub-only
   // ones (intro, guide, night, bike) drop out off the hub, exactly
@@ -492,15 +498,19 @@ export default function ConcoursePortals({
     [onHub, sessionEmail]
   );
 
-  // The wall: one section at a time — ALL shows ALL portals — or,
-  // while searching, every match across all sections collapsed into
-  // a single results wall.
+  // The wall: one god at a time — ALL shows ALL portals in
+  // god-planet order — or, while searching, every match across
+  // all gods collapsed into one alphabetical results wall.
   const searching = query.trim().length > 0;
   const wallItems = useMemo(() => {
-    if (searching) return filterPortals(programs, { section: 'ALL', query });
-    if (wallSection === 'ALL') return programs;
-    return programs.filter((p) => p.section === wallSection);
-  }, [programs, searching, query, wallSection]);
+    if (searching) {
+      return filterPortals(allPrograms, { section: 'ALL', query })
+        .slice()
+        .sort((a, b) => String(a.title).localeCompare(String(b.title)));
+    }
+    if (wallGroup === 'ALL') return allPrograms;
+    return activeGroup ? activeGroup.items : [];
+  }, [allPrograms, searching, query, wallGroup, activeGroup]);
   // The results chip counts what the grid is showing.
   const resultsCount = searching ? wallItems.length : 0;
 
@@ -555,9 +565,9 @@ export default function ConcoursePortals({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, entering, sucking, authOpen, handleClose]);
 
-  // A section tab picks the grid's section; ALL shows every portal.
+  // A god tab picks the grid's god; ALL shows every portal.
   const changeSection = (s) => {
-    setWallSection(s);
+    setWallGroup(s);
     setQuery('');
     setPage(0);
     setSucking(null);
@@ -840,7 +850,7 @@ export default function ConcoursePortals({
               <span className="text-[11px] font-black tracking-[0.3em] uppercase text-cyan-100">Concourse</span>
             )}
             <span className="text-[11px] tracking-widest text-zinc-500">
-              {panel === 'portals' ? `${programs.length} realms` : `${concourseItems.length} tiles`}
+              {panel === 'portals' ? `${allPrograms.length} realms` : `${concourseItems.length} tiles`}
             </span>
           </div>
           <div className="flex items-center gap-2">
@@ -906,9 +916,11 @@ export default function ConcoursePortals({
             className="w-full rounded-full border border-white/15 bg-white/5 px-4 py-2.5 text-sm text-zinc-100 placeholder-zinc-500 outline-none focus:border-cyan-300/50"
           />
         </div>
-        {/* Categories as the Portal Room showed them: ALL first, then
-            one tab per section — on ONE horizontal carousel row
-            (Merlin, 2026-11-17), never a wrapped grid, so the grid
+        {/* God-planet categories (Merlin, Dec 26 2026): ALL first,
+            then one "Category · God" tab per god planet from the
+            placement register, category A-Z then god A-Z, portals
+            alphabetical inside each god — on ONE horizontal
+            carousel row, never a wrapped grid, so the grid
             sits directly under them. ALL shows ALL portals. A swipe
             left/right ON this carousel moves through categories
             ONLY and never flips panels: the carousel stops the
@@ -925,18 +937,29 @@ export default function ConcoursePortals({
           style={{ touchAction: 'pan-x' }}
           className="flex flex-nowrap gap-1.5 overflow-x-auto px-5 pt-3 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
-          {['ALL', ...SECTION_ORDER.filter((s) => counts.has(s))].map((s) => (
+          <button
+            type="button"
+            onClick={() => changeSection('ALL')}
+            className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-[11px] font-medium tracking-wide transition ${
+              !searching && wallGroup === 'ALL'
+                ? 'border-amber-300/70 bg-amber-300/15 text-amber-100'
+                : 'border-white/12 bg-white/5 text-zinc-300 hover:border-cyan-300/40'
+            }`}
+          >
+            {`All · ${allPrograms.length}`}
+          </button>
+          {godGroups.map((g) => (
             <button
-              key={s}
+              key={g.id}
               type="button"
-              onClick={() => changeSection(s)}
+              onClick={() => changeSection(g.id)}
               className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-[11px] font-medium tracking-wide transition ${
-                !searching && wallSection === s
+                !searching && wallGroup === g.id
                   ? 'border-amber-300/70 bg-amber-300/15 text-amber-100'
                   : 'border-white/12 bg-white/5 text-zinc-300 hover:border-cyan-300/40'
               }`}
             >
-              {s === 'ALL' ? `All · ${programs.length}` : `${s} · ${counts.get(s)}`}
+              {`${g.label} · ${g.items.length}`}
             </button>
           ))}
           {searching && (
@@ -946,20 +969,19 @@ export default function ConcoursePortals({
           )}
         </div>
 
-        {/* The room's extras, each under the section it fits best —
-            never a dumped pile: the Cheat Code feature heads TOOLS
-            (its registry section); the FINTRAC explanation heads
-            SHOPPING (payments & creator earnings). They used to live
-            in the list; the list is gone, so they ride as a banner
-            above the grid on their section (hidden while searching,
-            when the grid is showing cross-section results). Tapping
-            either closes the sheet on the way in. */}
-        {!searching && wallSection === 'TOOLS' && (
+        {/* The room's extras, each under the god that holds its
+            program — never a dumped pile: the Cheat Code feature
+            heads Aphrodite (People & Community holds the Social
+            Media Cheat Code portal); the FINTRAC explanation heads
+            Athena (Wisdom & Systems holds the Wallet). They ride
+            as a banner above the grid on their god (hidden while
+            searching). Tapping either closes the sheet. */}
+        {!searching && wallGroup === 'aphrodite' && (
           <div className="px-5 pt-3" onClick={handleClose}>
             <CheatCodeFeatured />
           </div>
         )}
-        {!searching && wallSection === 'SHOPPING' && (
+        {!searching && wallGroup === 'athena' && (
           <div className="px-5 pt-3" onClick={handleClose}>
             <FintracExplanationMenuButton />
           </div>
@@ -979,13 +1001,17 @@ export default function ConcoursePortals({
             paused={Boolean(sucking)}
           />
           {wallItems.length === 0 && (
-            <p className="flex items-center justify-center py-16 text-sm text-zinc-500">
-              No realm matches that search yet.
+            <p className="flex items-center justify-center px-6 py-16 text-center text-sm text-zinc-500">
+              {searching
+                ? 'No realm matches that search yet.'
+                : activeGroup
+                  ? `No portals stand on ${activeGroup.god} yet — this planet is empty.`
+                  : 'No portals here yet.'}
             </p>
           )}
         </div>
 
-        {/* Grid pages — the grid shows one section at a time, or ALL
+        {/* Grid pages — the grid shows one god at a time, or ALL
             of them at once. */}
         {pages.length > 1 && (
           <div className="flex items-center justify-center gap-1.5 pb-1 pt-1">

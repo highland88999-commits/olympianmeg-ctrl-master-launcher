@@ -278,10 +278,10 @@ describe('the panel + grid (static)', () => {
     // the Portals hero video — still the room's top video, over the categories.
     assert.ok(panel.includes('<PortalsHeroVideo'), 'the room\'s top video lives over the categories');
     assert.ok(panel.indexOf('<PortalsHeroVideo') < panel.indexOf('<PortalFlatGrid'), 'hero video sits above the grid');
-    assert.ok(panel.includes("`All · ${programs.length}`"), 'the ALL tab carries the whole count');
-    assert.ok(panel.includes("wallSection === 'TOOLS'"), 'the Cheat Code feature heads TOOLS');
+    assert.ok(panel.includes("`All · ${allPrograms.length}`"), 'the ALL tab carries the whole god-organized count');
+    assert.ok(panel.includes("wallGroup === 'aphrodite'"), 'the Cheat Code feature heads Aphrodite (god organization)');
     assert.ok(panel.includes('<CheatCodeFeatured />'), 'the feature banner is in the sheet');
-    assert.ok(panel.includes("wallSection === 'SHOPPING'"), 'the FINTRAC entry heads SHOPPING');
+    assert.ok(panel.includes("wallGroup === 'athena'"), 'the FINTRAC entry heads Athena (god organization)');
     assert.ok(panel.includes('<FintracExplanationMenuButton />'), 'the FINTRAC button is in the sheet');
     assert.ok(panel.indexOf('<CheatCodeFeatured />') < panel.indexOf('<PortalFlatGrid'), 'feature banner sits above the grid');
     assert.ok(panel.indexOf('<FintracExplanationMenuButton />') < panel.indexOf('<PortalFlatGrid'), 'FINTRAC button sits above the grid');

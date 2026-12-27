@@ -6,6 +6,8 @@ import { readFileSync, existsSync } from 'node:fs';
 import {
   CONTINENTS, CANADA, CANADA_PROVINCES, SHARED_BORDERS,
   MASTER_ORIGIN, project, provinceAt, continentAt,
+  CANADA_WRAP, CANADA_BORDER_WRAP, MASTER_WORLD_MODES,
+  DEFAULT_MASTER_WORLD_MODE, modeAllowsRoam, modeAllowsPick,
 } from '../lib/master-world/world.js';
 import { latLonToMetres } from '../lib/provinces/true-size.js';
 
@@ -83,5 +85,28 @@ ok(comp.includes("borderRadius: '50%'"), 'plain circle orbs');
 ok(comp.includes('await their R.E.M. build'), 'honest continent status copy');
 ok(comp.includes('selected.route'), 'tap province enters its world');
 ok(!/coming soon/i.test(comp), 'no coming-soon copy');
+
+
+// Canada-first (Dec 26): flag-inspired wrap + unified border,
+// Free Roam default / Navigation toggle, other countries not built.
+ok(CANADA_WRAP.red === '#d80621' && CANADA_WRAP.white === '#ffffff', 'Canada red/white wrap');
+ok(/flag-inspired/.test(CANADA_WRAP.label) && /maple-inspired/.test(CANADA_WRAP.label),
+  'wrap honestly inspired, not claimed as the flag');
+ok(CANADA_BORDER_WRAP.outer === '#ffffff' && CANADA_BORDER_WRAP.inner === CANADA_WRAP.red,
+  'unified white-and-red border wrap');
+ok(DEFAULT_MASTER_WORLD_MODE === 'free-roam', 'Free Roam is the default');
+ok(MASTER_WORLD_MODES.map((m) => m.label).join('/') === 'FREE ROAM/NAVIGATION', 'toggle labels');
+ok(modeAllowsRoam('free-roam') && !modeAllowsPick('free-roam'), 'Free Roam roams, picks nothing');
+ok(modeAllowsPick('navigation') && !modeAllowsRoam('navigation'), 'Navigation picks, framing locked');
+ok(comp.includes('MASTER_WORLD_MODES.map'), 'plain orb toggle rendered');
+ok(comp.includes("right: 12, bottom: 96"), 'toggle column clear of left orbs/panel');
+ok(comp.includes('CANADA_WRAP') && comp.includes('CANADA_BORDER_WRAP'), 'wrap + border painted');
+ok(comp.includes('mapleMotif'), 'maple-inspired motif painted');
+ok(!comp.includes('radial-gradient'), 'plain orbs: no gradient/glow');
+ok(comp.includes('Canada first'), 'Canada-first header');
+ok(comp.includes('awaiting R.E.M. build'), 'other continents awaiting label');
+ok(comp.includes('No other country is built yet'), 'honest no-other-country copy');
+ok(comp.includes('pinchRef'), 'Free Roam pinch zoom wired');
+ok(comp.includes('modeAllowsPick(travelMode)'), 'pick gated to Navigation');
 
 console.log(`master-world PASS ${n}`);
