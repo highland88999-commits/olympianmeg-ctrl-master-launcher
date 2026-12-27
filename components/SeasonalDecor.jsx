@@ -16,7 +16,7 @@ import { useMemo, useEffect, useState, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getSeason, treeVisible, seasonBadge, starwarsDay } from '@/lib/seasonal/seasons';
-import { buildChristmasTree, buildMistletoe, treeSwapPlacement } from '@/lib/seasonal/tree';
+import { buildChristmasTree, buildMistletoe, treeSwapPlacement, hubEarthAtTreePlacement } from '@/lib/seasonal/tree';
 import { wireWrapTexture } from '@/lib/hub/wrap-textures';
 import { BUILDERS, buildMeteorShower, disposeGroup } from '@/lib/seasonal/decorations';
 import { meteorShowerActive } from '@/lib/seasonal/hub-christmas-fx';
@@ -195,6 +195,62 @@ export function TrophyOverlay() {
   );
 }
 
+
+// Earth where the Christmas tree appears (Merlin Dec 27 2026):
+// the tree stands in the hub Earth's place for the season, and
+// the Earth is right there with it — a turning globe wearing
+// the real day texture, gold ring, atmosphere rim — acting as
+// the hub Earth: tapping it runs the same earth dive as the
+// globe (and the tree keeps that tap too).
+function HubEarthAtTree({ onSelect }) {
+  const place = useMemo(
+    () => hubEarthAtTreePlacement(EARTH_CENTER, EARTH_RADIUS), []);
+  const spinRef = useRef(null);
+  const [tex, setTex] = useState(null);
+  useEffect(() => {
+    let live = true;
+    new THREE.TextureLoader().load('/textures/earth/earth-day.jpg',
+      (t) => {
+        if (!live) { t.dispose(); return; }
+        t.colorSpace = THREE.SRGBColorSpace;
+        setTex(t);
+      }, undefined, () => { /* plain blue Earth stands */ });
+    return () => { live = false; };
+  }, []);
+  useFrame((state, dt) => {
+    if (spinRef.current) spinRef.current.rotation.y += dt * 0.12;
+  });
+  return (
+    <group position={place.position}>
+      <mesh ref={spinRef}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          if (onSelect) document.body.style.cursor = 'pointer';
+        }}
+        onPointerOut={() => { document.body.style.cursor = ''; }}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (onSelect) onSelect();
+        }}>
+        <sphereGeometry args={[place.radius, 48, 32]} />
+        {tex
+          ? <meshStandardMaterial map={tex} roughness={0.85} metalness={0} />
+          : <meshStandardMaterial color="#1d4ed8" roughness={0.85} metalness={0} />}
+      </mesh>
+      <mesh>
+        <sphereGeometry args={[place.radius * 1.045, 48, 32]} />
+        <meshBasicMaterial color="#38bdf8" transparent opacity={0.16}
+          side={THREE.BackSide} depthWrite={false} />
+      </mesh>
+      <mesh rotation={[Math.PI / 2.4, 0, 0.35]}>
+        <torusGeometry args={[place.radius * 1.28, place.radius * 0.035, 10, 72]} />
+        <meshBasicMaterial color="#d4af37" transparent opacity={0.9} />
+      </mesh>
+      <pointLight color="#bae6fd" intensity={900} distance={260} decay={1.6} />
+    </group>
+  );
+}
+
 export default function SeasonalDecor({ onTreeSelect = null, onTreeGlobeClick = null, earthQuatRef = null } = {}) {
   const now = useMemo(() => new Date(), []);
   const season = useMemo(() => getSeason(now), [now]);
@@ -304,6 +360,7 @@ export default function SeasonalDecor({ onTreeSelect = null, onTreeGlobeClick = 
     <>
       <primitive object={built.group} />
       {showTree && <ChristmasPresents built={built} />}
+      {showTree && <HubEarthAtTree onSelect={onTreeSelect} />}
       {season === 'halloween' && built.proxies && (
         <PumpkinHarvest built={built} onToast={seasonToast} onTrophy={announceTrophy} />
       )}

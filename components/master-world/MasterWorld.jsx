@@ -48,6 +48,15 @@
 // and ENTER its true-size world) — both genuinely work.
 import { useEffect, useRef, useState, useCallback } from 'react';
 import {
+  OMEGA_GOLD, omegaAlphaForSpan, flagAlphaForSpan, omegaFontPx,
+  streetBuildings, placeLabel, bookmarkNameFontPx, carouselStep,
+  BOOKMARK_NAME_MAX_PX,
+} from '@/lib/master-world/omega-blend';
+import {
+  loadBookmarks, addBookmark, removeBookmark,
+  loadOverlayPrefs, saveOverlayPrefs,
+} from '@/lib/master-world/bookmarks';
+import {
   CONTINENTS, CANADA, CANADA_OUTLINE, CANADA_PROVINCES, provinceAt,
   continentAt, canadaAt, searchMasterWorld,
   USA, USA_STATES, USA_OUTLINES, USA_BORDER_WRAP, stateAt, usaAt,
@@ -66,6 +75,139 @@ const VIEWS = {
   canada: { lat: 58, lon: -97, spanLon: 105 },
   usa: { lat: 39.5, lon: -98.35, spanLon: 95 },
 };
+
+
+// Street level (Merlin Dec 27): click the map with the STREET
+// orb armed and you stand on that true place's street — a
+// modelled street grown deterministically from its coords
+// (same place, same street), labelled modelled until that
+// place's R.E.M. street layer is under your feet. Drag to
+// look along it; the WORLD orb takes you back to the map.
+function StreetLevel({ place, onBack, onSave }) {
+  const ref = useRef(null);
+  const lookRef = useRef(0);
+  const dragRef = useRef(null);
+  const drawStreet = useCallback(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
+    if (canvas.width !== w * dpr) { canvas.width = w * dpr; canvas.height = h * dpr; }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const look = lookRef.current;
+    const horizon = h * 0.52;
+    const sky = ctx.createLinearGradient(0, 0, 0, horizon);
+    sky.addColorStop(0, '#000000'); sky.addColorStop(1, '#0a1a2e');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, w, horizon);
+    ctx.save();
+    ctx.globalAlpha = 0.16; ctx.fillStyle = OMEGA_GOLD;
+    ctx.font = `900 ${omegaFontPx(w, h) * 0.7}px Georgia, serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('\u03a9', w / 2 - look * 0.3, horizon * 0.62);
+    ctx.restore();
+    ctx.fillStyle = '#0b0f14'; ctx.fillRect(0, horizon, w, h - horizon);
+    // Road in perspective to the vanishing point.
+    const vx = w / 2 - look;
+    ctx.beginPath();
+    ctx.moveTo(vx - w * 0.03, horizon); ctx.lineTo(vx + w * 0.03, horizon);
+    ctx.lineTo(w * 0.86 - look * 1.6, h); ctx.lineTo(w * 0.14 - look * 1.6, h);
+    ctx.closePath(); ctx.fillStyle = '#161c22'; ctx.fill();
+    ctx.strokeStyle = 'rgba(212,175,55,0.85)'; ctx.lineWidth = 3;
+    ctx.setLineDash([26, 22]);
+    ctx.beginPath(); ctx.moveTo(vx, horizon);
+    ctx.lineTo(w / 2 - look * 1.6, h); ctx.stroke();
+    ctx.setLineDash([]);
+    // Buildings both sides, far to near.
+    const buildings = streetBuildings(place.lat, place.lon, 16)
+      .sort((a, b) => b.depth - a.depth);
+    for (const b of buildings) {
+      const t = 1 - b.depth / 8; // 1 near, ~0 far
+      const scale = 0.12 + t * t * 1.5;
+      const bw = w * 0.16 * b.width * scale;
+      const bh = h * 0.62 * b.height * scale;
+      const baseY = horizon + (h - horizon) * t * t * 0.92;
+      const roadHalf = w * (0.03 + t * t * 0.33);
+      const x = b.side < 0
+        ? vx - roadHalf - bw - look * (0.4 + t)
+        : vx + roadHalf - look * (0.4 + t);
+      ctx.fillStyle = `hsl(${b.hue} 28% ${10 + t * 10}%)`;
+      ctx.fillRect(x, baseY - bh, bw, bh);
+      ctx.strokeStyle = 'rgba(212,175,55,0.35)'; ctx.lineWidth = 1;
+      ctx.strokeRect(x, baseY - bh, bw, bh);
+      // Lit windows.
+      const cols = Math.max(2, Math.floor(bw / 16));
+      const rows = Math.max(3, Math.floor(bh / 22));
+      for (let cx = 0; cx < cols; cx++) for (let ry = 0; ry < rows; ry++) {
+        if (((cx * 7 + ry * 13 + b.depth * 3) % 10) / 10 > b.lit) continue;
+        ctx.fillStyle = 'rgba(255,214,120,0.9)';
+        ctx.fillRect(x + 4 + cx * (bw - 8) / cols,
+          baseY - bh + 5 + ry * (bh - 10) / rows, 4, 6);
+      }
+    }
+    // Streetlights down both kerbs.
+    for (let i = 0; i < 6; i++) {
+      const t = i / 5;
+      const y = horizon + (h - horizon) * t * t * 0.9;
+      const spread = w * (0.05 + t * t * 0.36);
+      for (const side of [-1, 1]) {
+        const x = vx + side * spread - look * (0.4 + t);
+        ctx.strokeStyle = 'rgba(226,232,240,0.7)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(x, y);
+        ctx.lineTo(x, y - h * 0.16 * (0.2 + t)); ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(x, y - h * 0.16 * (0.2 + t), 3 + t * 4, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffe9a8'; ctx.fill();
+      }
+    }
+  }, [place]);
+  useEffect(() => {
+    drawStreet();
+    const onResize = () => drawStreet();
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [drawStreet]);
+  const orbBtn = (label, onClick, href) => {
+    const style = {
+      width: 64, height: 64, borderRadius: '50%', flex: '0 0 auto',
+      border: `2px solid ${OMEGA_GOLD}`, background: '#000000',
+      color: '#ffffff', fontSize: 10, fontWeight: 800, letterSpacing: 0.6,
+      display: 'flex', alignItems: 'center', justifyContent: 'center',
+      textAlign: 'center', textDecoration: 'none', cursor: 'pointer',
+      padding: 4, boxSizing: 'border-box', lineHeight: 1.15,
+    };
+    return href
+      ? <a key={label} href={href} style={style}>{label}</a>
+      : <button key={label} type="button" onClick={onClick} style={style}>{label}</button>;
+  };
+  return (
+    <div style={{ position: 'absolute', inset: 0, zIndex: 7, background: '#000' }}>
+      <canvas ref={ref}
+        onPointerDown={(e) => { dragRef.current = { x: e.clientX, look: lookRef.current }; }}
+        onPointerMove={(e) => {
+          if (!dragRef.current) return;
+          lookRef.current = Math.max(-160, Math.min(160,
+            dragRef.current.look + (dragRef.current.x - e.clientX) * 0.6));
+          drawStreet();
+        }}
+        onPointerUp={() => { dragRef.current = null; }}
+        onPointerCancel={() => { dragRef.current = null; }}
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', touchAction: 'none', cursor: 'grab' }} />
+      <header style={{ position: 'absolute', top: 0, left: 0, right: 0, padding: 'calc(env(safe-area-inset-top, 0px) + 14px) 20px 8px', textAlign: 'center', pointerEvents: 'none' }}>
+        <h2 style={{ margin: 0, fontSize: 20, letterSpacing: 2, fontWeight: 900, color: OMEGA_GOLD }}>{place.name}</h2>
+        <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#e2e8f0' }}>
+          Street level · {placeLabel(place.lat, place.lon)} · modelled street at the true place — drag to look
+        </p>
+      </header>
+      <div style={{ position: 'absolute', left: 0, right: 0, bottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)', display: 'flex', justifyContent: 'center', gap: 14 }}>
+        {orbBtn('WORLD', onBack)}
+        {orbBtn('SAVE', onSave)}
+        {place.route ? orbBtn('ENTER', null, place.route) : null}
+      </div>
+    </div>
+  );
+}
 
 export default function MasterWorld() {
   const canvasRef = useRef(null);
@@ -90,6 +232,19 @@ export default function MasterWorld() {
   const [query, setQuery] = useState('');
   const [spanLon, setSpanLon] = useState(VIEWS.canada.spanLon);
   const flagsRef = useRef({});
+  // Omega blend round (Merlin Dec 27): street level, bookmarks
+  // holographic overlay, persistent minimized prefs.
+  const [streetArmed, setStreetArmed] = useState(false);
+  const [street, setStreet] = useState(null);
+  const [placeNote, setPlaceNote] = useState(null);
+  const [bmOpen, setBmOpen] = useState(false);
+  const [bmTab, setBmTab] = useState('saved');
+  const [bmItems, setBmItems] = useState(null); // null = not loaded
+  const [bmIdx, setBmIdx] = useState(0);
+  const [bmNote, setBmNote] = useState(null);
+  const [overlayMinimized, setOverlayMinimized] = useState(false);
+  const prefsRef = useRef({ minimized: false, tab: 'saved', travelMode: null });
+  const bmSwipeRef = useRef(null);
   const pointersRef = useRef(new Map());
   const pinchRef = useRef(null);
 
@@ -108,9 +263,20 @@ export default function MasterWorld() {
     const X = (lon) => w / 2 + (lon - v.lon) * pxPerLon;
     const Y = (lat) => h / 2 - (lat - v.lat) * pxPerLat;
 
-    const sea = ctx.createLinearGradient(0, 0, 0, h);
-    sea.addColorStop(0, '#04101f'); sea.addColorStop(1, '#071a2e');
-    ctx.fillStyle = sea; ctx.fillRect(0, 0, w, h);
+    // Omega blend (Merlin Dec 27): black edge to edge, one gold
+    // Omega sized off the longer device edge bleeding off every
+    // side, behind the flags and behind every control. It fades
+    // as you go deep; the flags fade deep too, revealing the
+    // world under them.
+    ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, w, h);
+    ctx.save();
+    ctx.globalAlpha = omegaAlphaForSpan(v.spanLon);
+    ctx.fillStyle = OMEGA_GOLD;
+    ctx.font = `900 ${omegaFontPx(w, h)}px Georgia, 'Times New Roman', serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('\u03a9', w / 2, h / 2);
+    ctx.restore();
+    ctx.textBaseline = 'alphabetic';
 
     ctx.strokeStyle = 'rgba(125,211,252,0.12)'; ctx.lineWidth = 1;
     for (let lon = -180; lon <= 180; lon += 20) {
@@ -153,6 +319,7 @@ export default function MasterWorld() {
       const x0 = X(Math.min(...lons)), x1 = X(Math.max(...lons));
       const y0 = Y(Math.max(...lats)), y1 = Y(Math.min(...lats));
       ctx.save();
+      ctx.globalAlpha = flagAlphaForSpan(v.spanLon);
       trace(outline, shift); ctx.clip();
       ctx.fillStyle = fallback;
       ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
@@ -366,6 +533,107 @@ export default function MasterWorld() {
     }
   }, [draw, americas, europe, africa, asia, oceania, antarctica, activeCountry]);
   useEffect(() => { draw(); }, [draw]);
+  // Persistent overlay (Merlin Dec 27): prefs load first, per
+  // user in Supabase (device until that SQL runs). Minimized
+  // stays minimized — the overlay does not load open again,
+  // and the bookmark list is not fetched until the orb opens it.
+  useEffect(() => {
+    let live = true;
+    loadOverlayPrefs().then(({ prefs, note }) => {
+      if (!live) return;
+      prefsRef.current = prefs;
+      setOverlayMinimized(prefs.minimized);
+      setBmTab(prefs.tab);
+      if (prefs.travelMode) setTravelMode(prefs.travelMode);
+      if (note) setBmNote(note);
+    }).catch(() => {});
+    return () => { live = false; };
+  }, []);
+  const persistPrefs = (patch) => {
+    prefsRef.current = { ...prefsRef.current, ...patch };
+    saveOverlayPrefs(prefsRef.current).then((r) => {
+      if (r && r.note) setBmNote(r.note);
+    }).catch(() => {});
+  };
+  const ensureBookmarks = () => {
+    if (bmItems !== null) return;
+    loadBookmarks().then(({ items, note }) => {
+      setBmItems(items);
+      if (note) setBmNote(note);
+    }).catch(() => setBmItems([]));
+  };
+  const recordTravelled = (b) => {
+    addBookmark({ ...b, kind: 'travelled' }).then(({ item }) => {
+      setBmItems((prev) => (prev === null ? prev
+        : [item, ...prev.filter((x) => !(x.kind === 'travelled'
+          && x.name === item.name))].slice(0, 120)));
+    }).catch(() => {});
+  };
+  const currentPlace = () => {
+    if (street) return { ...street, viewMode: 'street', spanLon: 12 };
+    const v = viewRef.current;
+    if (selected) return {
+      name: selected.name,
+      lat: selected.lat ?? (selected.bounds
+        ? (selected.bounds.latMin + selected.bounds.latMax) / 2 : v.lat),
+      lon: selected.lon ?? (selected.bounds
+        ? (selected.bounds.lonMin + selected.bounds.lonMax) / 2 : v.lon),
+      spanLon: v.spanLon,
+      viewMode: mode, route: selected.route || null,
+      flag: selected.flag || selected.countryFlag || null,
+    };
+    if (activeCountry) return {
+      name: activeCountry.name, lat: activeCountry.lat,
+      lon: activeCountry.lon, spanLon: v.spanLon, viewMode: 'country',
+      flag: activeCountry.flag || null,
+    };
+    return {
+      name: mode === 'canada' ? 'Canada' : mode === 'usa'
+        ? 'United States' : `Master World ${placeLabel(v.lat, v.lon)}`,
+      lat: v.lat, lon: v.lon, spanLon: v.spanLon, viewMode: mode,
+      flag: mode === 'canada' ? CANADA.flag : mode === 'usa' ? USA.flag : null,
+    };
+  };
+  const saveCurrent = () => {
+    const b = { ...currentPlace(), kind: 'saved', travelMode };
+    addBookmark(b).then(({ item, note }) => {
+      setBmItems((prev) => (prev === null ? [item]
+        : [item, ...prev].slice(0, 120)));
+      setPlaceNote(`Saved ${item.name} to your bookmarks.`);
+      if (note) setBmNote(note);
+    }).catch(() => setPlaceNote('That save did not land — try again.'));
+  };
+  const openBookmarks = () => {
+    setBmOpen(true);
+    setOverlayMinimized(false);
+    persistPrefs({ minimized: false });
+    ensureBookmarks();
+  };
+  const minimizeBookmarks = () => {
+    setBmOpen(false);
+    setOverlayMinimized(true);
+    persistPrefs({ minimized: true, tab: bmTab });
+  };
+  const travelToBookmark = (b) => {
+    setTravelMode(b.travelMode || 'navigation');
+    persistPrefs({ travelMode: b.travelMode || 'navigation' });
+    if (b.viewMode === 'street') {
+      setStreet({ name: b.name, lat: b.lat, lon: b.lon,
+        flag: b.flag, route: b.route });
+    } else {
+      setStreet(null);
+      viewRef.current = { lat: b.lat, lon: b.lon,
+        spanLon: b.spanLon || 60 };
+      setSpanLon(viewRef.current.spanLon);
+      setMode(['canada', 'usa', 'world'].includes(b.viewMode)
+        ? b.viewMode : 'world');
+      setSelected(null); setContinent(null);
+      requestAnimationFrame(draw);
+    }
+    setPlaceNote(`Travelled to ${b.name} (${placeLabel(b.lat, b.lon)}).`);
+    recordTravelled(b);
+    minimizeBookmarks();
+  };
   useEffect(() => {
     const onResize = () => draw();
     window.addEventListener('resize', onResize);
@@ -468,6 +736,25 @@ export default function MasterWorld() {
     const tap = toLatLon(e);
     const lat = tap.lat;
     const lon = ((tap.lon + 540) % 360) - 180;
+    // Street level orb armed: this map click drops you to
+    // street level at the true place clicked, either mode.
+    if (streetArmed) {
+      setStreetArmed(false);
+      const c = countryAt(layerCountries, lat, lon);
+      const p = provinceAt(lat, lon) || stateAt(lat, lon);
+      const a = c ? admin1At(c, lat, lon) : null;
+      const place = {
+        name: a ? `${a.name}, ${c.name}` : p ? p.name
+          : c ? c.name : `Street ${placeLabel(lat, lon)}`,
+        lat, lon, flag: (a && a.flag) || (p && p.flag)
+          || (c && c.flag) || null,
+        route: (p && p.route) || (a && a.route) || null,
+      };
+      setStreet(place);
+      recordTravelled({ ...place, viewMode: 'street', spanLon: 12,
+        travelMode });
+      return;
+    }
     // Clicking a country opens it (Merlin Dec 26 18:40): a still
     // tap on Canada at world level — either travel mode — swaps
     // the one country flag for the province/territory flags in
@@ -527,6 +814,7 @@ export default function MasterWorld() {
   };
   const goTravelMode = (next) => {
     setTravelMode(next);
+    persistPrefs({ travelMode: next });
     if (next === 'free-roam') { setSelected(null); setContinent(null); }
   };
 
@@ -536,6 +824,9 @@ export default function MasterWorld() {
   const results = searchMasterWorld(query, layerCountries);
   const pickResult = (r) => {
     setQuery('');
+    recordTravelled({ name: r.name, lat: r.lat, lon: r.lon,
+      spanLon: r.spanLon, viewMode: 'world', travelMode: 'navigation',
+      flag: r.flag || null });
     setTravelMode('navigation');
     viewRef.current = { lat: r.lat, lon: r.lon, spanLon: r.spanLon };
     setSpanLon(r.spanLon);
@@ -588,13 +879,14 @@ export default function MasterWorld() {
   );
 
   return (
-    <main style={{ position: 'fixed', inset: 0, background: '#04101f', color: '#e2e8f0', fontFamily: 'system-ui, sans-serif', overflow: 'hidden' }}>
+    <main style={{ position: 'fixed', inset: 0, background: '#000000', color: '#e2e8f0', fontFamily: 'system-ui, sans-serif', overflow: 'hidden' }}>
       <canvas ref={canvasRef}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove}
         onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onWheel={onWheel}
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', touchAction: 'none', cursor: 'grab' }} />
+      <style>{`@keyframes mwNeon{from{filter:hue-rotate(0deg)}to{filter:hue-rotate(360deg)}}`}</style>
       <header style={{ position: 'absolute', top: 0, left: 0, right: 0, padding: '14px 84px 8px', textAlign: 'center', pointerEvents: 'none' }}>
-        <h1 style={{ margin: 0, fontSize: 22, letterSpacing: 4, fontWeight: 900 }}>MASTER WORLD</h1>
+        <h1 style={{ margin: 0, fontSize: 22, letterSpacing: 4, fontWeight: 900, color: OMEGA_GOLD }}>MASTER WORLD</h1>
         <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#bae6fd' }}>
           Every continent · one actual flag per country · Antarctica not a country — research stations inside
         </p>
@@ -669,7 +961,23 @@ export default function MasterWorld() {
       </div>
       {/* Free Roam / Navigation plain circle orb toggle — right
           column, clear of the left view orbs, header and panel. */}
-      <div style={{ position: 'absolute', right: 12, bottom: 96, display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ position: 'absolute', right: 12, bottom: 96, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
+        {orb(streetArmed ? 'TAP MAP' : 'STREET', streetArmed,
+          () => setStreetArmed((a) => !a), 56)}
+        <button type="button" onClick={openBookmarks}
+          aria-label={overlayMinimized
+            ? 'Open bookmarks (overlay minimized, remembered for you)'
+            : 'Open bookmarks'}
+          style={{
+            width: 56, height: 56, borderRadius: '50%', flex: '0 0 auto',
+            border: `2px solid ${OMEGA_GOLD}`,
+            background: 'rgba(0,20,30,0.45)', color: '#7df9ff',
+            fontSize: 26, fontWeight: 900, cursor: 'pointer',
+            backdropFilter: 'blur(3px)', WebkitBackdropFilter: 'blur(3px)',
+            textShadow: '0 0 10px #22d3ee, 0 0 22px rgba(212,175,55,0.8)',
+            boxShadow: '0 0 14px rgba(34,211,238,0.55), inset 0 0 14px rgba(212,175,55,0.35)',
+            animation: 'mwNeon 60s linear infinite', padding: 0,
+          }}>{'\u03a9'}</button>
         {MASTER_WORLD_MODES.map((m) => (
           <span key={m.id} style={{ display: 'contents' }}>
             {orb(m.label, travelMode === m.id, () => goTravelMode(m.id))}
@@ -695,7 +1003,7 @@ export default function MasterWorld() {
             aria-hidden={tooDeep} tabIndex={tooDeep ? -1 : 0}
             style={{
               position: 'absolute', right: 12,
-              top: '38%',
+              top: 'calc(env(safe-area-inset-top, 0px) + 150px)',
               width: 64, height: 64, borderRadius: '50%',
               border: '2px solid #d4af37', background: '#0b0b10',
               color: '#ffffff', textDecoration: 'none',
@@ -732,7 +1040,9 @@ export default function MasterWorld() {
                     : <>Wearing its actual flag at its true place · {selected.registerCount.toLocaleString()} registered places in the world register · state world layering in</>}
               </div>
             </div>
+            {orb('SAVE', false, saveCurrent, 56)}
             {selected.route ? <a href={selected.route} aria-label={`Enter ${selected.name}`}
+              onClick={() => recordTravelled({ ...currentPlace(), travelMode })}
               style={{
                 width: 64, height: 64, borderRadius: '50%', flex: '0 0 auto',
                 border: `2px solid ${CANADA_WRAP.red}`, color: '#fff', textDecoration: 'none',
@@ -741,6 +1051,13 @@ export default function MasterWorld() {
                 background: CANADA_WRAP.red,
               }}>ENTER</a> : null}
           </>
+        ) : placeNote ? (
+          <div style={{ flex: 1, fontSize: 13, color: '#e2e8f0' }}>
+            {placeNote}
+            <div style={{ fontSize: 10.5, color: '#7d93a8', marginTop: 3 }}>
+              STREET orb, then tap the map for street level · {'\u03a9'} orb opens your Saved / Travelled bookmarks.
+            </div>
+          </div>
         ) : continent ? (
           <div style={{ fontSize: 13 }}>
             <strong style={{ color: continent.accent }}>{continent.name}</strong>
@@ -766,7 +1083,166 @@ export default function MasterWorld() {
             </div>
           </div>
         )}
+        {!selected ? orb('SAVE', false, saveCurrent, 56) : null}
       </section>
+      {street ? (
+        <StreetLevel place={street} onBack={() => setStreet(null)}
+          onSave={saveCurrent} />
+      ) : null}
+      {bmOpen ? (() => {
+        const list = (bmItems || []).filter((b) => b.kind === bmTab);
+        const idx = list.length ? Math.min(bmIdx, list.length - 1) : 0;
+        const cur = list[idx] || null;
+        const switchTab = (tab) => {
+          setBmTab(tab); setBmIdx(0);
+          persistPrefs({ tab });
+        };
+        const tabOrb = (tab, label) => (
+          <button key={tab} type="button" onClick={() => switchTab(tab)}
+            aria-pressed={bmTab === tab}
+            style={{
+              width: 64, height: 64, borderRadius: '50%', flex: '0 0 auto',
+              border: `2px solid ${bmTab === tab ? OMEGA_GOLD : 'rgba(125,249,255,0.6)'}`,
+              background: bmTab === tab ? 'rgba(212,175,55,0.25)' : 'rgba(0,20,30,0.45)',
+              color: '#ffffff', fontSize: 9.5, fontWeight: 800,
+              letterSpacing: 0.4, cursor: 'pointer', padding: 4,
+              lineHeight: 1.15, boxSizing: 'border-box',
+            }}>{label}</button>
+        );
+        return (
+          <div role="dialog" aria-label="Master World bookmarks"
+            style={{
+              position: 'absolute', inset: 0, zIndex: 8,
+              background: 'rgba(0,0,0,0.55)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              padding: 12, boxSizing: 'border-box',
+            }}>
+            <div style={{
+              position: 'relative', width: 'min(92vw, 430px)',
+              maxHeight: '88dvh', overflowY: 'auto', borderRadius: 24,
+              border: `2px solid ${OMEGA_GOLD}`,
+              background: 'rgba(0,16,26,0.72)',
+              backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)',
+              boxShadow: '0 0 34px rgba(34,211,238,0.45), inset 0 0 44px rgba(212,175,55,0.16)',
+              color: '#e2e8f0', padding: '16px 14px 18px',
+              boxSizing: 'border-box', textAlign: 'center',
+            }}>
+              <div aria-hidden="true" style={{
+                position: 'absolute', inset: 0, display: 'flex',
+                alignItems: 'center', justifyContent: 'center',
+                fontSize: 300, fontWeight: 900, color: OMEGA_GOLD,
+                opacity: 0.1, pointerEvents: 'none', overflow: 'hidden',
+                fontFamily: "Georgia, 'Times New Roman', serif",
+              }}>{'\u03a9'}</div>
+              <div style={{ position: 'relative' }}>
+                <h2 style={{ margin: 0, fontSize: 17, letterSpacing: 3, color: OMEGA_GOLD }}>BOOKMARKS</h2>
+                <div style={{ display: 'flex', justifyContent: 'center', gap: 12, marginTop: 12 }}>
+                  {tabOrb('saved', 'SAVED')}
+                  {tabOrb('travelled', 'TRAVELLED')}
+                  {orb('BACK', false, minimizeBookmarks, 64)}
+                </div>
+                <p style={{ fontSize: 11.5, color: '#a5f3fc', margin: '10px 4px 0' }}>
+                  Works in Navigation and Free Roam. Minimizing is
+                  remembered for you — it will not load open again.
+                </p>
+                {bmItems === null ? (
+                  <p style={{ fontSize: 13, marginTop: 22 }}>Loading your bookmarks…</p>
+                ) : !cur ? (
+                  <p style={{ fontSize: 13, marginTop: 22, lineHeight: 1.5 }}>
+                    {bmTab === 'saved'
+                      ? 'Nothing saved yet — tap SAVE on the map or at street level and the place lands here.'
+                      : 'Nowhere travelled yet — search, street level and ENTER record where you have been.'}
+                  </p>
+                ) : (
+                  <>
+                    <div
+                      onPointerDown={(e) => { bmSwipeRef.current = e.clientX; }}
+                      onPointerUp={(e) => {
+                        if (bmSwipeRef.current == null) return;
+                        const dx = e.clientX - bmSwipeRef.current;
+                        bmSwipeRef.current = null;
+                        if (Math.abs(dx) > 36) {
+                          setBmIdx(carouselStep(idx, list.length, dx < 0 ? 1 : -1));
+                        }
+                      }}
+                      style={{ marginTop: 14, touchAction: 'pan-y' }}>
+                      <div style={{
+                        width: 132, height: 132, margin: '0 auto',
+                        borderRadius: '50%', overflow: 'hidden',
+                        border: '3px solid #22d3ee',
+                        boxShadow: '0 0 26px rgba(34,211,238,0.75), inset 0 0 24px rgba(212,175,55,0.4)',
+                        background: 'rgba(0,20,30,0.6)',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        animation: 'mwNeon 60s linear infinite',
+                      }}>
+                        {cur.flag ? (
+                          <img src={cur.flag} alt="" draggable={false}
+                            style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        ) : (
+                          <span aria-hidden="true" style={{
+                            fontSize: 76, fontWeight: 900, color: '#7df9ff',
+                            textShadow: '0 0 18px #22d3ee',
+                            fontFamily: "Georgia, 'Times New Roman', serif",
+                          }}>{'\u03a9'}</span>
+                        )}
+                      </div>
+                      <div style={{
+                        margin: '10px auto 0', maxWidth: BOOKMARK_NAME_MAX_PX,
+                        fontSize: bookmarkNameFontPx(cur.name),
+                        fontWeight: 800, lineHeight: 1.15, color: '#7df9ff',
+                        textShadow: '0 0 12px rgba(34,211,238,0.9)',
+                        animation: 'mwNeon 60s linear infinite',
+                        overflowWrap: 'break-word',
+                      }}>{cur.name}</div>
+                      <div style={{ fontSize: 12, color: '#cbd5e1', marginTop: 5 }}>
+                        {placeLabel(cur.lat, cur.lon)} · {cur.viewMode === 'street' ? 'street level' : cur.viewMode}
+                        {' · '}{cur.travelMode === 'free-roam' ? 'Free Roam' : 'Navigation'}
+                        {' · '}{idx + 1} of {list.length}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 12, marginTop: 14, flexWrap: 'wrap' }}>
+                      {orb('PREV', false, () => setBmIdx(carouselStep(idx, list.length, -1)), 52)}
+                      {orb('TRAVEL', true, () => travelToBookmark(cur), 64)}
+                      {cur.route ? (
+                        <a href={cur.route} aria-label={`Enter ${cur.name}`}
+                          onClick={() => recordTravelled(cur)}
+                          style={{
+                            width: 64, height: 64, borderRadius: '50%', flex: '0 0 auto',
+                            border: `2px solid ${OMEGA_GOLD}`, background: '#000',
+                            color: '#fff', textDecoration: 'none',
+                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            fontSize: 10, fontWeight: 800, letterSpacing: 0.6,
+                            boxSizing: 'border-box',
+                          }}>ENTER</a>
+                      ) : null}
+                      {orb('NEXT', false, () => setBmIdx(carouselStep(idx, list.length, 1)), 52)}
+                    </div>
+                    {bmTab === 'saved' ? (
+                      <button type="button"
+                        onClick={() => {
+                          removeBookmark(cur).catch(() => {});
+                          setBmItems((prev) => (prev || []).filter((x) => x.id !== cur.id));
+                          setBmIdx(0);
+                        }}
+                        style={{
+                          marginTop: 12, background: 'none', border: 'none',
+                          color: '#fda4af', fontSize: 12.5, fontWeight: 700,
+                          cursor: 'pointer', textDecoration: 'underline',
+                        }}>Remove this bookmark</button>
+                    ) : null}
+                  </>
+                )}
+                {bmNote ? (
+                  <p style={{ fontSize: 11, color: '#fde68a', margin: '14px 4px 0', lineHeight: 1.45 }}>{bmNote}</p>
+                ) : null}
+                <div style={{ marginTop: 14 }}>
+                  {orb('MINIMIZE', false, minimizeBookmarks, 64)}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })() : null}
     </main>
   );
 }
