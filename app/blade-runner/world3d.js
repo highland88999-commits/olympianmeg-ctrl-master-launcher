@@ -18,7 +18,7 @@
 // the holo ads and pyramid windows. First-person walk; the camera rig
 // lives here so the page shell stays lean.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Component, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
@@ -2992,7 +2992,7 @@ function VaultRoom({ orbs, forming, slottedId }) {
 
 function InteriorScene({ buildingId, playerRef, interiorRef, liftStateRef, vaultOrbs, vaultForming, vaultSlottedId }) {
   const layout = useMemo(() => interiorLayout(buildingId), [buildingId]);
-  const shell = layout.shell;
+  const shell = layout ? layout.shell : null;
   const exit = useMemo(() => exitPortalFor(buildingId), [buildingId]);
   const color = INTERIOR_PORTAL_NEON[buildingId] || (buildingId.startsWith('ruin-') ? RUIN_PORTAL_NEON : '#00e5ff');
   // Catalog textures for surfaces that have one (none in Phase 1 — all
@@ -3003,7 +3003,7 @@ function InteriorScene({ buildingId, playerRef, interiorRef, liftStateRef, vault
   // with the image fetches walking the queue one at a time.
   const texMap = useMemo(() => {
     const m = new Map();
-    for (const mesh of layout.meshes) {
+    for (const mesh of (layout ? layout.meshes : [])) {
       if (mesh.catalogId && !m.has(mesh.catalogId)) m.set(mesh.catalogId, interiorTextureFor(mesh.catalogId));
     }
     return m;
@@ -3018,18 +3018,34 @@ function InteriorScene({ buildingId, playerRef, interiorRef, liftStateRef, vault
   // glass with no wrap. Written into the interior ref while the walker
   // is inside, for the probe hook to read.
   const wallSummary = useMemo(() => {
-    const wallMeshes = layout.meshes.filter((m) => m.kind === 'wall' && m.surface !== 'basement-wall');
+    const meshes = layout ? layout.meshes : [];
+    const wallMeshes = meshes.filter((m) => m.kind === 'wall' && m.surface !== 'basement-wall');
     const wallPromptIds = [...new Set(wallMeshes.map((m) => m.promptId))].filter(Boolean).sort();
-    const windows = layout.meshes.filter((m) => m.kind === 'glass' && m.surface === 'glass');
+    const windows = meshes.filter((m) => m.kind === 'glass' && m.surface === 'glass');
     return {
       wallPromptIds,
       windows: windows.length,
       windowsBare: windows.every((m) => !m.promptId && !m.catalogId),
-      liftGlass: layout.meshes.filter((m) => m.kind === 'glass' && m.surface === 'elevator').length,
+      liftGlass: meshes.filter((m) => m.kind === 'glass' && m.surface === 'elevator').length,
     };
   }, [layout]);
+  // Constant-count interior lights (Umbrella entry crash, Dec 27
+  // 2026): three.js recompiles every material's shader when the
+  // visible point-light count changes. The old zone gating toggled
+  // light.visible as the walker moved, so entering (street lights
+  // off, interior lights on) and even walking between zones paid
+  // full shader recompiles at peak memory — on Merlin's phone the
+  // tab died and reloaded at the Umbrella door. Now the first
+  // INTERIOR_MAX_POINT_LIGHTS slots are always mounted and
+  // visible; inactive slots sit at intensity 0. The count never
+  // changes while an interior is mounted.
+  const lightSlots = useMemo(
+    () => (layout ? layout.lights.slice(0, 6) : []),
+    [layout],
+  );
 
   useFrame(() => {
+    if (!layout) return;
     const inside = interiorRef.current.buildingId === buildingId;
     if (inside) interiorRef.current.wallSummary = wallSummary;
     // Lift cars ride on the shared state; a gate is visible (solid) at
@@ -3051,18 +3067,23 @@ function InteriorScene({ buildingId, playerRef, interiorRef, liftStateRef, vault
         });
       }
     }
-    // Lights: off unless the walker is inside this building; then the
-    // nearest slots within reach, capped at the budget.
+    // Lights: intensity-gated, never visibility-gated (constant
+    // count, see lightSlots above). Off unless the walker is
+    // inside this building; then the nearest slots within reach.
     const walker = playerRef.current;
     const active = inside
       ? activeInteriorLights(layout, { x: walker.x, y: walker.y ?? 0, z: walker.z })
       : [];
     const activeIds = new Set(active.map((l) => l.id));
-    for (const light of layout.lights) {
+    for (const light of lightSlots) {
       const ref = lightRefs.current[light.id];
-      if (ref) ref.visible = activeIds.has(light.id);
+      if (ref) ref.intensity = activeIds.has(light.id) ? (light.intensity ?? 60) : 0;
     }
   });
+
+  // A building with no layout renders nothing — never throw the
+  // whole canvas down with it (Umbrella entry crash, Dec 27 2026).
+  if (!layout || !shell) return null;
 
   return (
     <group position={[shell.x, 0, shell.z]} rotation-y={shell.rot}>
@@ -3172,17 +3193,17 @@ function InteriorScene({ buildingId, playerRef, interiorRef, liftStateRef, vault
           </group>
         );
       })}
-      {/* Zone-gated point lights (§14). */}
-      {layout.lights.map((l) => (
+      {/* Zone-gated point lights (§14): constant-count slots,
+          intensity 0 while inactive (see lightSlots above). */}
+      {lightSlots.map((l) => (
         <pointLight
           key={l.id}
           ref={(r) => { if (r) lightRefs.current[l.id] = r; }}
           position={[l.x, l.y, l.z]}
           color={l.color}
-          intensity={l.intensity ?? 60}
+          intensity={0}
           distance={25}
           decay={1.6}
-          visible={false}
         />
       ))}
       {/* Exit portal: on the interior wall opposite the entry, signed
@@ -3197,6 +3218,46 @@ function InteriorScene({ buildingId, playerRef, interiorRef, liftStateRef, vault
       )}
     </group>
   );
+}
+
+// Interior error boundary (Umbrella entry crash, Dec 27 2026):
+// if an interior scene ever throws while rendering, the walker is
+// put back on the street spot they entered from and the interior
+// unmounts — the page never crashes/reloads under them. The error
+// is logged, not swallowed silently.
+class InteriorErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { failed: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch(error) {
+    try { console.error('[blade-runner] interior failed, ejecting to street', error); } catch { /* log is a courtesy */ }
+    const { buildingId, playerRef, interiorRef, onInteriorError } = this.props;
+    try {
+      if (interiorRef && interiorRef.current && interiorRef.current.buildingId === buildingId) {
+        const spot = interiorRef.current.entrySpot;
+        if (spot && playerRef) {
+          playerRef.current.x = spot.x;
+          playerRef.current.z = spot.z;
+          playerRef.current.yaw = spot.exitYaw;
+          playerRef.current.y = spot.y ?? 0;
+          playerRef.current.vy = 0;
+        }
+        interiorRef.current.buildingId = null;
+      }
+    } catch { /* ejection is best-effort; unmount still happens */ }
+    if (onInteriorError) onInteriorError(buildingId);
+  }
+
+  render() {
+    if (this.state.failed) return null;
+    return this.props.children;
+  }
 }
 
 // The user as a light source (Merlin, Dec 6, 2026): a lantern glow
@@ -3386,6 +3447,15 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
   const streetGroupRef = useRef(null);
   const mountedRef = useRef({});
   const [mountedInteriors, setMountedInteriors] = useState({});
+  // Entry pre-warm (Umbrella entry crash, Dec 27 2026): entering
+  // hides the street group, dropping ~9 point lights at once;
+  // three.js then recompiles every material's shader on the entry
+  // frame, at peak memory — Merlin's phone tab died and reloaded
+  // at the door. When an interior preloads (30 m out), compile
+  // BOTH light configurations once (street up, street hidden) so
+  // the entry frame hits the program cache. One interior id
+  // pending per mount; cleared after the warm.
+  const prewarmRef = useRef(null);
   // WASTELAND RENDER CUTOFF (Dec 7): which cities mount. Initialised
   // from the walker's spot (SPAWN on a fresh load, the saved spot on
   // resume) so the first paint already shows the right city only.
@@ -3409,6 +3479,24 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
 
   useFrame(({ clock }, dt) => {
     const clampedDt = Math.min(dt, 0.05);
+    // Entry pre-warm (see prewarmRef): the interior mounted on a
+    // previous frame; compile street-up and street-hidden light
+    // configurations now, during the approach, so crossing the
+    // portal never pays a shader recompile. Synchronous toggles —
+    // no frame is presented between them.
+    if (prewarmRef.current && mountedRef.current[prewarmRef.current]) {
+      prewarmRef.current = null;
+      try {
+        const street = streetGroupRef.current;
+        const wasVisible = street ? street.visible : true;
+        gl.compile(scene, camera);
+        if (street) {
+          street.visible = !wasVisible;
+          gl.compile(scene, camera);
+          street.visible = wasVisible;
+        }
+      } catch { /* pre-warm is best-effort; entry still works */ }
+    }
     // Portal fade: the overlay jumps to black on entry/exit, then this
     // decays it back to clear over PORTAL_FADE_S (0.3 s).
     if (fadeLeftRef.current > 0) {
@@ -3565,12 +3653,21 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
             break;
           }
         }
+        // Entry guard: a building whose layout/shell does not
+        // resolve is never entered (the walker stays on the
+        // street) instead of crashing the canvas.
+        if (entered && !layoutsRef.current[entered.id]) {
+          const layout = interiorLayout(entered.id);
+          if (layout && measureInteriorShell(entered.id)) layoutsRef.current[entered.id] = layout;
+          else entered = null;
+        }
         if (entered) {
           // PLAN §17, one at a time: entering this building unloads any
           // other mounted interior first, then this one loads.
           for (const other of Object.keys(mountedRef.current)) {
             if (other !== entered.id) mountedRef.current[other] = false;
           }
+          if (!mountedRef.current[entered.id]) prewarmRef.current = entered.id;
           mountedRef.current[entered.id] = true;
           setMountedInteriors({ [entered.id]: true });
           const shell = measureInteriorShell(entered.id);
@@ -3651,6 +3748,7 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
         if (nearest && !mountedRef.current[nearest]) {
           for (const other of Object.keys(mountedRef.current)) mountedRef.current[other] = false;
           mountedRef.current[nearest] = true;
+          prewarmRef.current = nearest;
           setMountedInteriors({ [nearest]: true });
         } else if (!nearest) {
           for (const id of Object.keys(INTERIOR_REGISTRY)) {
@@ -3938,7 +4036,22 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
     </group>
     {/* Interior scenes mount when preloaded (PLAN §17: one at a time). */}
     {Object.keys(mountedInteriors).map((id) => (
-      <InteriorScene key={`interior-${id}`} buildingId={id} playerRef={playerRef} interiorRef={interiorRef} liftStateRef={liftStateRef} vaultOrbs={vaultOrbs} vaultForming={vaultForming} vaultSlottedId={vaultSlottedId} />
+      <InteriorErrorBoundary
+        key={`interior-${id}`}
+        buildingId={id}
+        playerRef={playerRef}
+        interiorRef={interiorRef}
+        onInteriorError={(failedId) => {
+          mountedRef.current[failedId] = false;
+          setMountedInteriors((m) => {
+            const next = { ...m };
+            delete next[failedId];
+            return next;
+          });
+        }}
+      >
+        <InteriorScene buildingId={id} playerRef={playerRef} interiorRef={interiorRef} liftStateRef={liftStateRef} vaultOrbs={vaultOrbs} vaultForming={vaultForming} vaultSlottedId={vaultSlottedId} />
+      </InteriorErrorBoundary>
     ))}
     </>
   );

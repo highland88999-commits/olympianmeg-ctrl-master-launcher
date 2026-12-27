@@ -103,10 +103,14 @@ test('onHud ignores a non-string mode instead of storing it', () => {
 // --- the orbs: gated on the (now string) mode, no separate fix needed ----
 
 test('FLY orb renders when mode is walk', () => {
-  const i = pageSrc.indexOf('ariaLabel="Fly the spinner"');
+  // Dec 27 2026: the flying car controls live ON the page, not
+  // inside the REALM panel (which starts closed — Merlin: "I want
+  // my flying car controls back"). Gated on walk + combat off.
+  const i = pageSrc.indexOf('ariaLabel="Fly the spinner — call your flying car"');
   assert.ok(i > 0, 'FLY orb present');
-  const gate = pageSrc.lastIndexOf("{mode === 'walk' && (", i);
-  assert.ok(gate > 0 && i - gate < 700, 'FLY orb is gated on mode === walk (the CITIES orb sits above it in the same block)');
+  const gate = pageSrc.lastIndexOf("{mode === 'walk' && !combatOn && (", i);
+  assert.ok(gate > 0 && i - gate < 700, 'FLY orb is gated on mode === walk, page-level');
+  assert.ok(pageSrc.indexOf('</ControlsCore>') < i, 'FLY orb sits after/outside ControlsCore');
 });
 
 test('TRAIN orb renders when mode is walk near a station', () => {

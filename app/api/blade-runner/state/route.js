@@ -28,6 +28,14 @@ function tableMissingResponse() {
 }
 
 const BR_CITIES = ['teal-city', 'gold-city', 'orange-city'];
+const BR_MODES = ['walk', 'train', 'fly', 'orb'];
+
+// Table missing (42P01) or a state column missing (42703, an older
+// partial table): both mean the SQL in
+// supabase/blade-runner-player-state.sql has not run yet.
+function isSetupMissing(e) {
+  return !!e && (e.code === '42P01' || e.code === '42703');
+}
 
 /** The last spot the client may save: { city, x, z, yaw, updatedAt }. */
 function validPlayer(p) {
@@ -35,6 +43,10 @@ function validPlayer(p) {
   if (!BR_CITIES.includes(p.city)) return false;
   if (!Number.isFinite(p.x) || !Number.isFinite(p.z) || !Number.isFinite(p.yaw)) return false;
   if (!Number.isFinite(p.updatedAt)) return false;
+  if (p.y !== undefined && !Number.isFinite(p.y)) return false;
+  if (p.buildingId !== undefined && p.buildingId !== null
+    && (typeof p.buildingId !== 'string' || p.buildingId.length < 1 || p.buildingId.length > 80)) return false;
+  if (p.mode !== undefined && !BR_MODES.includes(p.mode)) return false;
   return true;
 }
 
@@ -45,6 +57,7 @@ function validVehicle(v) {
   if (!BR_CITIES.includes(v.city)) return false;
   if (!Number.isFinite(v.x) || !Number.isFinite(v.z) || !Number.isFinite(v.yaw)) return false;
   if (!Number.isFinite(v.updatedAt)) return false;
+  if (v.y !== undefined && !Number.isFinite(v.y)) return false;
   return true;
 }
 
@@ -58,13 +71,13 @@ export const GET = noCache(apiGuard(async function GET(req) {
   try {
     const { data: playerRow, error: playerError } = await admin
       .from('br_player_state')
-      .select('city, pos_x, pos_z, heading, updated_at')
+      .select('city, pos_x, pos_y, pos_z, heading, building_id, mode, updated_at')
       .eq('user_id', auth.user.id)
       .maybeSingle();
     if (playerError) throw playerError;
     const { data: vehicleRows, error: vehicleError } = await admin
       .from('br_vehicle_state')
-      .select('vehicle_id, city, pos_x, pos_z, heading, updated_at')
+      .select('vehicle_id, city, pos_x, pos_y, pos_z, heading, updated_at')
       .eq('user_id', auth.user.id);
     if (vehicleError) throw vehicleError;
     return NextResponse.json({
@@ -73,8 +86,11 @@ export const GET = noCache(apiGuard(async function GET(req) {
         ? {
           city: playerRow.city,
           x: Number(playerRow.pos_x),
+          y: Number(playerRow.pos_y) || 0,
           z: Number(playerRow.pos_z),
           yaw: Number(playerRow.heading),
+          buildingId: playerRow.building_id || null,
+          mode: BR_MODES.includes(playerRow.mode) ? playerRow.mode : 'walk',
           updatedAt: new Date(playerRow.updated_at).getTime(),
         }
         : null,
@@ -82,6 +98,7 @@ export const GET = noCache(apiGuard(async function GET(req) {
         vehicleId: r.vehicle_id,
         city: r.city,
         x: Number(r.pos_x),
+        y: Number(r.pos_y) || 0,
         z: Number(r.pos_z),
         yaw: Number(r.heading),
         updatedAt: new Date(r.updated_at).getTime(),
@@ -89,7 +106,7 @@ export const GET = noCache(apiGuard(async function GET(req) {
     });
   } catch (e) {
     // Table missing (SQL not run yet): 503, plain words.
-    if (e && e.code === '42P01') return tableMissingResponse();
+    if (isSetupMissing(e)) return tableMissingResponse();
     return NextResponse.json({ error: e.message || 'Could not load player state.' }, { status: 500 });
   }
 }));
@@ -122,9 +139,11 @@ export const POST = noCache(apiGuard(async function POST(req) {
           user_id: auth.user.id,
           city: player.city,
           pos_x: player.x,
-          pos_y: 0,
+          pos_y: Number.isFinite(player.y) ? player.y : 0,
           pos_z: player.z,
           heading: player.yaw,
+          building_id: player.buildingId || null,
+          mode: BR_MODES.includes(player.mode) ? player.mode : 'walk',
           updated_at: new Date(player.updatedAt).toISOString(),
         },
         { onConflict: 'user_id' },
@@ -140,7 +159,7 @@ export const POST = noCache(apiGuard(async function POST(req) {
             vehicle_id: v.vehicleId,
             city: v.city,
             pos_x: v.x,
-            pos_y: 0,
+            pos_y: Number.isFinite(v.y) ? v.y : 0,
             pos_z: v.z,
             heading: v.yaw,
             updated_at: new Date(v.updatedAt).toISOString(),
@@ -154,7 +173,7 @@ export const POST = noCache(apiGuard(async function POST(req) {
     return NextResponse.json({ ok: true, saved });
   } catch (e) {
     // Table missing (SQL not run yet): 503, plain words.
-    if (e && e.code === '42P01') return tableMissingResponse();
+    if (isSetupMissing(e)) return tableMissingResponse();
     return NextResponse.json({ error: e.message || 'Could not save player state.' }, { status: 500 });
   }
 }));

@@ -17,9 +17,13 @@
 // WebGL via @react-three/fiber (the Annwn / Mars 2 stack), scene loads
 // client-side only. Plain-English HUD, mobile-first: the shared
 // ControlsCore stick on the left (Skyscraper template, Dec 21 2026),
-// drag-to-look on the right, no desktop-only controls. The mode orbs
-// (TRAIN / CITIES / FLY / ORB / RISE / SINK / LAND / GET OFF) live
-// inside the core's REALM panel; the ATTACK roster, backpack, soul
+// drag-to-look on the right, no desktop-only controls. The flying
+// car controls (FLY on foot; RISE / SINK / LAND in the air) are
+// plain circle orbs ON the page, always visible (Merlin Dec 27
+// 2026: "I want my flying car controls back" — they had been
+// buried inside the core's REALM panel, which starts closed, so
+// on his phone they were gone). TRAIN / CITIES / ORB / GET OFF
+// stay inside the REALM panel; the ATTACK roster, backpack, soul
 // chip and compass keep their exact-HUD places.
 
 'use client';
@@ -1019,7 +1023,7 @@ export default function BladeRunnerPage() {
     try {
       const localPlayer = loadLocalPlayerState(localStorage);
       const localVehicles = loadLocalVehicleStates(localStorage);
-      if (!cancelled && localPlayer) setSavedState({ player: localPlayer, vehicles: localVehicles });
+      if (!cancelled && localPlayer) setSavedState({ player: localPlayer, vehicles: localVehicles, source: 'device' });
     } catch { /* no local state yet */ }
     (async () => {
       try {
@@ -1034,7 +1038,10 @@ export default function BladeRunnerPage() {
         if (player) {
           saveLocalPlayerState(localStorage, player);
           saveLocalVehicleStates(localStorage, vehicles);
-          if (!cancelled) setSavedState({ player, vehicles });
+          // Honest source: 'supabase' only when the server row is
+          // the one that won (the tables exist and answered).
+          const fromServer = !!(server.player && player === server.player);
+          if (!cancelled) setSavedState({ player, vehicles, source: fromServer ? 'supabase' : 'device' });
         }
       } catch { /* server state unavailable — local copy stands */ }
     })();
@@ -1075,13 +1082,17 @@ export default function BladeRunnerPage() {
     playerRef.current.x = p.x;
     playerRef.current.z = p.z;
     playerRef.current.yaw = p.yaw;
-    playerRef.current.y = 0;
+    // Roof spot resumes on the roof; a buildingId save holds the
+    // street-door spot, so resume lands at the door (interiors
+    // never load at world load) and the walker walks back in.
+    playerRef.current.y = Number.isFinite(p.y) ? p.y : 0;
     playerRef.current.vy = 0;
     entryCityRef.current = p.city;
     const parked = (saved.vehicles || []).find((v) => v.vehicleId === 'spinner');
     if (parked && parked.city === p.city) {
       const s = spinnerSpawn(parked.x, parked.z);
       s.yaw = parked.yaw;
+      s.y = Number.isFinite(parked.y) ? parked.y : 0;
       spinnerRef.current = s;
     } else {
       spinnerRef.current = spinnerSpawn(p.x + 6, p.z);
@@ -1102,19 +1113,27 @@ export default function BladeRunnerPage() {
   // player ref holds LOCAL coords, so the street spot entered from is
   // saved instead — a resume lands on the street and walks back in
   // (PLAN §17: interiors never load at world load).
+  const saveNowRef = useRef(null);
   useEffect(() => {
     if (!entered) return undefined;
     async function pushPlayerState(keepalive) {
       try {
         const inside = interiorRef.current.buildingId;
         const spot = inside && interiorRef.current.entrySpot
-          ? { x: interiorRef.current.entrySpot.x, z: interiorRef.current.entrySpot.z, yaw: interiorRef.current.entrySpot.exitYaw }
-          : { x: playerRef.current.x, z: playerRef.current.z, yaw: playerRef.current.yaw };
+          ? { x: interiorRef.current.entrySpot.x, z: interiorRef.current.entrySpot.z, yaw: interiorRef.current.entrySpot.exitYaw, y: interiorRef.current.entrySpot.y || 0 }
+          : { x: playerRef.current.x, z: playerRef.current.z, yaw: playerRef.current.yaw, y: playerRef.current.y || 0 };
         const city = cityAt(spot.x, spot.z) || entryCityRef.current;
-        const player = { city, x: spot.x, z: spot.z, yaw: spot.yaw, updatedAt: Date.now() };
+        // Location memory + state (Merlin Dec 27 2026): spot,
+        // height, the building they are inside (resume at its
+        // door), and what they were doing.
+        const player = {
+          city, x: spot.x, z: spot.z, y: spot.y, yaw: spot.yaw,
+          buildingId: inside || null, mode: modeRef.current,
+          updatedAt: Date.now(),
+        };
         const spinner = spinnerRef.current;
         const vehicles = spinner
-          ? [{ vehicleId: 'spinner', city: cityAt(spinner.x, spinner.z) || city, x: spinner.x, z: spinner.z, yaw: spinner.yaw || 0, updatedAt: Date.now() }]
+          ? [{ vehicleId: 'spinner', city: cityAt(spinner.x, spinner.z) || city, x: spinner.x, z: spinner.z, y: spinner.y || 0, yaw: spinner.yaw || 0, updatedAt: Date.now() }]
           : [];
         saveLocalPlayerState(localStorage, player);
         saveLocalVehicleStates(localStorage, vehicles);
@@ -1138,14 +1157,26 @@ export default function BladeRunnerPage() {
       }
     }
     function onUnload() { pushPlayerState(true); }
+    // Prompt save when the state changes shape (entered/left a
+    // building, took off, landed) instead of waiting out the
+    // minute — the effect below calls this.
+    saveNowRef.current = () => { lastSaveRef.current = Date.now(); pushPlayerState(false); };
     document.addEventListener('visibilitychange', onHide);
     window.addEventListener('beforeunload', onUnload);
     return () => {
       clearInterval(id);
+      saveNowRef.current = null;
       document.removeEventListener('visibilitychange', onHide);
       window.removeEventListener('beforeunload', onUnload);
     };
   }, [entered]);
+
+  // State changed shape: remember it now, not in a minute.
+  useEffect(() => {
+    if (!entered) return undefined;
+    const t = setTimeout(() => { if (saveNowRef.current) saveNowRef.current(); }, 400);
+    return () => clearTimeout(t);
+  }, [entered, mode, insideBuildingId]);
 
   // Headless probe hook: window.__bladeRunner.player / .mode / .teleport.
   useEffect(() => {
@@ -1164,6 +1195,7 @@ export default function BladeRunnerPage() {
         get cutoff() { return { ...(cutoffRef.current || {}) }; },
         get beacons() { return buildingBeacons(); },
         get pickerOpen() { return pickerOpen; },
+        get savedState() { return savedState; },
         get zombieSites() { return umbrellaSites(); },
         get zombies() {
           const z = zombiesRef.current;
@@ -1215,7 +1247,7 @@ export default function BladeRunnerPage() {
         landOrb() { landOrb(); },
       };
     } catch { /* probe hook is best-effort */ }
-  }, [boardTrain, summonSpinner, landSpinner, summonOrb, landOrb, pickerOpen, startZombiesSession, pressUmbrellaButton, fireZombies, combat]);
+  }, [boardTrain, summonSpinner, landSpinner, summonOrb, landOrb, pickerOpen, savedState, startZombiesSession, pressUmbrellaButton, fireZombies, combat]);
 
   // --- keyboard -------------------------------------------------------------
   const applyKeys = useCallback(() => {
@@ -1489,6 +1521,12 @@ export default function BladeRunnerPage() {
                 style={{ borderColor: '#d4af37', color: '#ffd27a', background: 'rgba(212,175,55,0.12)' }}
               >
                 Continue where you left off — {CITIES.find((c) => c.key === savedState.player.city)?.name || savedState.player.city}
+                <span className="block text-xs font-normal" style={{ color: '#c9b98a' }}>
+                  {savedState.source === 'supabase'
+                    ? 'Remembered in Supabase — follows your account'
+                    : 'Remembered on this device only'}
+                  {savedState.player.buildingId ? ' · at the door of the building you were in' : ''}
+                </span>
               </button>
             ) : null}
             <div className="mt-5 flex w-full flex-col gap-3">
@@ -1653,7 +1691,7 @@ export default function BladeRunnerPage() {
                   : `${modeLine} · WASD or arrows to move · drag to look · Shift to run · F to fly the spinner · O to call the orb · T to board the train · walk into the red Umbrella building for zombies, E to fire`}
               </p>
               <p style={{ margin: '6px 0' }}>
-                Realm controls (train, cities, spinner, orb) live inside the REALM orb.
+                FLY orb (right side) calls your flying car; RISE / SINK / LAND ride with you in the air. Train, cities and orb live inside the REALM orb.
               </p>
             </>
           )}
@@ -1671,10 +1709,6 @@ export default function BladeRunnerPage() {
               <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>⌂</span>
               <span style={{ fontSize: 9 }}>CITIES</span>
             </OrbButton>
-            <OrbButton ariaLabel="Fly the spinner" accent={ACCENT} onClick={summonSpinner}>
-              <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>▲</span>
-              <span style={{ fontSize: 9 }}>FLY</span>
-            </OrbButton>
             <OrbButton fn="orbit" ariaLabel="Call in the orb" accent={ORB_ACCENT} onClick={summonOrb}>
               <span style={{ fontSize: 9 }}>ORB</span>
             </OrbButton>
@@ -1686,64 +1720,75 @@ export default function BladeRunnerPage() {
             <span style={{ fontSize: 9 }}>GET OFF</span>
           </OrbButton>
         )}
-        {mode === 'fly' && (
-          <>
-            <OrbButton
-              ariaLabel="Climb higher"
-              accent={ACCENT}
-              onPointerDown={() => { inputRef.current.up = true; }}
-              onPointerUp={() => { inputRef.current.up = false; }}
-              onPointerLeave={() => { inputRef.current.up = false; }}
-            >
-              <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>▲</span>
-              <span style={{ fontSize: 9 }}>RISE</span>
-            </OrbButton>
-            <OrbButton
-              ariaLabel="Sink lower"
-              accent={ACCENT}
-              onPointerDown={() => { inputRef.current.down = true; }}
-              onPointerUp={() => { inputRef.current.down = false; }}
-              onPointerLeave={() => { inputRef.current.down = false; }}
-            >
-              <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>▼</span>
-              <span style={{ fontSize: 9 }}>SINK</span>
-            </OrbButton>
-            <OrbButton ariaLabel="Land the spinner" accent={ACCENT} onClick={landSpinner}>
-              <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>⬇</span>
-              <span style={{ fontSize: 9 }}>LAND</span>
-            </OrbButton>
-          </>
-        )}
-        {mode === 'orb' && (
-          <>
-            <OrbButton
-              ariaLabel="Climb higher in the orb"
-              accent={ORB_ACCENT}
-              onPointerDown={() => { inputRef.current.up = true; }}
-              onPointerUp={() => { inputRef.current.up = false; }}
-              onPointerLeave={() => { inputRef.current.up = false; }}
-            >
-              <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>▲</span>
-              <span style={{ fontSize: 9 }}>RISE</span>
-            </OrbButton>
-            <OrbButton
-              ariaLabel="Sink lower in the orb"
-              accent={ORB_ACCENT}
-              onPointerDown={() => { inputRef.current.down = true; }}
-              onPointerUp={() => { inputRef.current.down = false; }}
-              onPointerLeave={() => { inputRef.current.down = false; }}
-            >
-              <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>▼</span>
-              <span style={{ fontSize: 9 }}>SINK</span>
-            </OrbButton>
-            <OrbButton ariaLabel="Land the orb" accent={ORB_ACCENT} onClick={landOrb}>
-              <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>⬇</span>
-              <span style={{ fontSize: 9 }}>LAND</span>
-            </OrbButton>
-          </>
-        )}
           </>)}
         </ControlsCore>
+      )}
+
+      {/* FLYING CAR CONTROLS (Merlin Dec 27 2026: "I want my flying
+          car controls back in that program"). Plain circle orbs ON
+          the page, never inside the REALM panel (which starts
+          closed — that is where they vanished). FLY sits in the
+          inner right column floor (right 98, bottom 24): clear of
+          the joystick, GRAPPLE (bottom 244), AIM/VIEW/LOCK combat
+          rows (bottom 100/176/312) and the zombies FIRE orb
+          (right 100, bottom 96). In the air, RISE / SINK / LAND
+          stack on the right edge (bottom 160/92/24) — the combat
+          roster that owns that column on foot stands down in
+          flight, and the master orb lift (292) clears the stack.
+          Hold RISE/SINK to climb/sink; LAND sets her down. The
+          orb spaceship wears the same stack in gold. Panels stand
+          them down like every other control. */}
+      {entered && !pickerOpen && !soulOpen && !packOpen && !vaultPanelOpen && !insideInterior && (
+        <>
+          {mode === 'walk' && !combatOn && (
+            <OrbButton
+              ariaLabel="Fly the spinner — call your flying car"
+              accent={ACCENT}
+              onClick={summonSpinner}
+              style={{ position: 'absolute', right: 98, bottom: 24, zIndex: 30 }}
+            >
+              <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>▲</span>
+              <span style={{ fontSize: 9 }}>FLY</span>
+            </OrbButton>
+          )}
+          {(mode === 'fly' || mode === 'orb') && (
+            <>
+              <OrbButton
+                ariaLabel={mode === 'fly' ? 'Climb higher' : 'Climb higher in the orb'}
+                accent={mode === 'fly' ? ACCENT : ORB_ACCENT}
+                onPointerDown={() => { inputRef.current.up = true; }}
+                onPointerUp={() => { inputRef.current.up = false; }}
+                onPointerLeave={() => { inputRef.current.up = false; }}
+                onPointerCancel={() => { inputRef.current.up = false; }}
+                style={{ position: 'absolute', right: 14, bottom: 160, zIndex: 30 }}
+              >
+                <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>▲</span>
+                <span style={{ fontSize: 9 }}>RISE</span>
+              </OrbButton>
+              <OrbButton
+                ariaLabel={mode === 'fly' ? 'Sink lower' : 'Sink lower in the orb'}
+                accent={mode === 'fly' ? ACCENT : ORB_ACCENT}
+                onPointerDown={() => { inputRef.current.down = true; }}
+                onPointerUp={() => { inputRef.current.down = false; }}
+                onPointerLeave={() => { inputRef.current.down = false; }}
+                onPointerCancel={() => { inputRef.current.down = false; }}
+                style={{ position: 'absolute', right: 14, bottom: 92, zIndex: 30 }}
+              >
+                <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>▼</span>
+                <span style={{ fontSize: 9 }}>SINK</span>
+              </OrbButton>
+              <OrbButton
+                ariaLabel={mode === 'fly' ? 'Land the spinner' : 'Land the orb'}
+                accent={mode === 'fly' ? ACCENT : ORB_ACCENT}
+                onClick={mode === 'fly' ? landSpinner : landOrb}
+                style={{ position: 'absolute', right: 14, bottom: 24, zIndex: 30 }}
+              >
+                <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>⬇</span>
+                <span style={{ fontSize: 9 }}>LAND</span>
+              </OrbButton>
+            </>
+          )}
+        </>
       )}
 
       {/* ZOMBIES HUD — status pill, FIRE / EXIT orbs, game over. */}
