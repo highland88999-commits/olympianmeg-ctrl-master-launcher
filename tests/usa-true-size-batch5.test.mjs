@@ -132,15 +132,15 @@ for (const { D, slug, spawn, plotted, registered, peak, lake, airport, runway, s
 
 // Master World ENTER: only built states carry a route.
 assert.deepStrictEqual(Object.keys(BUILT_STATE_WORLDS).sort(),
-  ['alabama', 'arizona', 'arkansas', 'california', 'colorado', 'connecticut',
-   'delaware', 'district-of-columbia', 'florida', 'georgia', 'idaho', 'illinois',
-   'indiana', 'iowa', 'kansas', 'kentucky', 'louisiana', 'maryland',
-   'massachusetts', 'michigan', 'minnesota', 'mississippi', 'missouri',
-   'montana', 'nebraska', 'nevada', 'new-jersey', 'new-mexico', 'new-york',
-   'north-carolina', 'north-dakota', 'ohio', 'oklahoma', 'oregon',
-   'pennsylvania', 'rhode-island', 'south-carolina', 'south-dakota',
-   'tennessee', 'texas', 'utah', 'vermont', 'virginia', 'washington',
-   'west-virginia', 'wisconsin', 'wyoming']);
+  ['alabama', 'alaska', 'arizona', 'arkansas', 'california', 'colorado',
+   'connecticut', 'delaware', 'district-of-columbia', 'florida', 'georgia',
+   'hawaii', 'idaho', 'illinois', 'indiana', 'iowa', 'kansas', 'kentucky',
+   'louisiana', 'maine', 'maryland', 'massachusetts', 'michigan', 'minnesota',
+   'mississippi', 'missouri', 'montana', 'nebraska', 'nevada', 'new-hampshire',
+   'new-jersey', 'new-mexico', 'new-york', 'north-carolina', 'north-dakota',
+   'ohio', 'oklahoma', 'oregon', 'pennsylvania', 'rhode-island',
+   'south-carolina', 'south-dakota', 'tennessee', 'texas', 'utah', 'vermont',
+   'virginia', 'washington', 'west-virginia', 'wisconsin', 'wyoming']);
 checks++;
 for (const st of USA_STATES) {
   if (BUILT_STATE_WORLDS[st.slug]) {
@@ -155,7 +155,7 @@ ok(stateAt(41.2565, -95.9345)?.slug === 'nebraska', 'stateAt Omaha');
 ok(stateAt(37.6872, -97.3301)?.slug === 'kansas'
   && stateAt(37.6872, -97.3301).route === '/kansas', 'Kansas built in batch 5');
 ok(stateAt(43.2081, -71.5376)?.slug === 'new-hampshire'
-  && !stateAt(43.2081, -71.5376).route, 'New Hampshire flag-only until its batch');
+  && stateAt(43.2081, -71.5376).route === '/new-hampshire', 'New Hampshire built in batch 12 — USA complete');
 for (const [q, slug] of [['North Dakota', 'north-dakota'],
   ['South Dakota', 'south-dakota'], ['Nebraska', 'nebraska'],
   ['Kansas', 'kansas'], ['Fargo', 'north-dakota'],
