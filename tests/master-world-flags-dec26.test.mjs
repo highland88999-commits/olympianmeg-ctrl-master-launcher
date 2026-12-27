@@ -54,8 +54,8 @@ const ab = searchMasterWorld('alberta')[0];
 ok(ab.route === '/alberta' && ab.flag === '/flags/alberta.png'
   && Math.abs(ab.lat - 54.5) < 0.1 && ab.spanLon >= 30,
   'result centres/highlights + ENTER route + flag');
-ok(searchMasterWorld('new').every((r) => /new/i.test(r.name)),
-  'only real New* places returned');
+ok(searchMasterWorld('new').every((r) => /new/i.test(r.name + ' ' + r.detail)),
+  'only real New* places returned (incl. spawn New Orleans, batch 6)');
 
 // Component wiring: flags, click-Canada, search bar, no overlap.
 const comp = read('components/master-world/MasterWorld.jsx');

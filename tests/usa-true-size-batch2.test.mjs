@@ -125,7 +125,8 @@ for (const { D, slug, spawn, plotted, registered, peak, lake, airport, runway, s
 
 // Master World ENTER: only built states carry a route.
 assert.deepStrictEqual(Object.keys(BUILT_STATE_WORLDS).sort(),
-  ['arizona', 'california', 'colorado', 'idaho', 'kansas', 'montana',
+  ['arizona', 'arkansas', 'california', 'colorado', 'idaho', 'iowa',
+   'kansas', 'louisiana', 'minnesota', 'missouri', 'montana',
    'nebraska', 'nevada', 'new-mexico', 'north-dakota', 'oklahoma',
    'oregon', 'south-dakota', 'texas', 'utah', 'washington',
    'wyoming']);
