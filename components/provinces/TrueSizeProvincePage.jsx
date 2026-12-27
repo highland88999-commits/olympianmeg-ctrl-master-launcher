@@ -389,8 +389,10 @@ export default function TrueSizeProvincePage({ data: D }) {
       <p style={{ margin: '6px 0' }}>
         <strong>REM connected:</strong> Merlin&apos;s Reverse Engineered Maps
         register lives in-world — tap the REM orb for the full directory
-        ({D.registerMeta ? D.registerMeta.total : 161} municipalities = {D.registerMeta ? D.registerMeta.remCount : 115} REM originals + {D.registerMeta ? D.registerMeta.patchCount : 46} official patches,
-        patches marked cyan), filter by type, tap any entry to
+        ({D.registerMeta ? D.registerMeta.total : 161} {D.registerNoun || 'municipalities'}{D.registerMeta && D.registerMeta.registerTotal
+          ? <> plotted of {D.registerMeta.registerTotal.toLocaleString()} registered places</>
+          : <> = {D.registerMeta ? D.registerMeta.remCount : 115} REM originals + {D.registerMeta ? D.registerMeta.patchCount : 46} official patches,
+        patches marked cyan</>}), filter by type, tap any entry to
         target-lock it at its true plotted position, then FLY THERE.
         Search, route line, distance/ETA preview and RE-CENTER finish
         the Olympus Map Node pattern on open data — no Google runtime,
@@ -512,7 +514,7 @@ export default function TrueSizeProvincePage({ data: D }) {
                   background: '#f5c542', color: '#1a1206', border: 'none', borderRadius: 999,
                   padding: '8px 18px', fontWeight: 900, cursor: 'pointer',
                 }}>FLY THERE</button>
-                <a href={D.infoLines && D.infoLines.length ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${target.name}, ${D.name}, Canada`)}` : bcMapSearchUrl(target)} target="_blank" rel="noreferrer" style={{
+                <a href={D.infoLines && D.infoLines.length ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${target.name}, ${D.name}, ${D.country || 'Canada'}`)}` : bcMapSearchUrl(target)} target="_blank" rel="noreferrer" style={{
                   background: 'rgba(45,212,191,0.18)', color: '#99f6e4', borderRadius: 999,
                   padding: '8px 14px', fontWeight: 800, textDecoration: 'none', fontSize: 13,
                 }}>MAP SEARCH</a>
@@ -550,7 +552,7 @@ export default function TrueSizeProvincePage({ data: D }) {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={`Search ${register.length} municipalities (name or type)…`}
+            placeholder={`Search ${register.length} ${D.registerNoun || 'municipalities'} (name or type)…`}
             aria-label="Search municipalities"
             style={{
               width: '100%', boxSizing: 'border-box', borderRadius: 999,
@@ -623,7 +625,7 @@ export default function TrueSizeProvincePage({ data: D }) {
         onJump={() => { inputRef.current.jump += 1; }}
         infoTitle={`${D.name} · True Size Complete + REM`}
         info={info}
-        hint="Pinch to zoom province→street · search a municipality · FLY THERE"
+        hint={`Pinch to zoom ${D.regionKind || 'province'}→street · search a place · FLY THERE`}
       >
         <OrbButton accent="#f5c542" ariaLabel="Zoom in" onClick={() => zoomBy(1 / 1.9)}>
           <OrbLabel>ZOOM+</OrbLabel>
@@ -631,7 +633,7 @@ export default function TrueSizeProvincePage({ data: D }) {
         <OrbButton accent="#f5c542" ariaLabel="Zoom out" onClick={() => zoomBy(1.9)}>
           <OrbLabel>ZOOM−</OrbLabel>
         </OrbButton>
-        <OrbButton accent="#7dd3fc" ariaLabel="Fit whole province" onClick={fitProvince}>
+        <OrbButton accent="#7dd3fc" ariaLabel={`Fit whole ${D.regionKind || 'province'}`} onClick={fitProvince}>
           <OrbLabel>{D.slug === 'british-columbia' ? 'FIT BC' : 'FIT'}</OrbLabel>
         </OrbButton>
         {hud && !hud.locked && (
@@ -650,7 +652,7 @@ export default function TrueSizeProvincePage({ data: D }) {
         <OrbButton accent="#7dd3fc" ariaLabel="Cycle speed multiplier" onClick={cycleSpeed}>
           <OrbLabel>{`×${speed}`}</OrbLabel>
         </OrbButton>
-        <OrbButton accent="#f5c542" ariaLabel="Open REM municipality directory" active={remOpen} onClick={() => setRemOpen(!remOpen)}>
+        <OrbButton accent="#f5c542" ariaLabel={`Open REM ${D.registerNoun || 'municipality'} directory`} active={remOpen} onClick={() => setRemOpen(!remOpen)}>
           <OrbLabel>REM</OrbLabel>
         </OrbButton>
         {D.portals.map((portal) => (

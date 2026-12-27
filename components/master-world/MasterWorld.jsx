@@ -720,7 +720,7 @@ export default function MasterWorld() {
                 : travelMode === 'free-roam'
                   ? 'Free Roam: drag to roam, pinch or scroll to zoom. Every province/state wears its actual flag where it geographically goes, inside one unified border. Switch to NAVIGATION to pick one, or search above.'
                   : mode === 'usa'
-                    ? 'Navigation: framing locked. Every state wears its actual flag at its true place. Tap one to see its registered places.'
+                    ? 'Navigation: framing locked. Every state wears its actual flag at its true place. Tap one — Washington, Oregon and California are built true-size worlds with ENTER; the rest show registered places while layering continues.'
                     : 'Navigation: framing locked. Every province wears its actual flag at its true place — shared borders meet exactly. Tap one, then ENTER its true-size world.'}
             <div style={{ fontSize: 10.5, color: '#7d93a8', marginTop: 3 }}>
               Flag graphics: Wikimedia Commons, licence checked per file (credits in public/flags/README.md). Outlines simplified from Natural Earth.
