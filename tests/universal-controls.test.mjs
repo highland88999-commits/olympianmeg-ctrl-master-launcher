@@ -106,9 +106,14 @@ test('stats panel + INFO overlay + REALM orb clear the orb columns (Dec 22 foota
   assert.ok(!rectsOverlap(r.stats, r.info), 'stats clear INFO');
   assert.ok(r.stats.x >= 84 && r.stats.x + r.stats.w <= 306, 'stats between columns');
   assert.match(vitals, /calc\(100vw - 176px\)/);
-  // INFO overlay parks between columns; REALM orb below PACK/ATTACK.
-  assert.match(core, /left: 84, top: 118/);
-  assert.match(core, /min\(320px, calc\(100% - 180px\)\)/);
-  assert.match(core, /right: 14, top: 254 \+ topOffsetPx/);
-  assert.doesNotMatch(core, /right: 14, top: 80 \+ topOffsetPx/);
+  // INFO overlay parks between columns; REALM orb clear of
+  // PACK/ATTACK — both from the orientation layout (Dec 27
+  // landscape law), portrait spots unchanged.
+  assert.match(core, /left: R\.infoPanel\.x, top: R\.infoPanel\.y/);
+  assert.match(core, /left: R\.realm\.x, top: R\.realm\.y/);
+  assert.doesNotMatch(core, /top: 254/);
+  const { controlsLayout } = await import('../lib/world/controls-core.js');
+  const portrait = controlsLayout({ width: 390, height: 844 });
+  assert.equal(portrait.rects.infoPanel.x, 84);
+  assert.equal(portrait.rects.realm.y, 254);
 });

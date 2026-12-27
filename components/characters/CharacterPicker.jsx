@@ -44,7 +44,7 @@ import {
 } from '@/lib/characters/embodiment';
 import { isCharacterId } from '@/lib/characters/roster';
 
-export default function CharacterPicker({ surface, onPick, accent = '#ffffff', style, embedded = false, variant = 'panel' }) {
+export default function CharacterPicker({ surface, onPick, accent = '#ffffff', style, embedded = false, variant = 'panel', orbSize = 56, panelStyle = undefined }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     try { window.dispatchEvent(new CustomEvent('olympus:panel-open', { detail: { source: 'character', open } })); } catch {}
@@ -166,7 +166,7 @@ export default function CharacterPicker({ surface, onPick, accent = '#ffffff', s
       >
         {variant === 'orb' ? (
           <>
-            <span style={{ width: 56, height: 56, borderRadius: '50%', border: `2px solid ${border}`, background: 'rgba(0,0,0,0.7)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <span style={{ width: orbSize, height: orbSize, borderRadius: '50%', border: `2px solid ${border}`, background: 'rgba(0,0,0,0.7)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
               {displayEmb && displayEmb.preview ? (
                 <img src={displayEmb.preview} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
               ) : <span aria-hidden="true" style={{ fontSize: 20 }}>✦</span>}

@@ -11,7 +11,9 @@
 import { useEffect, useRef, useState } from 'react';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import {
-  isThanosCharacter, snapPlan, SNAP_COOLDOWN_MS, SNAP_STORAGE_KEY,
+  isThanosCharacter, snapPlan, sanitizeSnapRegistry,
+  SNAP_COOLDOWN_MS, SNAP_STORAGE_KEY,
+  SNAP_REGISTRY_EVENT, SNAP_DUSTED_EVENT,
 } from '@/lib/combat/thanos-snap';
 import { loadSoulControlState } from '@/lib/soul-control/population';
 import { recordSoulArrival } from '@/lib/land-of-the-dead/souls';
@@ -180,6 +182,114 @@ export function ThanosSnapOrb({ snapState, visible }) {
           onClick={snapState.snap}
         >
           <OrbLabel>{cooling ? `${Math.ceil(snapState.cooldownLeftMs / 1000)}s` : 'SNAP'}</OrbLabel>
+        </OrbButton>
+      </div>
+    </>
+  );
+}
+
+/**
+ * Universal snap host (Merlin Dec 27 2026: the snap move in
+ * EVERY realm). ControlsCore mounts this when the traveller is
+ * Thanos; `style`/`toastStyle`/`size` come from the shared
+ * orientation layout so the orb never overlaps another control
+ * in portrait or landscape. The realm answers the registry
+ * request with its characters (contract in lib/combat/
+ * thanos-snap.js); the law — half, soul heat, cooldown, ghost
+ * chain — is the same law the Skyscraper host obeys. The
+ * Skyscraper keeps its bespoke host (dummies/companions/dust
+ * bursts) and passes hideThanosSnap to ControlsCore so the orb
+ * never doubles.
+ */
+export function UniversalThanosSnap({ world, accent = '#c9a7ff', size = 72, style, toastStyle }) {
+  const [toast, setToast] = useState('');
+  const [cooldownLeftMs, setCooldownLeftMs] = useState(0);
+  const toastTimer = useRef(null);
+
+  const showToast = (msg, ms = 5200) => {
+    setToast(msg);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(''), ms);
+  };
+  const refreshCooldown = () => {
+    try {
+      const last = Number(localStorage.getItem(SNAP_STORAGE_KEY)) || 0;
+      setCooldownLeftMs(Math.max(0, SNAP_COOLDOWN_MS - (Date.now() - last)));
+    } catch { setCooldownLeftMs(0); }
+  };
+  useEffect(() => {
+    refreshCooldown();
+    const id = setInterval(refreshCooldown, 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  const snap = () => {
+    const now = Date.now();
+    // Ask the realm who is here. Synchronous bus: listeners push
+    // their characters into detail.characters before dispatch
+    // returns. No answer = empty world, said honestly.
+    const detail = { world, characters: [] };
+    try {
+      window.dispatchEvent(new CustomEvent(SNAP_REGISTRY_EVENT, { detail }));
+    } catch { /* bus is a courtesy */ }
+    const registry = sanitizeSnapRegistry(detail.characters);
+    const soulState = loadSoulControlState();
+    let lastSnapAt = 0;
+    try { lastSnapAt = Number(localStorage.getItem(SNAP_STORAGE_KEY)) || 0; } catch { /* device copy optional */ }
+    const plan = snapPlan({
+      characters: registry, killTimes: soulState.killTimes,
+      lastSnapAt, now, seed: now,
+    });
+    if (plan.fizzle) { showToast(plan.message); return; }
+    try { localStorage.setItem(SNAP_STORAGE_KEY, String(now)); } catch { /* ignore */ }
+    refreshCooldown();
+    const byId = new Map(registry.map((c) => [c.id, c]));
+    for (const id of plan.killIds) {
+      const c = byId.get(id);
+      if (c && c.onDust) { try { c.onDust(); } catch { /* realm's dust, realm's problem */ } }
+      // Ghost chain: same as any kill — Land of the Dead, soul
+      // heat counts it, nobody is deleted from existence.
+      recordSoulArrival({
+        kind: 'creature', name: c ? c.name : 'Character',
+        origin: `${world}-snap`, diedAt: now,
+      });
+    }
+    try {
+      window.dispatchEvent(new CustomEvent(SNAP_DUSTED_EVENT, {
+        detail: {
+          world, killIds: plan.killIds, protectedIds: plan.protectedIds,
+          survivorIds: plan.survivorIds, message: plan.message,
+        },
+      }));
+    } catch { /* bus is a courtesy */ }
+    showToast(plan.furyWillTrip
+      ? 'OMEGA FURY — THE SENTINELS ARE DISPATCHED'
+      : plan.message, plan.furyWillTrip ? 9000 : 5200);
+  };
+
+  const cooling = cooldownLeftMs > 0;
+  return (
+    <>
+      {toast && (
+        <div role="status" style={{
+          position: 'absolute', zIndex: 12,
+          background: 'rgba(26,10,40,0.9)', border: '1px solid #c9a7ff',
+          borderRadius: 999, padding: '7px 16px', color: '#e6d5ff',
+          fontSize: 12, fontWeight: 'bold', letterSpacing: 1,
+          pointerEvents: 'none', textAlign: 'center',
+          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+          ...toastStyle,
+        }}>{toast}</div>
+      )}
+      <div style={{ position: 'absolute', zIndex: 9, pointerEvents: 'auto', ...style }}>
+        <OrbButton
+          fn="bolt" accent={accent} size={size} active={!cooling}
+          ariaLabel={cooling
+            ? `Gauntlet cooling, snap ready in ${Math.ceil(cooldownLeftMs / 1000)} seconds`
+            : 'Snap the gauntlet — half the characters in this realm turn to dust'}
+          onClick={snap}
+        >
+          <OrbLabel>{cooling ? `${Math.ceil(cooldownLeftMs / 1000)}s` : 'SNAP'}</OrbLabel>
         </OrbButton>
       </div>
     </>

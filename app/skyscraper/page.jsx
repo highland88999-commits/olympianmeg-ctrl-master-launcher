@@ -804,6 +804,7 @@ export default function OmegaTower() {
             )}
             {hasEntered && (
                 <ControlsCore
+                    hideThanosSnap
                     world="skyscraper"
                     accent="#00f0ff"
                     onMove={(x, y) => { joyRef.current = { x, y }; }}

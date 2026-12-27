@@ -244,6 +244,7 @@ export default function MasterWorld() {
   const [bmNote, setBmNote] = useState(null);
   const [overlayMinimized, setOverlayMinimized] = useState(false);
   const prefsRef = useRef({ minimized: false, tab: 'saved', travelMode: null });
+  const prefsTouchedRef = useRef(false); // a tap before prefs land wins over the load
   const bmSwipeRef = useRef(null);
   const pointersRef = useRef(new Map());
   const pinchRef = useRef(null);
@@ -541,6 +542,7 @@ export default function MasterWorld() {
     let live = true;
     loadOverlayPrefs().then(({ prefs, note }) => {
       if (!live) return;
+      if (prefsTouchedRef.current) return; // user already chose
       prefsRef.current = prefs;
       setOverlayMinimized(prefs.minimized);
       setBmTab(prefs.tab);
@@ -604,12 +606,14 @@ export default function MasterWorld() {
     }).catch(() => setPlaceNote('That save did not land — try again.'));
   };
   const openBookmarks = () => {
+    prefsTouchedRef.current = true;
     setBmOpen(true);
     setOverlayMinimized(false);
     persistPrefs({ minimized: false });
     ensureBookmarks();
   };
   const minimizeBookmarks = () => {
+    prefsTouchedRef.current = true;
     setBmOpen(false);
     setOverlayMinimized(true);
     persistPrefs({ minimized: true, tab: bmTab });
