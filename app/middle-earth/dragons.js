@@ -96,6 +96,25 @@ export function isDragonModel(model) {
   return DRAGON_MODELS.has(model);
 }
 
+// Face-to-face law (Merlin Dec 26 2026): a Mordor dragon only
+// attacks face to face, directly in front of the player. It
+// manoeuvres to the point in front of the player (walker forward
+// = (-sin yaw, -cos yaw)) and only winds up inside that front
+// arc while itself facing the player. No yaw supplied = legacy
+// callers/tests, treated as face to face.
+export const FACE_ARC_COS = Math.cos(0.61); // ~35 degrees
+export function dragonInFront(dragon, player) {
+  if (!player || player.yaw == null) return true;
+  const dx = dragon.x - player.x, dz = dragon.z - player.z;
+  const dist = Math.hypot(dx, dz) || 1e-6;
+  const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
+  return (dx * fx + dz * fz) / dist >= FACE_ARC_COS;
+}
+export function dragonFrontPoint(player, range) {
+  if (!player || player.yaw == null) return { x: player.x, z: player.z };
+  const d = Math.max(2.5, range * 0.8);
+  return { x: player.x - Math.sin(player.yaw) * d, z: player.z - Math.cos(player.yaw) * d };
+}
 export function isDragonKind(kind) {
   return kind === 'dragon' || kind === 'fell-beast';
 }
@@ -157,6 +176,7 @@ function dragonAgent(dragon) {
         canSee: !!player.alive && !player.invisible && dist <= stats.sightR * sightMult && los,
         inBite: dist <= stats.bite.range,
         inBreath: dist <= stats.breath.range,
+        faceToFace: dragonInFront(dragon, player),
       };
     },
     decide(obs) {
@@ -171,8 +191,8 @@ function dragonAgent(dragon) {
         return { move: 'chase', sighted: true };
       }
       if (dragon.state === 'chase') {
-        if (dragon.attackT <= 0 && obs.inBite) return { move: false, attack: 'bite' };
-        if (dragon.attackT <= 0 && obs.inBreath) return { move: false, attack: 'breath' };
+        if (dragon.attackT <= 0 && obs.inBite && obs.faceToFace) return { move: false, attack: 'bite' };
+        if (dragon.attackT <= 0 && obs.inBreath && obs.faceToFace) return { move: false, attack: 'breath' };
         return { move: 'chase' };
       }
       return { move: dragon.state === 'chase' ? 'chase' : 'roam' };
@@ -192,7 +212,7 @@ function dragonAgent(dragon) {
         const atk = stats[dragon.windupKind] || stats.bite;
         const dx = player.x - dragon.x, dz = player.z - dragon.z;
         const dist = Math.hypot(dx, dz);
-        if (!player.alive || player.invisible || dist > atk.range) {
+        if (!player.alive || player.invisible || dist > atk.range || !dragonInFront(dragon, player)) {
           dragon.windupT = 0;
           dragon.windupKind = null;
           dragon.state = 'chase';
@@ -228,15 +248,19 @@ function dragonAgent(dragon) {
       }
       if (action.move === 'chase') {
         dragon.state = 'chase';
-        const dx = player.x - dragon.x, dz = player.z - dragon.z;
+        // Manoeuvre to directly in front of the player, then
+        // face them — never attack from the side or behind.
+        const fp = dragonFrontPoint(player, stats.breath.range);
+        const dx = fp.x - dragon.x, dz = fp.z - dragon.z;
         const dist = Math.hypot(dx, dz);
-        if (dist > 1e-6) {
-          const target = Math.atan2(dx, dz);
-          turnToward(dragon, target, 2.4, dt);
+        if (dist > 0.6) {
+          turnToward(dragon, Math.atan2(dx, dz), 2.4, dt);
           dragon.speed = stats.speed;
           moveForward(dragon, dt);
-          dragon.yaw = dragon.heading;
+        } else {
+          turnToward(dragon, Math.atan2(player.x - dragon.x, player.z - dragon.z), 2.4, dt);
         }
+        dragon.yaw = dragon.heading;
         return events;
       }
       // Roam: a slow patrol shuffle around home, like an idle orc.

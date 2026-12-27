@@ -3,7 +3,7 @@ import fs from 'node:fs';
 const read=p=>fs.readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('directory row Ground Hub Concourse Music Settings Master centred',()=>{
  const s=read('app/skyscraper/components/FloorDirectory.jsx');
- for(const l of ['GROUND','HUB','CONCOURSE','MUSIC','SETTINGS','MASTER']) assert.ok(s.includes(`<OrbLabel>${l}</OrbLabel>`),l);
+ for(const l of ['GROUND','HUB','CONCOURSE','MUSIC','SETTINGS','MASTER']) assert.ok(s.includes(`>${l}</span>`),'title under orb '+l); assert.ok(s.includes('wrapWord'),'word wraps + god glow'); assert.ok(s.includes('fd-search'),'search wrap/glow');
  assert.ok(!s.includes('FLAME 99')&&!s.includes('MILES 100'));
  assert.ok(s.includes("window.location.assign('/hub')"));
  assert.ok(s.includes("window.location.assign('/rem/master-world')"),'sixth orb goes to Master World');

@@ -2548,7 +2548,7 @@ export default function MiddleEarthPage() {
         });
         if (showing) playerFig.group.visible = false;
       }
-      zone.setObserver(walker.pos.x, walker.pos.z);
+      zone.setObserver(walker.pos.x, walker.pos.z, walker.yaw);
       if (!paused) checkBeat(walker.pos.x, walker.pos.z);
 
       /* boss HUD: update state only when it actually changes */
@@ -3411,47 +3411,7 @@ renderer.render(scene, camera);
           {!intro && !fallen && (
             <AttackOrbCombat {...combatHudProps(combat, { bottom: 190, right: 16 })} />
           )}
-          {!intro && !fallen && (
-            <div style={styles.actionCol}>
-              <button style={styles.actionBtn}
-                onClick={() => setViewMode((v) => (v === 'third' ? 'first' : 'third'))}
-                aria-label={viewMode === 'third' ? 'Switch to first person' : 'Switch to third person'}>
-                👁<span style={styles.actionLabel}>{viewMode === 'third' ? '1ST' : '3RD'}</span>
-              </button>
-              <button style={styles.actionBtn}
-                onClick={() => {
-                  if (mounted) { if (rideApiRef.current) rideApiRef.current.dismount(); }
-                  else if (rideApiRef.current) rideApiRef.current.summon();
-                }}
-                aria-label={mounted ? 'Dismount horse' : 'Summon horse'}>
-                🐎<span style={styles.actionLabel}>{mounted ? 'OFF' : 'HORSE'}</span>
-              </button>
-              {mounted && (
-                <button style={styles.actionBtn}
-                  onClick={() => {
-                    gaitSpeedRef.current = nextGaitSpeed(gaitSpeedRef.current);
-                    setGaitLabel(gaitForSpeed(gaitSpeedRef.current));
-                  }}
-                  aria-label={`Horse gait ${gaitLabel} — tap to change speed`}>
-                  »<span style={styles.actionLabel}>{gaitLabel.toUpperCase()}</span>
-                </button>
-              )}
-              <button style={styles.actionBtn}
-                onPointerDown={() => { touchRef.current.jump = true; }}
-                aria-label="Jump">
-                ⤒<span style={styles.actionLabel}>Jump</span>
-              </button>
-              <button style={{ ...styles.actionBtn, ...(sprintHeld ? styles.actionBtnOn : null) }}
-                onPointerDown={() => { touchRef.current.sprint = true; setSprintHeld(true); }}
-                onPointerUp={() => { touchRef.current.sprint = false; setSprintHeld(false); }}
-                onPointerLeave={() => { touchRef.current.sprint = false; setSprintHeld(false); }}
-                onPointerCancel={() => { touchRef.current.sprint = false; setSprintHeld(false); }}
-                aria-label="Sprint">
-                »<span style={styles.actionLabel}>Sprint</span>
-              </button>
-            </div>
-          )}
-
+          {/* Native controls removed (Merlin Dec 26 2026): universal combat/ControlsCore only. */}
           {showStrikeHint && !intro && !fallen && (
             <div style={styles.strikeHint}>ATTACK orb to fight · drag to look · left stick to walk</div>
           )}

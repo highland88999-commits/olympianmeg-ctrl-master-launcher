@@ -89,7 +89,7 @@ test('label law: the 5.2 m follow camera sits inside the fade ramp', () => {
 /* ---- source pins for the JSX wiring (no test renders the page) ---- */
 test('pin: the joystick is wired with onMove, never onChange', () => {
   assert.ok(joystickSrc.includes('function WalkJoystick({ onMove'), 'joystick reads onMove');
-  assert.ok(pageSrc.includes('<WalkJoystick onMove={onJoy}'), 'page passes onMove');
+  assert.ok(pageSrc.includes('<ControlsCore world="middle-earth" onMove={onJoy}'), 'universal ControlsCore passes onMove');
   assert.ok(!pageSrc.includes('onChange={onJoy}'), 'the dead onChange wiring is gone');
   assert.ok(pageSrc.includes('styles.stickWrap'), 'the stick is parked in its own wrap');
 });
@@ -97,13 +97,13 @@ test('pin: the joystick is wired with onMove, never onChange', () => {
 test('pin: strikes fire on tap-release, never on touch-down', () => {
   assert.ok(pageSrc.includes('onTap: () => onTap()'), 'drag-look carries the strike as onTap');
   assert.ok(!pageSrc.includes("canvas.addEventListener('pointerdown', onTap)"), 'no pointerdown strike left');
-  assert.ok(pageSrc.includes('strikeRef.current()'), 'the Strike button calls the zone strike');
-  assert.ok(pageSrc.includes('Tap the world to strike'), 'the first-entry hint is present');
+  assert.ok(pageSrc.includes('strikeRef.current(profile)'), 'the Strike button calls the zone strike');
+  assert.ok(pageSrc.includes('ATTACK orb to fight'), 'universal attack hint present');
 });
 
 test('pin: touch jump/sprint and the tucked mission card', () => {
   assert.ok(pageSrc.includes('touchRef.current.jump = true'), 'a Jump button feeds the walker');
-  assert.ok(pageSrc.includes('touchRef.current.sprint = true'), 'a Sprint button feeds the walker');
+  assert.ok(!pageSrc.includes('styles.actionCol}>'), 'native controls removed Dec 26, universal only'); assert.ok(pageSrc.includes('ControlsCore'), 'universal controls present');
   assert.ok(pageSrc.includes('missionHudCollapsed'), 'the mission card can tuck');
   // Round 2: the tuck is driven by the mission clock, not a one-shot
   // timer — the round-1 timer never landed in real play (the full

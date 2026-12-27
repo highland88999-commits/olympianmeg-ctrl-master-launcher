@@ -15,6 +15,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
+import { scrollGraphic } from '@/lib/wraps/flow';
 import * as THREE from 'three';
 import {
   SLIDE_DISTANCES, SLIDE_THEMES, SLIDE_WRAPS,
@@ -378,6 +379,11 @@ export default function WaterSlidePage() {
       });
     }
 
+    const risingMats = [];
+    scene.traverse((obj) => {
+      const m = obj.material;
+      if (m && m.isMeshStandardMaterial && m.map && m !== waterMat && m !== poolMat && m !== foamMat && !risingMats.includes(m)) risingMats.push(m);
+    });
     const onResize = () => {
       renderer.setSize(container.clientWidth, container.clientHeight);
       camera.aspect = container.clientWidth / container.clientHeight;
@@ -400,6 +406,12 @@ export default function WaterSlidePage() {
       // Water graphics move downwards, always: pattern runs from
       // the tower down the flume into the pool at a real 9 m/s.
       if (waterMat.map) waterMat.map.offset.x -= dt * waterFlowOffsetRate(curveLen, waterRepeatX);
+      // Merlin Dec 26 2026: all graphics move like the Fortress
+      // light beam — water DOWN (above), the rest UP. Every
+      // non-water wrapped surface (flume tube, pillars, tower,
+      // stairs, rails, rim, flags, rider) scrolls its graphic
+      // upward at beam rate; water/pool/foam keep flowing down.
+      for (const m of risingMats) scrollGraphic(m.map, dt, 'graphic');
       // Pool water drifts slowly so the splashdown surface lives too.
       if (poolMat.map) { poolMat.map.offset.x -= dt * 0.03; poolMat.map.offset.y += dt * 0.012; }
       sky.rotation.y += dt * 0.004;

@@ -181,6 +181,14 @@ export default function FloorDirectory({
 
   const results = searchPrograms(query);
   const planetSize = 'min(24dvh, 58vw, 240px)';
+  // Merlin Dec 26 2026: directory words wear the god planet
+  // wrap, glow follows the god planet.
+  const wrapWord = {
+    backgroundImage: `url(${planet.planet})`, backgroundSize: 'cover', backgroundPosition: 'center',
+    WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', WebkitTextFillColor: 'transparent',
+    filter: `drop-shadow(0 0 8px ${planet.accent}) drop-shadow(0 1px 2px rgba(0,0,0,.9))`,
+    transition: 'filter .9s ease',
+  };
 
   // Portal to <body>: the skyscraper root is z-index 1, which
   // trapped this z-9000 dialog UNDER the global mail / STATS /
@@ -217,7 +225,7 @@ export default function FloorDirectory({
       }} />
 
       <div style={{ position: 'relative', paddingTop: 'calc(env(safe-area-inset-top, 0px) + 14px)', textAlign: 'center', paddingLeft: 76, paddingRight: 76, boxSizing: 'border-box', maxWidth: '100vw' }}>
-        <div style={{ fontWeight: 900, letterSpacing: '.24em', fontSize: 'clamp(18px, 5vw, 26px)' }}>
+        <div style={{ fontWeight: 900, letterSpacing: '.24em', fontSize: 'clamp(18px, 5vw, 26px)', ...wrapWord }}>
           FLOOR DIRECTORY
         </div>
         <div style={{ fontSize: 11, letterSpacing: '.08em', lineHeight: 1.45, textTransform: 'uppercase', color: '#d8f4ff', marginTop: 4 }}>
@@ -333,13 +341,19 @@ export default function FloorDirectory({
         paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 14px)',
         display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10,
       }}>
-        <input value={query} onChange={(e) => setQuery(e.target.value)}
+        <style>{`.fd-search::placeholder{color:#fff;text-shadow:0 0 8px ${planet.accent},0 1px 2px rgba(0,0,0,.9);opacity:.95}`}</style>
+        <input className="fd-search" value={query} onChange={(e) => setQuery(e.target.value)}
           placeholder="Search every program" aria-label="Search every program"
           onTouchStart={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}
           style={{
             width: '100%', padding: '10px 14px', borderRadius: 999,
-            border: '2px solid rgba(255,255,255,.45)', background: 'rgba(3,10,20,.85)',
-            color: '#fff', fontSize: 16, outline: 'none', boxSizing: 'border-box',
+            border: `2px solid ${planet.accent}`,
+            backgroundImage: `linear-gradient(rgba(3,10,20,.78),rgba(3,10,20,.78)),url(${planet.planet})`,
+            backgroundSize: 'cover', backgroundPosition: 'center',
+            boxShadow: `0 0 16px ${planet.accent}, inset 0 0 12px rgba(0,0,0,.6)`,
+            transition: 'border-color .9s ease, box-shadow .9s ease',
+            color: '#fff', textShadow: `0 0 8px ${planet.accent}`,
+            fontSize: 16, outline: 'none', boxSizing: 'border-box',
           }} />
         {/* Merlin Dec 26 2026: Ground stays; Flame 99 is now HUB
             (straight to /hub); the Concourse floating icon is gone
@@ -354,31 +368,48 @@ export default function FloorDirectory({
             portals art, MUSIC radio art, SETTINGS settings art,
             MASTER the actual Canada flag — all distinct, label
             readable over the face, no glow, no rectangle. */}
-        <div style={{ display: 'flex', gap: 4, justifyContent: 'center', alignItems: 'center', flexWrap: 'nowrap', maxWidth: '100%' }}>
-          <OrbButton fn="home" accent="#ffaa00" size={46} ariaLabel="Ride elevator to Ground"
+        <div style={{ display: 'flex', gap: 4, justifyContent: 'center', alignItems: 'flex-start', flexWrap: 'nowrap', maxWidth: '100%' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, width: 46 }}>
+            <OrbButton fn="home" accent="#ffaa00" size={46} ariaLabel="Ride elevator to Ground"
             onClick={() => onRideFloor(0)}>
-            <OrbLabel>GROUND</OrbLabel>
           </OrbButton>
-          <OrbButton fn="back-to-hub" accent="#ff8c3a" size={46} ariaLabel="Go to the Hub"
+            <span style={{ ...wrapWord, fontSize: 8, fontWeight: 900, letterSpacing: '.04em', whiteSpace: 'nowrap' }}>GROUND</span>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, width: 46 }}>
+            <OrbButton fn="back-to-hub" accent="#ff8c3a" size={46} ariaLabel="Go to the Hub"
             onClick={() => window.location.assign('/hub')}>
-            <OrbLabel>HUB</OrbLabel>
+            
           </OrbButton>
-          <OrbButton art="/concourse-icons/portals.webp" accent="#7ee0a3" size={46} ariaLabel="Open the Concourse"
+            <span style={{ ...wrapWord, fontSize: 8, fontWeight: 900, letterSpacing: '.04em', whiteSpace: 'nowrap' }}>HUB</span>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, width: 46 }}>
+            <OrbButton art="/concourse-icons/portals.webp" accent="#7ee0a3" size={46} ariaLabel="Open the Concourse"
             onClick={() => { onClose(); window.dispatchEvent(new CustomEvent('olympus:concourse-menu', { detail: { action: 'menu' } })); }}>
-            <OrbLabel>CONCOURSE</OrbLabel>
+            
           </OrbButton>
-          <OrbButton art="/concourse-icons/radio.webp" accent="#38bdf8" size={46} ariaLabel="In-game music"
+            <span style={{ ...wrapWord, fontSize: 8, fontWeight: 900, letterSpacing: '.04em', whiteSpace: 'nowrap' }}>CONCOURSE</span>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, width: 46 }}>
+            <OrbButton art="/concourse-icons/radio.webp" accent="#38bdf8" size={46} ariaLabel="In-game music"
             onClick={() => { onClose(); window.dispatchEvent(new CustomEvent('olympus:concourse-menu', { detail: { action: 'radio' } })); }}>
-            <OrbLabel>MUSIC</OrbLabel>
+            
           </OrbButton>
-          <OrbButton art="/concourse-icons/settings.webp" accent="#c4b5fd" size={46} ariaLabel="Settings"
+            <span style={{ ...wrapWord, fontSize: 8, fontWeight: 900, letterSpacing: '.04em', whiteSpace: 'nowrap' }}>MUSIC</span>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, width: 46 }}>
+            <OrbButton art="/concourse-icons/settings.webp" accent="#c4b5fd" size={46} ariaLabel="Settings"
             onClick={() => { onClose(); window.dispatchEvent(new CustomEvent('olympus:concourse-menu', { detail: { action: 'settings' } })); }}>
-            <OrbLabel>SETTINGS</OrbLabel>
+            
           </OrbButton>
-          <OrbButton art="/flags/canada.png" accent="#ff453a" size={46} ariaLabel="Go to Master World"
+            <span style={{ ...wrapWord, fontSize: 8, fontWeight: 900, letterSpacing: '.04em', whiteSpace: 'nowrap' }}>SETTINGS</span>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, width: 46 }}>
+            <OrbButton art="/flags/canada.png" accent="#ff453a" size={46} ariaLabel="Go to Master World"
             onClick={() => window.location.assign('/rem/master-world')}>
-            <OrbLabel>MASTER</OrbLabel>
+            
           </OrbButton>
+            <span style={{ ...wrapWord, fontSize: 8, fontWeight: 900, letterSpacing: '.04em', whiteSpace: 'nowrap' }}>MASTER</span>
+          </div>
         </div>
       </div>
     </div>

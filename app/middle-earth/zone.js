@@ -781,7 +781,7 @@ export function buildZone(THREE, podDef, T, opts) {
   const updaters = [];
   const extraTextures = [];
   const disposers = [];
-  const observer = { x: 0, z: 95 };
+  const observer = { x: 0, z: 95, yaw: Math.PI };
 
   const heightAt = createHeightFunction(def);
 
@@ -1774,7 +1774,7 @@ export function buildZone(THREE, podDef, T, opts) {
      * observer (the player). Senses get the terrain LOS check. */
     streamOrcs();
     const player = {
-      x: observer.x, z: observer.z, alive: options.playerAlive !== false,
+      x: observer.x, z: observer.z, yaw: observer.yaw, alive: options.playerAlive !== false,
       quiet: huntScale, invisible: !!options.invisible,
       /* ring powers (rings.js): foresight stretches enemy
        * wind-ups and attack intervals; shadowstep shrinks the
@@ -2037,7 +2037,7 @@ export function buildZone(THREE, podDef, T, opts) {
       resetHunt,
       figureOf: function (orc) { return orcFigures.get(orc); },
     },
-    setObserver: function (x, z) { observer.x = x; observer.z = z; },
+    setObserver: function (x, z, yaw) { observer.x = x; observer.z = z; if (yaw != null) observer.yaw = yaw; },
     setPlayerAlive: function (alive) { options.playerAlive = !!alive; },
     /* the Gondor ring, flipped live — every sense in update()
      * reads options.invisible through the player object. */
