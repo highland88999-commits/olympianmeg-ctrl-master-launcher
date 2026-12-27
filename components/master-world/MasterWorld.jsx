@@ -22,7 +22,12 @@
 // 2026): same engine, public/master-world/europe.json — every
 // Natural Earth Europe country/territory (51, Russia whole and
 // transcontinental; Turkey/Cyprus/Caucasus stay for Asia, no
-// duplicates). Africa/Asia/Oceania/Antarctica awaiting.
+// duplicates). AFRICA BATCH 3 (Dec 26 2026): same engine,
+// public/master-world/africa.json — every Natural Earth Africa
+// country/territory incl. Cameroon (58 with Mauritius/
+// Seychelles/Saint Helena; Bir Tawil unclaimed, no flag;
+// Mayotte/Réunion stay inside France, not duplicated).
+// Asia/Oceania/Antarctica awaiting.
 // Plain circle orbs toggle Free Roam
 // (default: drag pan + wheel/pinch zoom, taps pick nothing)
 // and Navigation (framing locked, tap a province to pick it
@@ -43,6 +48,7 @@ const VIEWS = {
   world: { lat: 28, lon: -30, spanLon: 340 },
   americas: { lat: 10, lon: -88, spanLon: 155 },
   europe: { lat: 50, lon: 16, spanLon: 78 },
+  africa: { lat: 6, lon: 17, spanLon: 82 },
   canada: { lat: 58, lon: -97, spanLon: 105 },
   usa: { lat: 39.5, lon: -98.35, spanLon: 95 },
 };
@@ -59,7 +65,8 @@ export default function MasterWorld() {
   // country engine; later continents arrive the same way).
   const [americas, setAmericas] = useState([]);
   const [europe, setEurope] = useState([]);
-  const layerCountries = [...americas, ...europe];
+  const [africa, setAfrica] = useState([]);
+  const layerCountries = [...americas, ...europe, ...africa];
   const [activeCountry, setActiveCountry] = useState(null);
   const [layerError, setLayerError] = useState(false);
   const [query, setQuery] = useState('');
@@ -161,7 +168,7 @@ export default function MasterWorld() {
       borderWrap(CANADA_OUTLINE, false);
       paintFlagOutlines(USA_OUTLINES, USA.flag, '#1d4ed8', false);
       for (const o of USA_OUTLINES) borderWrap(o, false, USA_BORDER_WRAP);
-      // Americas batch 1 + Europe batch 2: every built
+      // Americas + Europe + Africa batches: every built
       // country/territory wears its one actual flag, clipped in
       // its simplified Natural Earth shape, unified border wrap.
       for (const c of layerCountries) {
@@ -220,7 +227,7 @@ export default function MasterWorld() {
         ctx.fillText(c.name.toUpperCase(), X(clon), Y(clat));
         ctx.font = '600 9px system-ui, sans-serif';
         ctx.fillStyle = 'rgba(186,230,253,0.9)';
-        ctx.fillText(['north-america', 'south-america', 'europe'].includes(c.id)
+        ctx.fillText(['north-america', 'south-america', 'europe', 'africa'].includes(c.id)
           ? 'one actual flag per country — tap a country for its flags inside'
           : 'awaiting R.E.M. build', X(clon), Y(clat) + 14);
         ctx.font = '700 13px system-ui, sans-serif';
@@ -273,14 +280,15 @@ export default function MasterWorld() {
         ctx.fillText(short, X(clon), Y(clat));
       }
     }
-  }, [mode, selected, americas, europe, activeCountry]);
+  }, [mode, selected, americas, europe, africa, activeCountry]);
 
   // Preload the actual flag graphics; redraw as each lands so a
   // slow flag never leaves a blank province.
   useEffect(() => {
     let live = true;
     for (const [src, set] of [['/master-world/americas.json', setAmericas],
-      ['/master-world/europe.json', setEurope]]) {
+      ['/master-world/europe.json', setEurope],
+      ['/master-world/africa.json', setAfrica]]) {
       fetch(src)
         .then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
         .then((data) => { if (live) set(data.countries || []); })
@@ -300,7 +308,7 @@ export default function MasterWorld() {
       img.src = src;
       flagsRef.current[src] = img;
     }
-  }, [draw, americas, europe, activeCountry]);
+  }, [draw, americas, europe, africa, activeCountry]);
   useEffect(() => { draw(); }, [draw]);
   useEffect(() => {
     const onResize = () => draw();
@@ -309,7 +317,7 @@ export default function MasterWorld() {
   }, [draw]);
 
   const goView = (next) => {
-    setMode(next === 'americas' || next === 'europe' ? 'world' : next);
+    setMode(['americas', 'europe', 'africa'].includes(next) ? 'world' : next);
     viewRef.current = { ...VIEWS[next] };
     setSelected(null); setContinent(null); setQuery('');
     if (next !== 'country') setActiveCountry(null);
@@ -490,7 +498,7 @@ export default function MasterWorld() {
         width: size, height: size, borderRadius: '50%',
         border: `2px solid ${active ? CANADA_WRAP.red : '#e2e8f0'}`,
         background: active ? CANADA_WRAP.red : '#0b2239',
-        color: '#ffffff', fontSize: size < 64 ? 9 : 10, fontWeight: 800, letterSpacing: 0.6,
+        color: '#ffffff', fontSize: size < 64 ? 8 : 10, fontWeight: 800, letterSpacing: size < 64 ? 0.2 : 0.6,
         cursor: 'pointer', flex: '0 0 auto', padding: 4, lineHeight: 1.15,
       }}>{label}</button>
   );
@@ -504,7 +512,7 @@ export default function MasterWorld() {
       <header style={{ position: 'absolute', top: 0, left: 0, right: 0, padding: '14px 84px 8px', textAlign: 'center', pointerEvents: 'none' }}>
         <h1 style={{ margin: 0, fontSize: 22, letterSpacing: 4, fontWeight: 900 }}>MASTER WORLD</h1>
         <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#bae6fd' }}>
-          The Americas + Europe · one actual flag per country · tap a country for its flags inside
+          The Americas + Europe + Africa · one actual flag per country · tap a country for its flags inside
         </p>
       </header>
       {/* Genuine search bar: centred under the header, clear of
@@ -534,7 +542,7 @@ export default function MasterWorld() {
             {results.length === 0 ? (
               <div style={{ padding: '12px 14px', fontSize: 13, color: '#cbd5e1' }}>
                 Nothing by that name on the Master World yet — the
-                Americas, Europe and the continents are what is built;
+                Americas, Europe, Africa and the continents are what is built;
                 the rest of the world is registered and layering in
                 country by country.
               </div>
@@ -562,12 +570,13 @@ export default function MasterWorld() {
           </div>
         )}
       </div>
-      <div style={{ position: 'absolute', left: 12, bottom: 96, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {orb('WORLD', mode === 'world', () => goView('world'), 56)}
-        {orb('AMERICAS', !!(activeCountry && activeCountry.continent !== 'Europe'), () => goView('americas'), 56)}
-        {orb('EUROPE', !!(activeCountry && activeCountry.continent === 'Europe'), () => goView('europe'), 56)}
-        {orb('CANADA', mode === 'canada', () => goView('canada'), 56)}
-        {orb('USA', mode === 'usa', () => goView('usa'), 56)}
+      <div style={{ position: 'absolute', left: 12, bottom: 96, display: 'flex', flexDirection: 'column', gap: 6 }}>
+        {orb('WORLD', mode === 'world', () => goView('world'), 48)}
+        {orb('AMERICAS', !!(activeCountry && !['Europe', 'Africa'].includes(activeCountry.continent)), () => goView('americas'), 48)}
+        {orb('EUROPE', !!(activeCountry && activeCountry.continent === 'Europe'), () => goView('europe'), 48)}
+        {orb('AFRICA', !!(activeCountry && activeCountry.continent === 'Africa'), () => goView('africa'), 48)}
+        {orb('CANADA', mode === 'canada', () => goView('canada'), 48)}
+        {orb('USA', mode === 'usa', () => goView('usa'), 48)}
       </div>
       {/* Free Roam / Navigation plain circle orb toggle — right
           column, clear of the left view orbs, header and panel. */}
@@ -611,14 +620,14 @@ export default function MasterWorld() {
         ) : continent ? (
           <div style={{ fontSize: 13 }}>
             <strong style={{ color: continent.accent }}>{continent.name}</strong>
-            <div style={{ color: '#cbd5e1' }}>{continent.note}. The Americas and Europe are built country by country — the rest of the world is registered and layering in.</div>
+            <div style={{ color: '#cbd5e1' }}>{continent.note}. The Americas, Europe and Africa are built country by country — the rest of the world is registered and layering in.</div>
           </div>
         ) : (
           <div style={{ fontSize: 13, color: '#cbd5e1' }}>
             {mode === 'world'
               ? (layerError
-                ? 'A country layer could not load — Canada and the United States are here; check your connection and reload for the Americas and Europe.'
-                : 'One actual flag per country across the Americas and Europe. Tap a country to open the region flags inside it. Other continents are registered — layers come continent by continent.')
+                ? 'A country layer could not load — Canada and the United States are here; check your connection and reload for the Americas, Europe and Africa.'
+                : 'One actual flag per country across the Americas, Europe and Africa. Tap a country to open the region flags inside it. Other continents are registered — layers come continent by continent.')
               : mode === 'country' && activeCountry
                 ? `${activeCountry.name}: every region in its true place inside one unified border — verified region flags where they exist, country tint + label where no verified flag exists yet.${activeCountry.note ? ` ${activeCountry.note}.` : ''} ${travelMode === 'free-roam' ? 'Free Roam: drag to roam, pinch or scroll to zoom; switch to NAVIGATION to pick a region.' : 'Navigation: framing locked. Tap a region to see its registered places.'}`
                 : travelMode === 'free-roam'

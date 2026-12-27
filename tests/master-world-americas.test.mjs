@@ -60,8 +60,8 @@ ok(searchMasterWorld('alberta', countries)[0]?.slug === 'alberta',
 ok(searchMasterWorld('zzzzqq', countries).length === 0, 'honest no-match');
 ok(CONTINENTS.find((c) => c.id === 'south-america').status === 'mastered',
   'South America mastered');
-ok(CONTINENTS.filter((c) => c.status === 'placed').length === 4,
-  'Africa/Asia/Oceania/Antarctica honestly awaiting (Europe batch 2 built)');
+ok(CONTINENTS.filter((c) => c.status === 'placed').length === 3,
+  'Asia/Oceania/Antarctica honestly awaiting (Europe+Africa built)');
 const credits = readFileSync(
   new URL('../public/flags/README.md', import.meta.url), 'utf8');
 ok(credits.includes('Americas batch 1'), 'Americas credits section');

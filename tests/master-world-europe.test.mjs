@@ -81,8 +81,8 @@ ok(searchMasterWorld('jalisco', layer)[0]?.kind === 'admin1', 'Americas search u
 ok(searchMasterWorld('zzzzqq', layer).length === 0, 'honest no-match');
 ok(CONTINENTS.find((c) => c.id === 'europe').status === 'mastered',
   'Europe mastered');
-ok(CONTINENTS.filter((c) => c.status === 'placed').length === 4,
-  'Africa/Asia/Oceania/Antarctica honestly awaiting');
+ok(CONTINENTS.filter((c) => c.status === 'placed').length === 3,
+  'Asia/Oceania/Antarctica honestly awaiting (Africa batch 3 built)');
 const credits = readFileSync(
   new URL('../public/flags/README.md', import.meta.url), 'utf8');
 ok(credits.includes('Europe batch 2'), 'Europe credits section');
@@ -96,5 +96,5 @@ ok(comp.includes('countryAt(layerCountries') && comp.includes('goCountry'),
 ok(comp.includes('no verified flag'), 'honest fallback copy in-world');
 ok(comp.includes("orb('EUROPE'") && comp.includes("orb('AMERICAS'"),
   'continent plain circle orbs');
-ok(comp.includes('The Americas + Europe'), 'header names both batches');
+ok(comp.includes('The Americas + Europe + Africa'), 'header names all batches');
 console.log(`master-world-europe PASS ${n} (admin1 flags ${flagged.length}/${admin1.length})`);

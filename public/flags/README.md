@@ -1978,3 +1978,412 @@ municipalities sit at their true places inside those countries.
 - Sweden: Värmland (no-flag-found)
 - United Kingdom: Antrim (no-flag-found), Ards (no-flag-found), Argyll and Bute (no-flag-found), Armagh (no-flag-found), Ballymena (no-flag-found), Ballymoney (no-flag-found), Banbridge (no-flag-found), Barking and Dagenham (no-flag-found), Barnet (no-flag-found), Barnsley (no-flag-found), Bath and North East Somerset (no-flag-found), Bedford (no-flag-found), Bexley (no-flag-found), Blackburn with Darwen (no-flag-found), Blackpool (no-flag-found), Blaenau Gwent (no-flag-found), Bolton (no-flag-found), Bournemouth (no-flag-found), Bracknell Forest (no-flag-found), Bradford (no-flag-found), Brent (no-flag-found), Bridgend (no-flag-found), Brighton and Hove (no-flag-found), Bristol (no-flag-found), Bromley (no-flag-found), Bury (no-flag-found), Caerphilly (no-flag-found), Calderdale (no-flag-found), Camden (no-flag-found), Carmarthenshire (no-flag-found), Carrickfergus (no-flag-found), Castlereagh (no-flag-found), Central Bedfordshire (no-flag-found), Cheshire East (no-flag-found), Cheshire West and Chester (no-flag-found), Clackmannanshire (no-flag-found), Coleraine (no-flag-found), Conwy (no-flag-found), Craigavon (no-flag-found), Croydon (no-flag-found), Darlington (no-flag-found), Denbighshire (no-flag-found), Derby (no-flag-found), Derry (no-flag-found), Doncaster (no-flag-found), Down (no-flag-found), Dudley (no-flag-found), Dumfries and Galloway (no-flag-found), Dungannon (no-flag-found), Ealing (no-flag-found), East Ayrshire (no-flag-found), East Dunbartonshire (no-flag-found), East Renfrewshire (no-flag-found), Enfield (no-flag-found), Falkirk (no-flag-found), Fermanagh (no-flag-found), Fife (no-flag-found), Gateshead (no-flag-found), Gloucestershire (no-flag-found), Greenwich (no-flag-found), Halton (no-flag-found), Halton (no-flag-found), Hammersmith and Fulham (no-flag-found), Harrow (no-flag-found), Hartlepool (no-flag-found), Highland (no-flag-found), Hillingdon (no-flag-found), Hounslow (no-flag-found), Inverclyde (no-flag-found), Kensington and Chelsea (no-flag-found), Kingston upon Hull (no-flag-found), Kirklees (no-flag-found), Knowsley (no-flag-found), Lambeth (no-flag-found), Larne (no-flag-found), Leeds (no-flag-found), Leicester (no-flag-found), Lewisham (no-flag-found), Limavady (no-flag-found), Lisburn (no-flag-found), Liverpool (no-flag-found), Magherafelt (no-flag-found), Manchester (no-flag-found), Medway (no-flag-found), Merseyside (no-flag-found), Merthyr Tydfil (no-flag-found), Merton (no-flag-found), Mid Ulster (no-flag-found), Midlothian (no-flag-found), Milton Keynes (no-flag-found), Moray (no-flag-found), Moyle (no-flag-found), Neath Port Talbot (no-flag-found), Newcastle upon Tyne (no-flag-found), Newham (no-flag-found), Newport (no-flag-found), Newry and Mourne (no-flag-found), Newtownabbey (no-flag-found), North Ayshire (no-flag-found), North Down (no-flag-found), North East Lincolnshire (no-flag-found), North Lanarkshire (no-flag-found), North Lincolnshire (no-flag-found), North Somerset (no-flag-found), North Tyneside (no-flag-found), Nottingham (no-flag-found), Oldham (no-flag-found), Omagh (no-flag-found), Perthshire and Kinross (no-flag-found), Peterborough (no-flag-found), Poole (no-flag-found), Reading (no-flag-found), Redbridge (no-flag-found), Redcar and Cleveland (no-flag-found), Renfrewshire (no-flag-found), Rhondda, Cynon, Taff (no-flag-found), Richmond upon Thames (no-flag-found), Rochdale (no-flag-found), Rotherham (no-flag-found), Royal Borough of Windsor and Maidenhead (no-flag-found), Salford (no-flag-found), Sandwell (no-flag-found), Scottish Borders (no-flag-found), Sefton (no-flag-found), Sheffield (no-flag-found), Slough (no-flag-found), Solihull (no-flag-found), South Ayrshire (no-flag-found), South Gloucestershire (no-flag-found), South Tyneside (no-flag-found), Southampton (no-flag-found), Southend-on-Sea (no-flag-found), Southwark (no-flag-found), Stockport (no-flag-found), Stockton-on-Tees (no-flag-found), Stoke-on-Trent (no-flag-found), Strabane (no-flag-found), Sunderland (no-flag-found), Sutton (no-flag-found), Swansea (no-flag-found), Swindon (no-flag-found), Tameside (no-flag-found), Thurrock (no-flag-found), Torbay (no-flag-found), Torfaen (no-flag-found), Tower Hamlets (no-flag-found), Trafford (no-flag-found), Vale of Glamorgan (no-flag-found), Wakefield (no-flag-found), Walsall (no-flag-found), Waltham Forest (no-flag-found), Wandsworth (no-flag-found), Warrington (no-flag-found), West Berkshire (no-flag-found), West Dunbartonshire (no-flag-found), West Lothian (no-flag-found), Westminster (no-flag-found), Wigan (no-flag-found), Wokingham (no-flag-found), Wolverhampton (no-flag-found), Wrexham (no-flag-found)
 - Åland: Brändö (no-flag-found), Eckerö (no-flag-found), Föglö (no-flag-found), Jomala (no-flag-found), Kumlinge (no-flag-found), Kökar (no-flag-found), Lemland (no-flag-found), Lumparland (no-flag-found), Mariehamn (no-flag-found), Sottunga (no-flag-found), Vårdö (no-flag-found)
+## Africa batch 3 (Dec 26, 2026) — every Natural Earth Africa country/territory
+
+Wikimedia Commons, licence checked per file via Commons API extmetadata
+(found via Wikidata flag image P41, plus strict exact-title Commons search
+whose description must name the country). Coats of arms, seals, logos,
+historical/proposed/unofficial designs were rejected — they are not flags.
+Downloaded as 320 px (country) / 256 px (region) PNG renders; designs
+unaltered. Licence counts: CC BY 3.0 ×1, CC BY-SA 3.0 ×37, CC BY-SA 4.0 ×36, CC0 ×17, Public domain ×121.
+CC BY / CC BY-SA files are credited below with artist + source link.
+Regions with no verified flag wear the country tint + label in-world —
+no flag is faked. Named gaps follow the credits.
+
+Scope: all 55 Natural Earth admin-0 features classed Africa plus
+Mauritius, Seychelles and Saint Helena (Natural Earth Seven seas, UN
+region Africa) = 58 countries/territories, incl. Cameroon (10
+provinces/regions, register-verified; no verified region flags exist
+on Commons, so they wear Cameroon tint + label). Somaliland and Bir
+Tawil have no ISO code (layer ids SOL/BRT); Bir Tawil is unclaimed
+land with no flag — tint + label, nothing faked. Western Sahara and
+Somaliland are disputed, Natural Earth de facto outlines. Mayotte
+and Réunion already sit inside France (Europe batch) at true places,
+not duplicated. British Indian Ocean Territory (Seven seas,
+disputed) is a named exclusion for a later seven-seas call. Saint
+Helena, Ascension and Tristan da Cunha has no unified flag; the
+Saint Helena flag is worn as its de facto flag. A Wikidata id shared
+by distinct regions (Madagascar former provinces etc.) was never
+used to dress regions in one place's flag; historical/movement/
+former flags found in audit (Katanga 1960-63, FLEC Cabinda, old
+Matrouh, former Mbarara municipal) were dropped to honest gaps.
+
+### Algeria
+- africa/dz-alger.png — File:Flag of Algiers.svg (Taki D) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Algiers.svg
+- africa/dz-oran.png — File:Flag of Oran, Algeria.svg (GaelVector) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Oran,_Algeria.svg
+- africa/dz.png — File:Flag of Algeria.svg (Original: National Liberation Front of Algeria Vector: SKopp) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Algeria.svg
+
+### Angola
+- africa/ao.png — File:Flag of Angola.svg (Original: Henrique de Carvalho Santos Vector: SKopp) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Angola.svg
+
+### Benin
+- africa/bj.png — File:Flag of Benin.svg (Drawn by User:SKopp , rewritten by User:Gabbe) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Benin.svg
+
+### Botswana
+- africa/bw-francistown.png — File:Flag of Francistown.png (Oliver Touzeau) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Francistown.png
+- africa/bw-gaborone.png — File:Flag of Gaborone.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Gaborone.svg
+- africa/bw.png — File:Flag of Botswana.svg (SKopp , Gabbe , Madden) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Botswana.svg
+
+### Burkina Faso
+- africa/bf.png — File:Flag of Burkina Faso.svg (Drawn by SKopp , rewritten by Gabbe and Андрей Перцев) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Burkina_Faso.svg
+
+### Burundi
+- africa/bi.png — File:Flag of Burundi.svg (See File history below for details.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Burundi.svg
+
+### Cabo Verde
+- africa/cv-brava.png — File:Flag of Brava municipality.gif (Valentin Poposki) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Brava_municipality.gif
+- africa/cv-maio.png — File:Flag of Maio municipality.gif (Valentin Poposki) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Maio_municipality.gif
+- africa/cv-mosteiros.png — File:Flag of Mosteiros, Cabo Verde.svg (Flagvisioner) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Mosteiros,_Cabo_Verde.svg
+- africa/cv-paul.png — File:Flag of Paul municipality.gif (António Martins) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Paul_municipality.gif
+- africa/cv-porto-novo.png — File:Bandeira Porto Novo.gif (Conselho do município) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Bandeira_Porto_Novo.gif
+- africa/cv-praia.png — File:Flag of Praia.svg (Demon201x) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Praia.svg
+- africa/cv-ribeira-grande.png — File:Flag of Ribeira Grande municipality.gif (António Martins) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Ribeira_Grande_municipality.gif
+- africa/cv-sal.png — File:Flag Sal Cape Verde.png — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_Sal_Cape_Verde.png
+- africa/cv-santa-catarina.png — File:Flag of Santa Catarina municipality.gif (António Martins) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Santa_Catarina_municipality.gif
+- africa/cv-sao-filipe.png — File:Bandeira São Filipe.gif (Conselho do município) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Bandeira_S%C3%A3o_Filipe.gif
+- africa/cv-sao-miguel.png — File:Flag of São Miguel, Cabo Verde.svg (Flagvisioner) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_S%C3%A3o_Miguel,_Cabo_Verde.svg
+- africa/cv-sao-vicente.png — File:Flag of São Vicente municipality.gif (Waldir & António Martins) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_S%C3%A3o_Vicente_municipality.gif
+- africa/cv-tarrafal-de-sao-nicolau.png — File:Flag of Tarrafal de São Nicolau municipality.gif (António Martins) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Tarrafal_de_S%C3%A3o_Nicolau_municipality.gif
+- africa/cv-tarrafal.png — File:Flag of Tarrafal municipality.gif (António Martins) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Tarrafal_municipality.gif
+- africa/cv.png — File:Flag of Cape Verde (10-17).svg (Original: Pedro Gregório Vector: SKopp) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Cape_Verde_(10-17).svg
+
+### Cameroon
+- africa/cm.png — File:Flag of Cameroon.svg (Unknown) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Cameroon.svg
+
+### Central African Republic
+- africa/cf-bangui.png — File:Flag of Bangui, Central African Republic.svg (Moschops2026) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Bangui,_Central_African_Republic.svg
+- africa/cf.png — File:Flag of the Central African Republic.svg (Barthélemy Boganda) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Central_African_Republic.svg
+
+### Chad
+- africa/td.png — File:Flag of Chad.svg (SKopp & others (see upload log)) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Chad.svg
+
+### Comoros
+- africa/km-andjazidja.png — File:Flag of Grande Comore.svg (Ninane) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Grande_Comore.svg
+- africa/km-andjouan.png — File:Flag of Anjouan (official).svg (Orange Tuesday) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Anjouan_(official).svg
+- africa/km-mouhili.png — File:Flag of Mohéli (2024).svg (Ninane , Harold) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Moh%C3%A9li_(2024).svg
+- africa/km.png — File:Flag of the Comoros.svg (Original : Comoros ; Vector : see file history) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Comoros.svg
+
+### Côte d’Ivoire
+- africa/ci.png — File:Flag of Côte d'Ivoire.svg (See File history below for details.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_C%C3%B4te_d%27Ivoire.svg
+
+### Democratic Republic of the Congo
+- africa/cd-kinshasa-city.png — File:Flag of Kinshasa, DRC.svg (Moyogo derivative by Flagvisioner) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kinshasa,_DRC.svg
+- africa/cd.png — File:Flag of the Democratic Republic of the Congo.svg (Nightstallion) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Democratic_Republic_of_the_Congo.svg
+
+### Djibouti
+- africa/dj.png — File:Flag of Djibouti.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Djibouti.svg
+
+### Egypt
+- africa/eg-ad-daqahliyah.png — File:Governadorat de Daqahliya.png — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Governadorat_de_Daqahliya.png
+- africa/eg-al-bahr-al-ahmar.png — File:Red sea governorate flag.png (Returntoedenblr) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Red_sea_governorate_flag.png
+- africa/eg-al-buhayrah.png — File:Flag of Behira Govenorate.svg (domdomegg) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Behira_Govenorate.svg
+- africa/eg-al-fayyum.png — File:Governadorat de Faium.png — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Governadorat_de_Faium.png
+- africa/eg-al-gharbiyah.png — File:Flag of Gharbia Governorate.svg (HaeKN) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Gharbia_Governorate.svg
+- africa/eg-al-iskandariyah.png — File:Flag of Alexandria.svg (Avocato (talk) , based on a flag) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Alexandria.svg
+- africa/eg-al-isma-iliyah.png — File:Governadorat d'Ismailiya.png — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Governadorat_d%27Ismailiya.png
+- africa/eg-al-jizah.png — File:Flag of Giza Governorate.svg (GaelVector) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Giza_Governorate.svg
+- africa/eg-al-minufiyah.png — File:Flag of Menoufia Governorate.PNG (Faris knight) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Menoufia_Governorate.PNG
+- africa/eg-al-minya.png — File:Flag of Minya Governorate.jpg (Faris knight) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Minya_Governorate.jpg
+- africa/eg-al-qahirah.png — File:Flag of Cairo Governorate.svg (GaelVector) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Cairo_Governorate.svg
+- africa/eg-al-qalyubiyah.png — File:Flag of Qalubiya Governorate.png (Faris knight) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Qalubiya_Governorate.png
+- africa/eg-al-wadi-at-jadid.png — File:Flag of New Valley Governorate.png (Faris knight) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_New_Valley_Governorate.png
+- africa/eg-as-suways.png — File:Flag of Suez Governorate.svg (Jolle (raster image) SiBr4 (vector image)) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Suez_Governorate.svg
+- africa/eg-ash-sharqiyah.png — File:Flag of Ash Sharqiyah.svg (No machine-readable author provided. Lexicon assumed (based on copyright claims).) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Ash_Sharqiyah.svg
+- africa/eg-aswan.png — File:Flag of Aswan Governorate.png (Mint eggy93) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Aswan_Governorate.png
+- africa/eg-asyut.png — File:Flag of Asyut Governorate.png (Faris knight) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Asyut_Governorate.png
+- africa/eg-bani-suwayf.png — File:Beni Suef Governorate New Flag.svg (Flagvisioner) — CC0 — https://commons.wikimedia.org/wiki/File:Beni_Suef_Governorate_New_Flag.svg
+- africa/eg-bur-sa-id.png — File:PortSaidFlagVersion1.svg (Flagvisioner) — CC0 — https://commons.wikimedia.org/wiki/File:PortSaidFlagVersion1.svg
+- africa/eg-dumyat.png — File:Flag of Damietta Governorate.svg (Original: Jolle Vector: SiBr4) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Damietta_Governorate.svg
+- africa/eg-janub-sina.png — File:Flag of South Sinai Governorate.png (Mint eggy93) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_South_Sinai_Governorate.png
+- africa/eg-kafr-ash-shaykh.png — File:Flag of Kafr El-Sheikh Governorate - 01.svg (Sette-quattro) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Kafr_El-Sheikh_Governorate_-_01.svg
+- africa/eg-qina.png — File:Governadorat de Qena flag.svg (FOX 52) — CC BY 3.0 — https://commons.wikimedia.org/wiki/File:Governadorat_de_Qena_flag.svg
+- africa/eg-shamal-sina.png — File:North Sinai (New Flag).svg (Flagvisioner) — CC0 — https://commons.wikimedia.org/wiki/File:North_Sinai_(New_Flag).svg
+- africa/eg-suhaj.png — File:Governadorat de Suhaj.png — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Governadorat_de_Suhaj.png
+- africa/eg.png — File:Flag of Egypt.svg (See File history below for details.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Egypt.svg
+
+### Equatorial Guinea
+- africa/gq.png — File:Flag of Equatorial Guinea.svg (See File history below for details.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Equatorial_Guinea.svg
+
+### Eritrea
+- africa/er.png — File:Flag of Eritrea.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Eritrea.svg
+
+### Eswatini
+- africa/sz-manzini.png — File:Flag of Manzini, Eswatini.svg (Doodleberri) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Manzini,_Eswatini.svg
+- africa/sz.png — File:Flag of Eswatini.svg (Sobhuza II) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Eswatini.svg
+
+### Ethiopia
+- africa/et-addis-ababa.png — File:Flag of Addis Ababa.svg (Addis Ababa City Administration) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Addis_Ababa.svg
+- africa/et-afar.png — File:Flag of the Afar Region.svg (Goran tek-en) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Afar_Region.svg
+- africa/et-amhara.png — File:Flag of the Amhara Region.svg (made by J. Ollé reshaped and resized by MaxxL) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Amhara_Region.svg
+- africa/et-benshangul-gumaz.png — File:Flag of the Benishangul-Gumuz Region.svg (TFlag of Benishangul-Gumaz Region; Image made by J. Ollé also see es:Wikipedia:Autorizaciones/Banderas de Jaume Ollé) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Benishangul-Gumuz_Region.svg
+- africa/et-dire-dawa.png — File:Flag of Dire Dawa, Ethiopia.svg (GaelVector) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Dire_Dawa,_Ethiopia.svg
+- africa/et-gambela-peoples.png — File:Flag of the Gambella Region.svg (Flag of Gambella Region; Image made by J. Ollé also see es:Wikipedia:Autorizaciones/Banderas de Jaume Ollé) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Gambella_Region.svg
+- africa/et-harari-people.png — File:Harari Flag.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Harari_Flag.svg
+- africa/et-oromiya.png — File:Flag of the Oromia Region.svg (Own work) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Oromia_Region.svg
+- africa/et-somali.png — File:Flag of the Somali Region (1994-2008, 2018-).svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Somali_Region_(1994-2008,_2018-).svg
+- africa/et-southern-nations-nationalities-and-peoples.png — File:Flag of the Southern Nations, Nationalities, and Peoples' Region.svg (NikNaks) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Southern_Nations,_Nationalities,_and_Peoples%27_Region.svg
+- africa/et-tigray.png — File:Flag of the Tigray Region.svg (Flag of the Tigray Region; Image made by J. Ollé also see es:Wikipedia:Autorizaciones/Banderas de Jaume Ollé) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Tigray_Region.svg
+- africa/et.png — File:Flag of Ethiopia.svg (Drawn by User:SKopp) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ethiopia.svg
+
+### Gabon
+- africa/ga-nyanga.png — File:Flag of Nyanga Province, Gabon.svg (Original by Louis Mühlemann, vectorised by User:Fenn-O-maniC ; derivative work by Flagvisioner) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Nyanga_Province,_Gabon.svg
+- africa/ga.png — File:Flag of Gabon.svg (Léon Augé and Pierre Claver Eyeghe) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Gabon.svg
+
+### Ghana
+- africa/gh-ashanti.png — File:Flag of Ashanti.svg (Himasaram) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ashanti.svg
+- africa/gh-brong-ahafo.png — File:Flag of Brong-Ahafo Region.gif (Government of Ghana) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Brong-Ahafo_Region.gif
+- africa/gh-eastern.png — File:Flag of Eastern Region (Ghana).gif (Government of Ghana) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Eastern_Region_(Ghana).gif
+- africa/gh-greater-accra.png — File:Flag of Greater Accra Region.svg (Jack Ryan Morris) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Greater_Accra_Region.svg
+- africa/gh-western.png — File:Flag of Western Region (Ghana).gif (Government of Ghana) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Western_Region_(Ghana).gif
+- africa/gh.png — File:Flag of Ghana.svg (Theodosia Okoh) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ghana.svg
+
+### Guinea
+- africa/gn.png — File:Flag of Guinea.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Guinea.svg
+
+### Guinea-Bissau
+- africa/gw-bissau.png — File:Bissau City Flag.png (Aml-401) — Public domain — https://commons.wikimedia.org/wiki/File:Bissau_City_Flag.png
+- africa/gw.png — File:Flag of Guinea-Bissau.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Guinea-Bissau.svg
+
+### Kenya
+- africa/ke-nairobi.png — File:Flag of Nairobi.svg (earlier version Mandingoesque ; this version Johannes Rössel) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Nairobi.svg
+- africa/ke.png — File:Flag of Kenya.svg (User:Pumbaa80) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kenya.svg
+
+### Lesotho
+- africa/ls.png — File:Flag of Lesotho.svg (See File history below for details.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Lesotho.svg
+
+### Liberia
+- africa/lr-bomi.png — File:Flag of Bomi County.svg (Fry1989) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Bomi_County.svg
+- africa/lr-bong.png — File:Flag of Bong County.svg (Fry1989) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Bong_County.svg
+- africa/lr-gbapolu.png — File:Flag of Gbarpolu County.svg (Fry1989) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Gbarpolu_County.svg
+- africa/lr-grand-bassa.png — File:Flag of Grand Bassa County.svg (Original: Presidentially-appointed Grand Bassa County flag committee Vector: Fry1989) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Grand_Bassa_County.svg
+- africa/lr-grand-cape-mount.png — File:Flag of Grand Cape Mount County.svg (Fry1989) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Grand_Cape_Mount_County.svg
+- africa/lr-grand-gedeh.png — File:Flag of Grand Gedeh County.svg (Fry1989) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Grand_Gedeh_County.svg
+- africa/lr-grand-kru.png — File:Flag of Grand Kru County.svg (Fry1989) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Grand_Kru_County.svg
+- africa/lr-lofa.png — File:Flag of Lofa County.svg (Fry1989) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Lofa_County.svg
+- africa/lr-margibi.png — File:Flag of Margibi County.svg (Fry1989) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Margibi_County.svg
+- africa/lr-maryland.png — File:Flag of Maryland County.svg (Fry1989) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Maryland_County.svg
+- africa/lr-montserrado.png — File:Flag of Montserrado County.svg (Fry1989) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Montserrado_County.svg
+- africa/lr-nimba.png — File:Flag of Nimba County.svg (Fry1989) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Nimba_County.svg
+- africa/lr-river-cess.png — File:Flag of Rivercess County.svg (Fry1989) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Rivercess_County.svg
+- africa/lr-river-gee.png — File:Flag of River Gee County.svg (The Macaroni Man) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_River_Gee_County.svg
+- africa/lr-sinoe.png — File:Flag of Sinoe County.svg (Original: Presidentially-appointed Sinoe County flag committee Vector: Fry1989) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Sinoe_County.svg
+- africa/lr.png — File:Flag of Liberia.svg (Government of Liberia) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Liberia.svg
+
+### Libya
+- africa/ly.png — File:Flag of Libya.svg (Various The SVG code is valid . This vector image was created with a text editor .) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Libya.svg
+
+### Madagascar
+- africa/mg.png — File:Flag of Madagascar.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Madagascar.svg
+
+### Malawi
+- africa/mw.png — File:Flag of Malawi.svg (Original: Unknown author Vector: Achim1999) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Malawi.svg
+
+### Mali
+- africa/ml.png — File:Flag of Mali.svg (SKopp) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Mali.svg
+
+### Mauritania
+- africa/mr.png — File:Flag of Mauritania.svg (See File history below for details.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Mauritania.svg
+
+### Mauritius
+- africa/mu-port-louis-city.png — File:Flag of Port Louis, Mauritius.svg (Yash400) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Port_Louis,_Mauritius.svg
+- africa/mu-quatre-bornes.png — File:Flag of Quatre Bornes.svg (Yash400) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Quatre_Bornes.svg
+- africa/mu-rodrigues.png — File:Flag of Rodrigues.svg (John emil hernandez) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Rodrigues.svg
+- africa/mu.png — File:Flag of Mauritius.svg (Zscout370) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Mauritius.svg
+
+### Morocco
+- africa/ma-fes-boulemane.png — File:Flag of Fes Boulmane.png (Tariqhada) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Fes_Boulmane.png
+- africa/ma.png — File:Flag of Morocco.svg (Denelson83 , Zscout370) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Morocco.svg
+
+### Mozambique
+- africa/mz-cabo-delgado.png — File:Bandeira Cabo Delgado.png (Minzinho) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Bandeira_Cabo_Delgado.png
+- africa/mz-inhambane.png — File:Inhambane Bandeira.png (Conselho municipal) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Inhambane_Bandeira.png
+- africa/mz-maputo-city.png — File:Flag of Maputo.png — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Maputo.png
+- africa/mz-zambezia.png — File:Zambesia Flag (SVG).svg (YesCoolRo) — CC0 — https://commons.wikimedia.org/wiki/File:Zambesia_Flag_(SVG).svg
+- africa/mz.png — File:Flag of Mozambique.svg (FRELIMO) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Mozambique.svg
+
+### Namibia
+- africa/na.png — File:Flag of Namibia.svg (SVG by Vzb83~commonswiki et al.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Namibia.svg
+
+### Niger
+- africa/ne.png — File:Flag of Niger.svg (Made by: Philippe Verdy User:verdy_p , see also fr:Utilisateur:verdy_p .) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Niger.svg
+
+### Nigeria
+- africa/ng-abia.png — File:Flag of Abia (new).png (Government of Abia State) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Abia_(new).png
+- africa/ng-akwa-ibom.png — File:Flag of Akwa Ibom State.svg (Jack Ryan Morris) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Akwa_Ibom_State.svg
+- africa/ng-anambra.png — File:Flag of Anambra State.png (Cordyceps-Zombie) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Anambra_State.png
+- africa/ng-bayelsa.png — File:Flag of Bayelsa State.svg (Jack Ryan Morris) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Bayelsa_State.svg
+- africa/ng-borno.png — File:Flag of Borno State.svg (RAPTOR7762) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Borno_State.svg
+- africa/ng-delta.png — File:Flag of Delta State.svg (GaelVector) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Delta_State.svg
+- africa/ng-edo.png — File:Flag of Edo State.svg (GaelVector) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Edo_State.svg
+- africa/ng-gombe.png — File:Flag of Gombe State.svg (Jack Ryan Morris) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Gombe_State.svg
+- africa/ng-imo.png — File:Imo State Flag.svg (7bdIa9) — Public domain — https://commons.wikimedia.org/wiki/File:Imo_State_Flag.svg
+- africa/ng-jigawa.png — File:Flag of Jigawa State.svg (Burjkh) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Jigawa_State.svg
+- africa/ng-kano.png — File:Kano State flag official.png (This image includes elements that have been taken or adapted from this file:) — Public domain — https://commons.wikimedia.org/wiki/File:Kano_State_flag_official.png
+- africa/ng-katsina.png — File:Flag of Katsina State.svg (Jack Ryan Morris) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Katsina_State.svg
+- africa/ng-kebbi.png — File:Flag of Kebbi.svg (Unknown author Unknown author) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Kebbi.svg
+- africa/ng-lagos.png — File:Lagos State Flag.gif (State Government) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Lagos_State_Flag.gif
+- africa/ng-niger.png — File:Niger state flag.png (Julio Lopez Romero) — CC0 — https://commons.wikimedia.org/wiki/File:Niger_state_flag.png
+- africa/ng-osun.png — File:Flag of Osun State, Nigeria.svg (Hshook) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Osun_State,_Nigeria.svg
+- africa/ng-rivers.png — File:Rivers State Flag.svg (7bdIa9) — CC0 — https://commons.wikimedia.org/wiki/File:Rivers_State_Flag.svg
+- africa/ng-yobe.png — File:Flag of Yobe State.svg (RAPTOR7762) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Yobe_State.svg
+- africa/ng-zamfara.png — File:Zamfara State Flag.svg (7bdIa9) — CC0 — https://commons.wikimedia.org/wiki/File:Zamfara_State_Flag.svg
+- africa/ng.png — File:Flag of Nigeria.svg (Jon Harald Søby .) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Nigeria.svg
+
+### Republic of the Congo
+- africa/cg.png — File:Flag of the Republic of the Congo.svg (See File history below for details.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Republic_of_the_Congo.svg
+
+### Rwanda
+- africa/rw.png — File:Flag of Rwanda.svg (Original: Unknown Vector: Zscout370) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Rwanda.svg
+
+### Saint Helena
+- africa/sh-ascension.png — File:Flag of Ascension Island.svg (HowFalcons) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ascension_Island.svg
+- africa/sh-saint-helena.png — File:Flag of Saint Helena.svg (Patricia Fidi) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Saint_Helena.svg
+- africa/sh-tristan-da-cunha.png — File:Flag of Tristan da Cunha.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tristan_da_Cunha.svg
+- africa/sh.png — File:Flag of Saint Helena.svg (Patricia Fidi) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Saint_Helena.svg
+
+### Senegal
+- africa/sn-dakar.png — File:Flag of Dakar, Senegal.svg (Flagvisioner) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Dakar,_Senegal.svg
+- africa/sn.png — File:Flag of Senegal.svg (Original upload by Nightstallion) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Senegal.svg
+
+### Seychelles
+- africa/sc.png — File:Flag of Seychelles.svg (User:Vxb83) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Seychelles.svg
+
+### Sierra Leone
+- africa/sl.png — File:Flag of Sierra Leone.svg (Zscout370) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Sierra_Leone.svg
+
+### Somalia
+- africa/so.png — File:Flag of Somalia.svg (see upload history) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Somalia.svg
+
+### Somaliland
+- africa/sol-somaliland.png — File:Flag of Somaliland.svg (Government of Somaliland) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Somaliland.svg
+- africa/sol.png — File:Flag of Somaliland.svg (Government of Somaliland) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Somaliland.svg
+
+### South Africa
+- africa/za-eastern-cape.png — File:Flag of the Eastern Cape Province.png (AlexR.L.) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Eastern_Cape_Province.png
+- africa/za-free-state.png — File:Flag of the Free State Province.png (AlexR.L.) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Free_State_Province.png
+- africa/za-mpumalanga.png — File:Flag of Mpumalanga Province.svg (Froztbyte) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Mpumalanga_Province.svg
+- africa/za-north-west.png — File:Flag of the North West Province.png (AlexR.L.) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_North_West_Province.png
+- africa/za-northern-cape.png — File:Flag of the Northern Cape Province.png (AlexR.L.) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Northern_Cape_Province.png
+- africa/za-western-cape.png — File:Flag of the Western Cape Province.png (AlexR.L.) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Western_Cape_Province.png
+- africa/za.png — File:Flag of South Africa.svg (Flag design by Frederick Brownell , image by Wikimedia Commons users) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_South_Africa.svg
+
+### South Sudan
+- africa/ss-central-equatoria.png — File:Flag of Central Equatoria.png (Vexilla-Mundi.com) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Central_Equatoria.png
+- africa/ss-eastern-equatoria.png — File:Flag of Eastern Equatoria.png (Vexilla-Mundi.com) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Eastern_Equatoria.png
+- africa/ss-jonglei.png — File:Flag of Jonglei.png (Vexilla-Mundi.com) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Jonglei.png
+- africa/ss-lakes.png — File:Flag of Lakes State.png (Vexilla-Mundi.com) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Lakes_State.png
+- africa/ss-northern-bahr-el-ghazal.png — File:Flag of Northern Bahr el Ghazal.png (Vexilla-Mundi.com) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Northern_Bahr_el_Ghazal.png
+- africa/ss-unity.png — File:Flag of Unity State.png (Vexilla-Mundi.com) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Unity_State.png
+- africa/ss-upper-nile.png — File:Flag of Upper Nile State.png (Vexilla-Mundi.com) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Upper_Nile_State.png
+- africa/ss-warrap.png — File:Flag of Warrap State.png (Vexilla-Mundi.com) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Warrap_State.png
+- africa/ss-western-bahr-el-ghazal.png — File:Flag of Western Bahr el Ghazal.png (Vexilla-Mundi.com) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Western_Bahr_el_Ghazal.png
+- africa/ss-western-equatoria.png — File:Flag of Western Equatoria.png (Vexilla-Mundi.com) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Western_Equatoria.png
+- africa/ss.png — File:Flag of South Sudan.svg (Achim1999) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_South_Sudan.svg
+
+### Sudan
+- africa/sd-blue-nile.png — File:Flag of Blue Nile State.png (Government of Sudan) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Blue_Nile_State.png
+- africa/sd-central-darfur.png — File:Flag of Central Darfur State.png (Government of Sudan) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Central_Darfur_State.png
+- africa/sd-gedarif.png — File:Flag of Al Qadarif State.png (This image includes elements that have been taken or adapted from this file:) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Al_Qadarif_State.png
+- africa/sd-kassala.png — File:Flag of Kassala State.png (Government of Sudan) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kassala_State.png
+- africa/sd-khartoum.png — File:Flag of Khartoum Wilayah.png — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Khartoum_Wilayah.png
+- africa/sd-north-darfur.png — File:Flag of North Darfur State.png (Government of Sudan) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_North_Darfur_State.png
+- africa/sd-north-kordufan.png — File:Flag of North Kurdufan.svg (Original: Unknown Unknown Vectorization: Carnby) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_North_Kurdufan.svg
+- africa/sd-southern-darfur.png — File:Flag of South Darfur State.png (This image includes elements that have been taken or adapted from this file:) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_South_Darfur_State.png
+- africa/sd-western-darfur.png — File:Flag of West Darfur State.png (Government of Sudan) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_West_Darfur_State.png
+- africa/sd.png — File:Flag of Sudan.svg (See File history below for details.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Sudan.svg
+
+### São Tomé and Príncipe
+- africa/st-principe.png — File:Flag of Príncipe Autonomous Region.svg (Flagvisioner) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Pr%C3%ADncipe_Autonomous_Region.svg
+- africa/st.png — File:Flag of São Tomé and Príncipe.svg (See File history below for details.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_S%C3%A3o_Tom%C3%A9_and_Pr%C3%ADncipe.svg
+
+### Tanzania
+- africa/tz-arusha.png — File:Flag of Arusha.svg (Demon201x) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Arusha.svg
+- africa/tz-mwanza.png — File:Flag of Mwanza, Tanzania.svg (City Council of Mwanza) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Mwanza,_Tanzania.svg
+- africa/tz.png — File:Flag of Tanzania.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tanzania.svg
+
+### The Gambia
+- africa/gm-banjul.png — File:Flag of Banjul, The Gambia.svg (Flagvisioner) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Banjul,_The_Gambia.svg
+- africa/gm.png — File:Flag of The Gambia.svg (Original: Pa Louis Thomasi Vector: Vzb83 i The source code of the previous SVG was invalid due to 39 errors.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_The_Gambia.svg
+
+### Togo
+- africa/tg.png — File:Flag of Togo (3-2).svg (Sangjinhwa) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Togo_(3-2).svg
+
+### Tunisia
+- africa/tn-gabes.png — File:Flag of Gabès Governorate.svg (GiongUGV) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Gab%C3%A8s_Governorate.svg
+- africa/tn-gafsa.png — File:Flag of Gafsa Governorate.svg (GiongUGV) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Gafsa_Governorate.svg
+- africa/tn-mahdia.png — File:Flag of Mahdia Governorate.svg (Burjkh) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Mahdia_Governorate.svg
+- africa/tn-sousse.png — File:Flag of Sousse Governorate.svg (Burjkh) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Sousse_Governorate.svg
+- africa/tn.png — File:Flag of Tunisia.svg (Various Wikimedia Commons' contributors) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tunisia.svg
+
+### Uganda
+- africa/ug-gomba.png — File:Flag of Gomba.svg (Thommy) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Gomba.svg
+- africa/ug-jinja.png — File:Flag of Jinja, Uganda.svg (90.6 FM Busoga One) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Jinja,_Uganda.svg
+- africa/ug-kisoro.png — File:Flag of Kisoro, Uganda.svg (Moschops2026) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Kisoro,_Uganda.svg
+- africa/ug-nebbi.png — File:Flag of Nebbi, Uganda.svg (Radio Pacis) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Nebbi,_Uganda.svg
+- africa/ug.png — File:Flag of Uganda.svg (tobias) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Uganda.svg
+
+### Western Sahara
+- africa/eh-western-sahara.png — File:Flag of Western Sahara.svg (El Uali Mustafá Sayed from Polisario Front) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Sahrawi_Arab_Democratic_Republic.svg
+- africa/eh.png — File:Flag of Western Sahara.svg (El Uali Mustafá Sayed from Polisario Front) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Sahrawi_Arab_Democratic_Republic.svg
+
+### Zambia
+- africa/zm.png — File:Flag of Zambia.svg (Gabriel Ellison) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Zambia.svg
+
+### Zimbabwe
+- africa/zw-bulawayo.png — File:Flag of Bulawayo.svg (Image:Bulawayo Zimbabwe COA.svg by LadyofHats , background added by Fvasconcellos ( talk · contribs )) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bulawayo.svg
+- africa/zw-harare.png — File:Flag of Harare.svg (Fvasconcellos ( talk · contribs )) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Harare.svg
+- africa/zw.png — File:Flag of Zimbabwe.svg (See File history below for details.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Zimbabwe.svg
+
+### Honest flag gaps (country tint + label in-world)
+
+- Algeria: Adrar (no-flag-found), Annaba (no-flag-found), Aïn Defla (no-flag-found), Aïn Témouchent (no-flag-found), Batna (no-flag-found), Biskra (no-flag-found), Blida (no-flag-found), Bordj Bou Arréridj (no-flag-found), Bouira (no-flag-found), Boumerdès (no-flag-found), Béchar (no-flag-found), Béjaïa (no-flag-found), Chlef (no-flag-found), Constantine (no-flag-found), Djelfa (no-flag-found), El Bayadh (no-flag-found), El Oued (no-flag-found), El Tarf (no-flag-found), Ghardaïa (no-flag-found), Guelma (no-flag-found), Illizi (no-flag-found), Jijel (no-flag-found), Khenchela (no-flag-found), Laghouat (no-flag-found), M'Sila (no-flag-found), Mascara (no-flag-found), Mila (no-flag-found), Mostaganem (no-flag-found), Médéa (no-flag-found), Naâma (no-flag-found), Ouargla (no-flag-found), Oum el Bouaghi (no-flag-found), Relizane (no-flag-found), Saïda (no-flag-found), Sidi Bel Abbès (no-flag-found), Skikda (no-flag-found), Souk Ahras (no-flag-found), Sétif (no-flag-found), Tamanghasset (no-flag-found), Tiaret (no-flag-found), Tindouf (no-flag-found), Tipaza (no-flag-found), Tissemsilt (no-flag-found), Tizi Ouzou (no-flag-found), Tlemcen (no-flag-found), Tébessa (no-flag-found)
+- Angola: Bengo (no-flag-found), Benguela (no-flag-found), Bié (no-flag-found), Cabinda (no-flag-found), Cuando Cubango (no-flag-found), Cuanza Norte (no-flag-found), Cuanza Sul (no-flag-found), Cunene (no-flag-found), Huambo (no-flag-found), Huíla (no-flag-found), Luanda (no-flag-found), Lunda Norte (no-flag-found), Lunda Sul (no-flag-found), Malanje (no-flag-found), Moxico (no-flag-found), Namibe (no-flag-found), Uíge (no-flag-found), Zaire (no-flag-found)
+- Benin: Alibori (no-flag-found), Atakora (no-flag-found), Atlantique (no-flag-found), Borgou (no-flag-found), Collines (no-flag-found), Donga (no-flag-found), Kouffo (no-flag-found), Littoral (no-flag-found), Mono (no-flag-found), Ouémé (no-flag-found), Plateau (no-flag-found), Zou (no-flag-found)
+- Bir Tawil: Bir Tawil (no-flag-found)
+- Botswana: Central (no-flag-found), Ghanzi (no-flag-found), Jwaneng (no-flag-found), Kgalagadi (no-flag-found), Kgatleng (no-flag-found), Kweneng (no-flag-found), Lobatse (no-flag-found), North-East (no-flag-found), North-West (no-flag-found), Selebi-Phikwe (no-flag-found), South-East (no-flag-found), Southern (no-flag-found), Sowa (no-flag-found)
+- Burkina Faso: Balé (no-flag-found), Bam (no-flag-found), Banwa (no-flag-found), Bazéga (no-flag-found), Bougouriba (no-flag-found), Boulgou (no-flag-found), Boulkiemdé (no-flag-found), Ganzourgou (no-flag-found), Gnagna (no-flag-found), Gourma (no-flag-found), Houet (no-flag-found), Ioba (no-flag-found), Kadiogo (no-flag-found), Komondjari (no-flag-found), Komoé (no-flag-found), Kompienga (no-flag-found), Kossi (no-flag-found), Koulpélogo (no-flag-found), Kouritenga (no-flag-found), Kourwéogo (no-flag-found), Kénédougou (no-flag-found), Loroum (no-flag-found), Léraba (no-flag-found), Mou Houn (no-flag-found), Nahouri (no-flag-found), Namentenga (no-flag-found), Nayala (no-flag-found), Noumbiel (no-flag-found), Oubritenga (no-flag-found), Oudalan (no-flag-found), Passoré (no-flag-found), Poni (no-flag-found), Sanguié (no-flag-found), Sanmatenga (no-flag-found), Sissili (no-flag-found), Soum (no-flag-found), Sourou (no-flag-found), Séno (no-flag-found), Tapoa (no-flag-found), Tuy (no-flag-found), Yagha (no-flag-found), Yatenga (no-flag-found), Ziro (no-flag-found), Zondoma (no-flag-found), Zoundwéogo (no-flag-found)
+- Burundi: Bubanza (no-flag-found), Bujumbura Mairie (no-flag-found), Bujumbura Rural (no-flag-found), Bururi (no-flag-found), Cankuzo (no-flag-found), Cibitoke (no-flag-found), Gitega (no-flag-found), Karuzi (no-flag-found), Kayanza (no-flag-found), Kirundo (no-flag-found), Makamba (no-flag-found), Muramvya (no-flag-found), Muyinga (no-flag-found), Mwaro (no-flag-found), Ngozi (no-flag-found), Rutana (no-flag-found), Ruyigi (no-flag-found)
+- Cabo Verde: Boa Vista (no-flag-found), Ribeira Brava (no-flag-found), Ribeira Grande de Santiago (no-flag-found), Santa Catarina do Fogo (no-flag-found), Santa Cruz (no-flag-found), São Domingos (no-flag-found), São Lourenço dos Órgãos (no-flag-found), São Salvador do Mundo (no-flag-found)
+- Cameroon: Adamaoua (no-flag-found), Centre (no-flag-found), Est (no-flag-found), Extrême-Nord (no-flag-found), Littoral (no-flag-found), Nord (no-flag-found), Nord-Ouest (no-flag-found), Ouest (no-flag-found), Sud (no-flag-found), Sud-Ouest (no-flag-found)
+- Central African Republic: Bamingui-Bangoran (no-flag-found), Basse-Kotto (no-flag-found), Haut-Mbomou (no-flag-found), Haute-Kotto (no-flag-found), Kémo (no-flag-found), Lobaye (no-flag-found), Mambéré-Kadéï (no-flag-found), Mbomou (no-flag-found), Nana-Grébizi (no-flag-found), Nana-Mambéré (no-flag-found), Ombella-M'Poko (no-flag-found), Ouaka (no-flag-found), Ouham (no-flag-found), Ouham-Pendé (no-flag-found), Sangha-Mbaéré (no-flag-found), Vakaga (no-flag-found)
+- Chad: Barh El Gazel (no-flag-found), Batha (no-flag-found), Borkou (no-flag-found), Chari-Baguirmi (no-flag-found), Ennedi (no-flag-found), Guéra (no-flag-found), Hadjer-Lamis (no-flag-found), Kanem (no-flag-found), Lac (no-flag-found), Logone Occidental (no-flag-found), Logone Oriental (no-flag-found), Mandoul (no-flag-found), Mayo-Kebbi Est (no-flag-found), Mayo-Kebbi Ouest (no-flag-found), Moyen-Chari (no-flag-found), Ouaddaï (no-flag-found), Salamat (no-flag-found), Sila (no-flag-found), Tandjilé (no-flag-found), Tibesti (no-flag-found), Ville de N'Djamena (no-flag-found), Wadi Fira (no-flag-found)
+- Côte d’Ivoire: Agnéby (no-flag-found), Bafing (no-flag-found), Bas-Sassandra (no-flag-found), Cavally (no-flag-found), Comoe (no-flag-found), Denguélé (no-flag-found), Dix-Huit Montagnes (no-flag-found), Fromager (no-flag-found), Haut-Sassandra (no-flag-found), Lacs (no-flag-found), Lagunes (no-flag-found), Marahoué (no-flag-found), N'zi-Comoé (no-flag-found), Savanes (no-flag-found), Sud-Bandama (no-flag-found), Sud-Comoé (no-flag-found), Vallée du Bandama (no-flag-found), Worodougou (no-flag-found), Zanzan (no-flag-found)
+- Democratic Republic of the Congo: Bandundu (no-flag-found), Bas-Congo (no-flag-found), Kasaï-Occidental (no-flag-found), Kasaï-Oriental (no-flag-found), Katanga (no-flag-found), Maniema (no-flag-found), Nord-Kivu (no-flag-found), Orientale (no-flag-found), Sud-Kivu (no-flag-found), Équateur (no-flag-found)
+- Djibouti: Ali Sabieh (no-flag-found), Arta (no-flag-found), Dikhil (no-flag-found), Djibouti (no-flag-found), Obock (no-flag-found), Tadjourah (no-flag-found)
+- Egypt: Luxor (no-flag-found), Matruh (no-flag-found)
+- Equatorial Guinea: Annobón (no-flag-found), Bioko Norte (no-flag-found), Bioko Sur (no-flag-found), Centro Sur (no-flag-found), Kié-Ntem (no-flag-found), Litoral (no-flag-found), Wele-Nzás (no-flag-found)
+- Eritrea: Anseba (no-flag-found), Debub (no-flag-found), Debubawi Keyih Bahri (no-flag-found), Gash Barka (no-flag-found), Maekel (no-flag-found), Semenawi Keyih Bahri (no-flag-found)
+- Eswatini: Hhohho (no-flag-found), Lubombo (no-flag-found), Shiselweni (no-flag-found)
+- Gabon: Estuaire (no-flag-found), Haut-Ogooué (no-flag-found), Moyen-Ogooué (no-flag-found), Ngounié (no-flag-found), Ogooué-Ivindo (no-flag-found), Ogooué-Lolo (no-flag-found), Ogooué-Maritime (no-flag-found), Wouleu-Ntem (no-flag-found)
+- Ghana: Central (no-flag-found), Northern (no-flag-found), Upper East (no-flag-found), Upper West (no-flag-found), Volta (no-flag-found)
+- Guinea: Beyla (no-flag-found), Boffa (no-flag-found), Boke (no-flag-found), Conakry (no-flag-found), Coyah (no-flag-found), Dabola (no-flag-found), Dalaba (no-flag-found), Dinguiraye (no-flag-found), Dubréka (no-flag-found), Faranah (no-flag-found), Forécariah (no-flag-found), Fria (no-flag-found), Gaoual (no-flag-found), Guéckédou (no-flag-found), Kankan (no-flag-found), Kindia (no-flag-found), Kissidougou (no-flag-found), Koubia (no-flag-found), Koundara (no-flag-found), Kouroussa (no-flag-found), Kérouané (no-flag-found), Labé (no-flag-found), Lola (no-flag-found), Lélouma (no-flag-found), Macenta (no-flag-found), Mali (no-flag-found), Mamou (no-flag-found), Mandiana (no-flag-found), Nzérékoré (no-flag-found), Pita (no-flag-found), Siguiri (no-flag-found), Tougué (no-flag-found), Télimélé (no-flag-found), Yomou (no-flag-found)
+- Guinea-Bissau: Bafatá (no-flag-found), Biombo (no-flag-found), Bolama (no-flag-found), Cacheu (no-flag-found), Gabú (no-flag-found), Oio (no-flag-found), Quinara (no-flag-found), Tombali (no-flag-found)
+- Kenya: Central (no-flag-found), Coast (no-flag-found), Eastern (no-flag-found), North-Eastern (no-flag-found), Nyanza (no-flag-found), Rift Valley (no-flag-found), Western (no-flag-found)
+- Lesotho: Berea (no-flag-found), Butha-Buthe (no-flag-found), Leribe (no-flag-found), Mafeteng (no-flag-found), Maseru (no-flag-found), Mohale's Hoek (no-flag-found), Mokhotlong (no-flag-found), Qacha's Nek (no-flag-found), Quthing (no-flag-found), Thaba-Tseka (no-flag-found)
+- Libya: Ajdabiya (no-flag-found), Al Butnan (no-flag-found), Al Jabal al Akhdar (no-flag-found), Al Jifarah (no-flag-found), Al Jufrah (no-flag-found), Al Kufrah (no-flag-found), Al Marj (no-flag-found), Al Marqab (no-flag-found), Al Qubbah (no-flag-found), An Nuqat al Khams (no-flag-found), Ash Shati' (no-flag-found), Az Zawiyah (no-flag-found), Benghazi (no-flag-found), Ghadamis (no-flag-found), Ghat (no-flag-found), Misratah (no-flag-found), Mizdah (no-flag-found), Murzuq (no-flag-found), Sabha (no-flag-found), Surt (no-flag-found), Tajura' wa an Nawahi al Arba (no-flag-found), Wadi al Hayaa (no-flag-found)
+- Madagascar: Alaotra-Mangoro (no-flag-found), Amoron'i Mania (no-flag-found), Analamanga (no-flag-found), Analanjirofo (no-flag-found), Androy (no-flag-found), Anosy (no-flag-found), Atsimo-Andrefana (no-flag-found), Atsimo-Atsinanana (no-flag-found), Atsinanana (no-flag-found), Betsiboka (no-flag-found), Boeny (no-flag-found), Bongolava (no-flag-found), Diana (no-flag-found), Haute Matsiatra (no-flag-found), Ihorombe (no-flag-found), Itasy (no-flag-found), Melaky (no-flag-found), Menabe (no-flag-found), Sava (no-flag-found), Sofia (no-flag-found), Vakinankaratra (no-flag-found), Vatovavy-Fitovinany (no-flag-found)
+- Malawi: Balaka (no-flag-found), Blantyre (no-flag-found), Chikwawa (no-flag-found), Chiradzulu (no-flag-found), Chitipa (no-flag-found), Dedza (no-flag-found), Dowa (no-flag-found), Kasungu (no-flag-found), Likoma (no-flag-found), Lilongwe (no-flag-found), Machinga (no-flag-found), Mangochi (no-flag-found), Mchinji (no-flag-found), Mulanje (no-flag-found), Mwanza (no-flag-found), Mzimba (no-flag-found), Neno (no-flag-found), Nkhata Bay (no-flag-found), Nkhotakota (no-flag-found), Nsanje (no-flag-found), Ntcheu (no-flag-found), Ntchisi (no-flag-found), Phalombe (no-flag-found), Rumphi (no-flag-found), Salima (no-flag-found), Thyolo (no-flag-found), Zomba (no-flag-found)
+- Mali: Bamako (no-flag-found), Gao (no-flag-found), Kayes (no-flag-found), Kidal (no-flag-found), Koulikoro (no-flag-found), Mopti (no-flag-found), Sikasso (no-flag-found), Ségou (no-flag-found), Timbuktu (no-flag-found)
+- Mauritania: Adrar (no-flag-found), Assaba (no-flag-found), Brakna (no-flag-found), Dakhlet Nouadhibou (no-flag-found), Gorgol (no-flag-found), Guidimaka (no-flag-found), Hodh ech Chargui (no-flag-found), Hodh el Gharbi (no-flag-found), Inchiri (no-flag-found), Nouakchott (no-flag-found), Tagant (no-flag-found), Tiris Zemmour (no-flag-found), Trarza (no-flag-found)
+- Mauritius: Agaléga (no-flag-found), Beau Bassin-Rose Hill (no-flag-found), Curepipe (no-flag-found), Flacq (no-flag-found), Grand Port (no-flag-found), Moka (no-flag-found), Pamplemousses (no-flag-found), Plaines Wilhems (no-flag-found), Port Louis (no-flag-found), Rivière Noire (no-flag-found), Rivière du Rempart (no-flag-found), Savanne (no-flag-found), Vacoas-Phoenix (no-flag-found)
+- Morocco: Chaouia - Ouardigha (no-flag-found), Doukkala - Abda (no-flag-found), Gharb - Chrarda - Béni Hssen (no-flag-found), Grand Casablanca (no-flag-found), Guelmim - Es-Semara (no-flag-found), Laâyoune - Boujdour - Sakia El Hamra (no-flag-found), Marrakech - Tensift - Al Haouz (no-flag-found), Meknès - Tafilalet (no-flag-found), Oriental (no-flag-found), Oued el Dahab (no-flag-found), Rabat - Salé - Zemmour - Zaer (no-flag-found), Souss - Massa - Draâ (no-flag-found), Tadla - Azilal (no-flag-found), Tanger - Tétouan (no-flag-found), Taza - Al Hoceima - Taounate (no-flag-found)
+- Mozambique: Gaza (no-flag-found), Manica (no-flag-found), Maputo (no-flag-found), Nampula (no-flag-found), Niassa (no-flag-found), Sofala (no-flag-found), Tete (no-flag-found)
+- Namibia: Caprivi (no-flag-found), Erongo (no-flag-found), Hardap (no-flag-found), Karas (no-flag-found), Kavango (no-flag-found), Khomas (no-flag-found), Kunene (no-flag-found), Ohangwena (no-flag-found), Omaheke (no-flag-found), Omusati (no-flag-found), Oshana (no-flag-found), Oshikoto (no-flag-found), Otjozondjupa (no-flag-found)
+- Niger: Agadez (no-flag-found), Diffa (no-flag-found), Dosso (no-flag-found), Maradi (no-flag-found), Niamey (no-flag-found), Tahoua (no-flag-found), Tillabéri (no-flag-found), Zinder (no-flag-found)
+- Nigeria: Adamawa (no-flag-found), Bauchi (no-flag-found), Benue (no-flag-found), Cross River (no-flag-found), Ebonyi (no-flag-found), Ekiti (no-flag-found), Enugu (no-flag-found), Federal Capital Territory (no-flag-found), Kaduna (no-flag-found), Kogi (no-flag-found), Kwara (no-flag-found), Nassarawa (no-flag-found), Ogun (no-flag-found), Ondo (no-flag-found), Oyo (no-flag-found), Plateau (no-flag-found), Sokoto (no-flag-found), Taraba (no-flag-found)
+- Republic of the Congo: Bouenza (no-flag-found), Brazzaville (no-flag-found), Cuvette (no-flag-found), Cuvette-Ouest (no-flag-found), Kouilou (no-flag-found), Likouala (no-flag-found), Lékoumou (no-flag-found), Niari (no-flag-found), Plateaux (no-flag-found), Pointe Noire (no-flag-found), Pool (no-flag-found), Sangha (no-flag-found)
+- Rwanda: Eastern (no-flag-found), Kigali City (no-flag-found), Northern (no-flag-found), Southern (no-flag-found), Western (no-flag-found)
+- Senegal: Diourbel (no-flag-found), Fatick (no-flag-found), Kaffrine (no-flag-found), Kaolack (no-flag-found), Kolda (no-flag-found), Kédougou (no-flag-found), Louga (no-flag-found), Matam (no-flag-found), Saint-Louis (no-flag-found), Sédhiou (no-flag-found), Tambacounda (no-flag-found), Thiès (no-flag-found), Ziguinchor (no-flag-found)
+- Seychelles: Anse Boileau (no-flag-found), Anse Etoile (no-flag-found), Anse Royale (no-flag-found), Anse aux Pins (no-flag-found), Au Cap (no-flag-found), Baie Lazare (no-flag-found), Baie Sainte Anne (no-flag-found), Beau Vallon (no-flag-found), Bel Air (no-flag-found), Bel Ombre (no-flag-found), Cascade (no-flag-found), English River (no-flag-found), Glacis (no-flag-found), Grand'Anse (no-flag-found), Grand'Anse Praslin (no-flag-found), La Digue and Inner Islands (no-flag-found), Les Mamelles (no-flag-found), Mont Buxton (no-flag-found), Mont Fleuri (no-flag-found), Outer Islands (no-flag-found), Plaisance (no-flag-found), Pointe La Rue (no-flag-found), Port Glaud (no-flag-found), Roche Caïman (no-flag-found), Saint Louis (no-flag-found), Takamaka (no-flag-found)
+- Sierra Leone: Eastern (no-flag-found), Northern (no-flag-found), Southern (no-flag-found), Western (no-flag-found)
+- Somalia: Bakool (no-flag-found), Banaadir (no-flag-found), Bari (no-flag-found), Bay (no-flag-found), Galguduud (no-flag-found), Gedo (no-flag-found), Hiiraan (no-flag-found), Jubbada Dhexe (no-flag-found), Jubbada Hoose (no-flag-found), Mudug (no-flag-found), Nugaal (no-flag-found), Shabeellaha Dhexe (no-flag-found), Shabeellaha Hoose (no-flag-found)
+- South Africa: Gauteng (no-flag-found), KwaZulu-Natal (no-flag-found), Limpopo (no-flag-found)
+- Sudan: Eastern Darfur (no-flag-found), Gezira (no-flag-found), Northern (no-flag-found), Red Sea (no-flag-found), River Nile (no-flag-found), Sennar (no-flag-found), South Kordufan (no-flag-found), White Nile (no-flag-found)
+- São Tomé and Príncipe: São Tomé (no-flag-found)
+- Tanzania: Dar-Es-Salaam (no-flag-found), Dodoma (no-flag-found), Geita (no-flag-found), Iringa (no-flag-found), Kagera (no-flag-found), Kaskazini-Pemba (no-flag-found), Kaskazini-Unguja (no-flag-found), Katavi (no-flag-found), Kigoma (no-flag-found), Kilimanjaro (no-flag-found), Kusini-Pemba (no-flag-found), Lindi (no-flag-found), Manyara (no-flag-found), Mara (no-flag-found), Mbeya (no-flag-found), Morogoro (no-flag-found), Mtwara (no-flag-found), Njombe (no-flag-found), Pwani (no-flag-found), Rukwa (no-flag-found), Ruvuma (no-flag-found), Shinyanga (no-flag-found), Simiyu (no-flag-found), Singida (no-flag-found), Tabora (no-flag-found), Tanga (no-flag-found), Zanzibar South and Central (no-flag-found), Zanzibar West (no-flag-found)
+- The Gambia: Central River (no-flag-found), Lower River (no-flag-found), North Bank (no-flag-found), Upper River (no-flag-found), West Coast (no-flag-found)
+- Togo: Centre (no-flag-found), Kara (no-flag-found), Maritime (no-flag-found), Plateaux (no-flag-found), Savanes (no-flag-found)
+- Tunisia: Ben Arous (Tunis Sud) (no-flag-found), Bizerte (no-flag-found), Béja (no-flag-found), Jendouba (no-flag-found), Kairouan (no-flag-found), Kassérine (no-flag-found), Kebili (no-flag-found), Le Kef (no-flag-found), Manubah (no-flag-found), Monastir (no-flag-found), Médenine (no-flag-found), Nabeul (no-flag-found), Sfax (no-flag-found), Sidi Bou Zid (no-flag-found), Siliana (no-flag-found), Tataouine (no-flag-found), Tozeur (no-flag-found), Tunis (no-flag-found), Zaghouan (no-flag-found)
+- Uganda: Abim (no-flag-found), Adjumani (no-flag-found), Agago (no-flag-found), Alebtong (no-flag-found), Amolatar (no-flag-found), Amudat (no-flag-found), Amuria (no-flag-found), Amuru (no-flag-found), Apac (no-flag-found), Arua (no-flag-found), Budaka (no-flag-found), Bududa (no-flag-found), Bugiri (no-flag-found), Buhweju (no-flag-found), Buikwe (no-flag-found), Bukedea (no-flag-found), Bukomansimbi (no-flag-found), Bukwa (no-flag-found), Bulambuli (no-flag-found), Buliisa (no-flag-found), Bundibugyo (no-flag-found), Bushenyi (no-flag-found), Busia (no-flag-found), Butaleja (no-flag-found), Butambala (no-flag-found), Buvuma (no-flag-found), Buyende (no-flag-found), Dokolo (no-flag-found), Gulu (no-flag-found), Hoima (no-flag-found), Ibanda (no-flag-found), Iganga (no-flag-found), Isingiro (no-flag-found), Kaabong (no-flag-found), Kabale (no-flag-found), Kabarole (no-flag-found), Kaberamaido (no-flag-found), Kalangala (no-flag-found), Kaliro (no-flag-found), Kalungu (no-flag-found), Kampala (no-flag-found), Kamuli (no-flag-found), Kamwenge (no-flag-found), Kanungu (no-flag-found), Kapchorwa (no-flag-found), Kasese (no-flag-found), Katakwi (no-flag-found), Kayunga (no-flag-found), Kibale (no-flag-found), Kiboga (no-flag-found), Kibuku (no-flag-found), Kiryandongo (no-flag-found), Kitgum (no-flag-found), Koboko (no-flag-found), Kole (no-flag-found), Kotido (no-flag-found), Kumi (no-flag-found), Kween (no-flag-found), Kyankwanzi (no-flag-found), Kyegegwa (no-flag-found), Kyenjojo (no-flag-found), Lamwo (no-flag-found), Lira (no-flag-found), Luuka (no-flag-found), Luweero (no-flag-found), Lwengo (no-flag-found), Lyantonde (no-flag-found), Manafwa (no-flag-found), Maracha (no-flag-found), Masaka (no-flag-found), Masindi (no-flag-found), Mayuge (no-flag-found), Mbale (no-flag-found), Mbarara (no-flag-found), Mitooma (no-flag-found), Mityana (no-flag-found), Moroto (no-flag-found), Moyo (no-flag-found), Mpigi (no-flag-found), Mubende (no-flag-found), Mukono (no-flag-found), Nakapiripirit (no-flag-found), Nakaseke (no-flag-found), Nakasongola (no-flag-found), Namayingo (no-flag-found), Namutumba (no-flag-found), Napak (no-flag-found), Ngora (no-flag-found), Ntoroko (no-flag-found), Ntungamo (no-flag-found), Nwoya (no-flag-found), Otuke (no-flag-found), Oyam (no-flag-found), Pader (no-flag-found), Pallisa (no-flag-found), Rakai (no-flag-found), Rubirizi (no-flag-found), Rukungiri (no-flag-found), Sembabule (no-flag-found), Serere (no-flag-found), Sheema (no-flag-found), Sironko (no-flag-found), Soroti (no-flag-found), Tororo (no-flag-found), Wakiso (no-flag-found), Yumbe (no-flag-found), Zombo (no-flag-found)
+- Zambia: Central (no-flag-found), Copperbelt (no-flag-found), Eastern (no-flag-found), Luapula (no-flag-found), Lusaka (no-flag-found), Muchinga (no-flag-found), North-Western (no-flag-found), Northern (no-flag-found), Southern (no-flag-found), Western (no-flag-found)
+- Zimbabwe: Manicaland (no-flag-found), Mashonaland Central (no-flag-found), Mashonaland East (no-flag-found), Mashonaland West (no-flag-found), Masvingo (no-flag-found), Matabeleland North (no-flag-found), Matabeleland South (no-flag-found), Midlands (no-flag-found)
