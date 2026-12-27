@@ -125,7 +125,8 @@ for (const { D, slug, spawn, plotted, registered, peak, lake, airport, runway, s
 
 // Master World ENTER: only built states carry a route.
 assert.deepStrictEqual(Object.keys(BUILT_STATE_WORLDS).sort(),
-  ['arizona', 'california', 'idaho', 'nevada', 'oregon', 'washington']);
+  ['arizona', 'california', 'colorado', 'idaho', 'montana', 'nevada',
+   'oregon', 'utah', 'washington', 'wyoming']);
 checks++;
 for (const st of USA_STATES) {
   if (BUILT_STATE_WORLDS[st.slug]) {
@@ -138,7 +139,7 @@ ok(stateAt(43.615, -116.2023)?.slug === 'idaho', 'stateAt Boise');
 ok(stateAt(36.1699, -115.1398)?.slug === 'nevada', 'stateAt Las Vegas');
 ok(stateAt(33.4484, -112.074)?.slug === 'arizona', 'stateAt Phoenix');
 ok(stateAt(40.7608, -111.891)?.slug === 'utah'
-  && !stateAt(40.7608, -111.891).route, 'Utah flag-only until its batch');
+  && stateAt(40.7608, -111.891).route === '/utah', 'Utah built in batch 3');
 for (const [q, slug] of [['Idaho', 'idaho'], ['Nevada', 'nevada'],
   ['Arizona', 'arizona'], ['Boise', 'idaho'],
   ['Las Vegas', 'nevada'], ['Phoenix', 'arizona']]) {
