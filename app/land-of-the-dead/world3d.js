@@ -99,7 +99,33 @@ const GATE_DISC_COLOR = '#aab4a4';
 // Everything stands on the flat ground (y = 0). Trunks sink 0.3 m and
 // stones 0.12 m so they read as rooted, never floating.
 
+// SHARED DRESSING GEOMETRY + MATERIALS (Dec 27 2026 load fix):
+// every tree trunk/branch, stone and wisp used to mint its own
+// geometry + material (~216 unique pairs for static dressing).
+// Unit shapes scaled per instance share one of each — same
+// silhouettes, same colours, a fraction of the GPU programs and
+// buffers. Created lazily on first render (client only, inside
+// the Canvas); never disposed, they serve every mount.
+let dressingShared = null;
+function sharedDressing() {
+  if (!dressingShared) {
+    dressingShared = {
+      trunkGeo: new THREE.CylinderGeometry(0.09, 0.24, 1, 6),
+      branchGeo: new THREE.CylinderGeometry(0.02, 0.06, 1, 5),
+      stoneGeo: new THREE.BoxGeometry(0.62, 1, 0.16),
+      wispGeo: new THREE.SphereGeometry(1, 10, 10),
+      treeMat: new THREE.MeshStandardMaterial({ color: TREE_COLOR, roughness: 1 }),
+      stoneMat: new THREE.MeshStandardMaterial({ color: STONE_COLOR, roughness: 0.95 }),
+      wispMats: Object.fromEntries(Object.entries(WISP_COLORS).map(([hue, c]) => [
+        hue, new THREE.MeshBasicMaterial({ color: c.light, transparent: true, opacity: 0.85 }),
+      ])),
+    };
+  }
+  return dressingShared;
+}
+
 function DeadTree({ tree }) {
+  const shared = sharedDressing();
   const branches = useMemo(() => {
     const out = [];
     for (let i = 0; i < tree.branches; i += 1) {
@@ -112,16 +138,12 @@ function DeadTree({ tree }) {
     <group position={[tree.x, 0, tree.z]}>
       <group rotation={[0, tree.rot, tree.lean]}>
         {/* Trunk, sunk a little so it reads as rooted, not floating. */}
-        <mesh position={[0, tree.h / 2 - 0.3, 0]}>
-          <cylinderGeometry args={[0.09 * tree.size, 0.24 * tree.size, tree.h, 6]} />
-          <meshStandardMaterial color={TREE_COLOR} roughness={1} />
-        </mesh>
+        <mesh position={[0, tree.h / 2 - 0.3, 0]} geometry={shared.trunkGeo}
+          material={shared.treeMat} scale={[tree.size, tree.h, tree.size]} />
         {branches.map((b, i) => (
           <mesh key={i} position={[Math.cos(b.angle) * 0.3, tree.h * 0.72, Math.sin(b.angle) * 0.3]}
-            rotation={[Math.sin(b.angle) * b.tilt, 0, Math.cos(b.angle) * b.tilt]}>
-            <cylinderGeometry args={[0.02, 0.06, b.len, 5]} />
-            <meshStandardMaterial color={TREE_COLOR} roughness={1} />
-          </mesh>
+            rotation={[Math.sin(b.angle) * b.tilt, 0, Math.cos(b.angle) * b.tilt]}
+            geometry={shared.branchGeo} material={shared.treeMat} scale={[1, b.len, 1]} />
         ))}
       </group>
     </group>
@@ -129,28 +151,27 @@ function DeadTree({ tree }) {
 }
 
 function Gravestone({ stone }) {
+  const shared = sharedDressing();
   return (
     <group position={[stone.x, 0, stone.z]}>
       <group rotation={[stone.tilt, stone.rot, stone.tilt * 0.5]}>
-        <mesh position={[0, stone.h / 2 - 0.12, 0]}>
-          <boxGeometry args={[0.62 * stone.size, stone.h, 0.16 * stone.size]} />
-          <meshStandardMaterial color={STONE_COLOR} roughness={0.95} />
-        </mesh>
+        <mesh position={[0, stone.h / 2 - 0.12, 0]} geometry={shared.stoneGeo}
+          material={shared.stoneMat} scale={[stone.size, stone.h, stone.size]} />
       </group>
     </group>
   );
 }
 
 function Wisp({ wisp, index, register }) {
+  const shared = sharedDressing();
+  const r = 0.16 * wisp.size + 0.08;
   return (
     <group position={[wisp.x, 0, wisp.z]}>
-      {/* meshBasicMaterial is unlit — the wisp glows on its own in
+      {/* MeshBasicMaterial is unlit — the wisp glows on its own in
           the fog, so no per-wisp point light: 24 real lights would
           sink a phone (Duat's whole budget is 12). */}
-      <mesh ref={(el) => register(index, el)} position={[0, wisp.lift, 0]}>
-        <sphereGeometry args={[0.16 * wisp.size + 0.08, 10, 10]} />
-        <meshBasicMaterial color={WISP_COLORS[wisp.hue].light} transparent opacity={0.85} />
-      </mesh>
+      <mesh ref={(el) => register(index, el)} position={[0, wisp.lift, 0]}
+        geometry={shared.wispGeo} material={shared.wispMats[wisp.hue]} scale={[r, r, r]} />
     </group>
   );
 }
@@ -330,7 +351,11 @@ function SoulFigures({ souls }) {
           position={[f.place.x, 0, f.place.z]}
           scale={[f.place.scale, f.place.scale, f.place.scale]}
         >
-          <GhostCreatureFigure soul={f.soul} seed={i} />
+          {/* ONE shared aura material for every figure (Dec 27
+            load fix): each figure used to mint its own material
+            + 128x256 texture — 40 of each — and only this shared
+            one's map was scrolled. */}
+        <GhostCreatureFigure soul={f.soul} seed={i} material={auraMat} />
         </group>
       ))}
     </group>
@@ -654,8 +679,16 @@ export default function LandOfTheDeadScene({ moveRef, jumpRef, hudRef, onRegion,
   return (
     <Canvas
       onCreated={sceneGuard.onCreated}
-      dpr={[1, 2]}
-      gl={{ antialias: true }}
+      // LOAD FIX (Merlin, Dec 27 2026 — crashing / failing to load
+      // him in): this was the heaviest canvas shape on the
+      // platform — antialias + dpr 2 over two live video textures
+      // (sky dome + floor), ~800 draw calls of mostly transparent
+      // figures, and a 320-figure animated SVG field under the
+      // stage. Hell's canvas shape (antialias off) + dpr capped
+      // at 1.5 keeps the same world at a fraction of the fill
+      // cost; the population itself is untouched.
+      dpr={[1, 1.5]}
+      gl={{ antialias: false, powerPreference: 'high-performance' }}
       camera={{ position: [SPAWN.x, EYE_HEIGHT, SPAWN.z], fov: 60, near: 0.1, far: 1000 }}
       style={{ touchAction: 'none' }}
     >

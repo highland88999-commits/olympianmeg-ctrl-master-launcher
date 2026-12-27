@@ -17,11 +17,15 @@
 // carrier's spots die with it, and the only way back is the return
 // to Anti-Life. The chain never renews itself.
 //
-// KILL FIELD (Merlin, Dec 26 2026): the decay now slowly kills.
-// While it is on you it drains the universal vitals (shield
-// first); death clears the carrier and spawns you in the Land of
-// the Dead under Hell (origin 'hell'), where the Hell portal is
-// the way back. The drain pauses in the Land of the Dead itself.
+// KILL FIELD (Merlin, Dec 26 2026; CORRECTION Dec 27 2026):
+// Lingering Decay is a WEAPON that kills everything within
+// exactly 35 m — it never harms its wielder. The wielder (took
+// it at Anti-Life, source 'anti-life') does not drain, ever.
+// A victim (caught it from decayed ground, source 'contagion')
+// drains through the universal vitals (shield first); death
+// clears their carrier and spawns them in the Land of the Dead
+// under Hell (origin 'hell'), where the Hell portal is the way
+// back. The victim drain pauses in the Land of the Dead itself.
 //
 // The sync client no-ops cleanly when the spots table is missing:
 // the carrier still decays their own view, nobody else is infected,
@@ -46,7 +50,7 @@ import {
 } from '@/lib/anti-life/lingering';
 import { createDecaySpotsClient } from '@/lib/anti-life/decay-spots';
 import {
-  DEATH_ORIGIN, DEATH_ROUTE, drainForTick, drainRunsOn, reportKillField,
+  DEATH_ORIGIN, DEATH_ROUTE, drainForTick, drainRunsOn, isVictim, reportKillField,
 } from '@/lib/anti-life/kill-field';
 import { vitalsDamage } from '@/lib/vitals/bridge';
 import { FLOOR_DROP_STORAGE_KEY } from '@/lib/world/floor-drop';
@@ -216,13 +220,19 @@ export default function LingeringDecayHeartbeat() {
 
       if (active) {
         wasActiveRef.current = true;
-        // KILL FIELD: one second of drain through the universal
-        // vitals. Death -> Land of the Dead under Hell.
+        // KILL FIELD: the weapon's 35 m field rides with the
+        // carrier and is broadcast for NPC hosts either way.
+        // Only a VICTIM (contagion) drains — the wielder who took
+        // it at Anti-Life is never harmed by their own weapon
+        // (Merlin, Dec 27 2026). Victim death -> Land of the Dead
+        // under Hell.
         if (drainRunsOn(world)) {
           try {
             const pos = latestPosRef.current;
             if (pos && pos.world === world) reportKillField(world, pos.x, pos.y, pos.z);
-            const verdict = vitalsDamage(drainForTick(1), { weaponClass: 'anti-life', realm: world });
+            const verdict = isVictim(stored)
+              ? vitalsDamage(drainForTick(1), { weaponClass: 'anti-life', realm: world })
+              : null;
             if (verdict && verdict.dead) {
               clearCarrier(window.localStorage);
               carrierRef.current = null;
@@ -317,7 +327,9 @@ export default function LingeringDecayHeartbeat() {
         style={{ zIndex: HEARTBEAT_PILL_Z }}
         role="status"
       >
-        ☠ LINGERING DECAY {formatRemaining(view.remainingMs)} — it is draining your life; death sends you to the Land of the Dead under Hell
+        {view.source === 'contagion'
+          ? <>☠ LINGERING DECAY {formatRemaining(view.remainingMs)} — it is draining your life; death sends you to the Land of the Dead under Hell</>
+          : <>☠ LINGERING DECAY {formatRemaining(view.remainingMs)} — your weapon: it kills everything within 35 m and cannot harm you</>}
         {view.justInfected && (
           <span className="block text-[10px] font-semibold tracking-normal text-red-300/90">
             caught from decayed ground — a fresh 10 minutes

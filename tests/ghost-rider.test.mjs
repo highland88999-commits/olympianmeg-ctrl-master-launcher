@@ -381,11 +381,14 @@ test('respawn: the Lake of Fire is Hell’s own region, single source of truth',
   assert.equal(LAKE_OF_FIRE.z, -70);
 });
 
-test('respawn: the lake landing sits on the lake’s south rim, facing the fire', () => {
+test('respawn: the lake landing sits on the lake’s east rim, facing the fire', () => {
   assert.ok(dist(LAKE_RESPAWN.x, LAKE_RESPAWN.z, LAKE_OF_FIRE.x, LAKE_OF_FIRE.z) < LAKE_OF_FIRE.r,
     'inside the lake disc');
-  assert.equal(LAKE_RESPAWN.z, -5);
-  assert.equal(LAKE_RESPAWN.yaw, 0);
+  // Dec 27 2026: the old south-rim point (160, -5) sat inside the
+  // Phlegethon band off the bridge — a permanent movement trap.
+  assert.equal(LAKE_RESPAWN.x, 222);
+  assert.equal(LAKE_RESPAWN.z, -70);
+  assert.equal(LAKE_RESPAWN.yaw, Math.PI / 2);
 });
 
 test('respawn: the lake-landing flag is set once and consumed once', () => {

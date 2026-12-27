@@ -7,9 +7,13 @@ import * as THREE from 'three';
 import { ghostFormForSoul } from '@/lib/land-of-the-dead/ghost-form';
 import { makeGhostAuraMaterial } from '@/lib/textures/ghost-aura';
 
-export default function GhostCreatureFigure({ soul, seed = 0 }) {
+export default function GhostCreatureFigure({ soul, seed = 0, material = null }) {
   const form = ghostFormForSoul(soul);
-  const mat = useMemo(() => makeGhostAuraMaterial(THREE, 7 + seed), [seed]);
+  // A host rendering many figures passes ONE shared material
+  // (Land of the Dead, Dec 27 2026 load fix) instead of every
+  // figure minting its own material + texture.
+  const ownMat = useMemo(() => (material ? null : makeGhostAuraMaterial(THREE, 7 + seed)), [material, seed]);
+  const mat = material || ownMat;
   const root = useRef();
   const limbs = useRef([]);
   const reg = (i) => (m) => { limbs.current[i] = m; };
