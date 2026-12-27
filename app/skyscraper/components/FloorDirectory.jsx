@@ -344,27 +344,35 @@ export default function FloorDirectory({
         {/* Merlin Dec 26 2026: Ground stays; Flame 99 is now HUB
             (straight to /hub); the Concourse floating icon is gone
             and its whole function lives where Miles 100 sat; Music
-            and Settings join the row, all centred. */}
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'center', alignItems: 'center', flexWrap: 'nowrap' }}>
-          <OrbButton fn="home" accent="#ffaa00" size={56} ariaLabel="Ride elevator to Ground"
+            and Settings join the row, all centred. Sixth orb added
+            the same day: MASTER, straight to Master World. Six
+            plain circle orbs at 46px with 4px gaps = 300px, so the
+            centred row fits a 320px phone inside the 94vw column
+            with no overlap. */}
+        <div style={{ display: 'flex', gap: 4, justifyContent: 'center', alignItems: 'center', flexWrap: 'nowrap', maxWidth: '100%' }}>
+          <OrbButton fn="home" accent="#ffaa00" size={46} ariaLabel="Ride elevator to Ground"
             onClick={() => onRideFloor(0)}>
             <OrbLabel>GROUND</OrbLabel>
           </OrbButton>
-          <OrbButton fn="orbit" accent="#ff8c3a" size={56} ariaLabel="Go to the Hub"
+          <OrbButton fn="orbit" accent="#ff8c3a" size={46} ariaLabel="Go to the Hub"
             onClick={() => window.location.assign('/hub')}>
             <OrbLabel>HUB</OrbLabel>
           </OrbButton>
-          <OrbButton fn="portal" accent="#7ee0a3" size={56} ariaLabel="Open the Concourse"
+          <OrbButton fn="portal" accent="#7ee0a3" size={46} ariaLabel="Open the Concourse"
             onClick={() => { onClose(); window.dispatchEvent(new CustomEvent('olympus:concourse-menu', { detail: { action: 'menu' } })); }}>
             <OrbLabel>CONCOURSE</OrbLabel>
           </OrbButton>
-          <OrbButton art="/concourse-icons/radio.webp" accent="#38bdf8" size={56} ariaLabel="In-game music"
+          <OrbButton art="/concourse-icons/radio.webp" accent="#38bdf8" size={46} ariaLabel="In-game music"
             onClick={() => { onClose(); window.dispatchEvent(new CustomEvent('olympus:concourse-menu', { detail: { action: 'radio' } })); }}>
             <OrbLabel>MUSIC</OrbLabel>
           </OrbButton>
-          <OrbButton art="/concourse-icons/settings.webp" accent="#c4b5fd" size={56} ariaLabel="Settings"
+          <OrbButton art="/concourse-icons/settings.webp" accent="#c4b5fd" size={46} ariaLabel="Settings"
             onClick={() => { onClose(); window.dispatchEvent(new CustomEvent('olympus:concourse-menu', { detail: { action: 'settings' } })); }}>
             <OrbLabel>SETTINGS</OrbLabel>
+          </OrbButton>
+          <OrbButton fn="orbit" accent="#ff453a" size={46} ariaLabel="Go to Master World"
+            onClick={() => window.location.assign('/rem/master-world')}>
+            <OrbLabel>MASTER</OrbLabel>
           </OrbButton>
         </div>
       </div>
