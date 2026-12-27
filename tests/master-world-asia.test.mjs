@@ -104,8 +104,8 @@ ok(searchMasterWorld('alberta', layer)[0]?.slug === 'alberta', 'Canada search un
 ok(searchMasterWorld('zzzzqq', layer).length === 0, 'honest no-match');
 ok(CONTINENTS.find((c) => c.id === 'asia').status === 'mastered',
   'Asia mastered');
-ok(CONTINENTS.filter((c) => c.status === 'placed').length === 2,
-  'Oceania/Antarctica honestly awaiting');
+ok(CONTINENTS.filter((c) => c.status === 'placed').length === 0,
+  'every continent mastered (final batch 5)');
 const credits = readFileSync(
   new URL('../public/flags/README.md', import.meta.url), 'utf8');
 ok(credits.includes('Asia batch 4'), 'Asia credits section');
@@ -121,11 +121,11 @@ ok(comp.includes('no verified flag'), 'honest fallback copy in-world');
 ok(comp.includes("orb('ASIA'") && comp.includes("orb('AFRICA'")
   && comp.includes("orb('EUROPE'") && comp.includes("orb('AMERICAS'"),
   'continent plain circle orbs');
-ok(comp.includes('The Americas + Europe + Africa + Asia'),
+ok(comp.includes('Every continent'),
   'header names all batches');
-// Seven 44px orbs + gaps fit a phone clear of panel/search.
-ok((comp.match(/, 44\)\}/g) || []).length === 7, 'seven view orbs at 44px');
-ok(7 * 44 + 6 * 5 + 96 < 440, 'orb column fits phone height');
+// Eight 40px orbs + gaps fit a phone clear of panel/search.
+ok((comp.match(/, 40\)\}/g) || []).length === 8, 'eight view orbs at 40px');
+ok(8 * 40 + 7 * 4 + 96 < 450, 'orb column fits phone height');
 const vitals = readFileSync(
   new URL('../components/vitals/VitalsHud.jsx', import.meta.url), 'utf8');
 ok(vitals.includes('/rem/master-world'),

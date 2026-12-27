@@ -23,7 +23,7 @@ then layer the rest of the world layer by layer.
 ## Honest gaps (named, not hidden)
 - GeoNames populated places are gazetteer coverage, not a legal census of every village/hamlet; completeness varies by country
 - Admin3/4/5 names only where GeoNames feature rows exist (admin_features.csv); no global municipal boundary polygons in this foundation
-- Country/admin1 flags: Canada+USA+Americas+Europe+Africa+Asia built (licence-verified per file); other continents' flags registered as to-fetch with per-flag licence verification owed
+- Country/admin1 flags: every continent built (Canada+USA+Americas+Europe+Africa+Asia+Oceania+Antarctica, licence-verified per file); honest tint+label gaps named in public/flags/README.md
 - Disputed/de facto boundaries follow Natural Earth de facto default; names follow GeoNames/NE, not a political ruling
 
 ## Layer order
@@ -66,9 +66,29 @@ label, named), 1,120 admin1 regions, 375 wearing verified actual flags,
 Disputed outlines NE de facto/indeterminate; NE names its Spratly
 feature Wake Island (display corrected, noted). Indian state emblem
 banners, historical/movement/city-for-region flags dropped in audit.
-Next layers continent-by-continent on Merlin's word (data, not code);
-each layer = country flag -> admin1 flags in place -> admin2/municipal
-register -> places, using this register as the spine.
+Oceania + Antarctica final batch 5 (Dec 26 2026, same engine +
+public/master-world/oceania.json + antarctica.json): all 26 Natural Earth
+Oceania admin-0 features plus United States Minor Outlying Islands (Pacific,
+prior named UM exclusion resolved) and Clipperton Island = 28; Antarctica
+plus French Southern and Antarctic Lands, Heard Island and McDonald Islands
+and South Georgia and the South Sandwich Islands (sub-Antarctic) = 4.
+Oceania 24/28 wearing one verified actual flag (Coral Sea Islands, Ashmore
+and Cartier Islands, Clipperton, US Minor Outlying Islands no own/unified
+flag — tint + label), 176 admin1 regions, 83 verified flags, 93 gaps named.
+Antarctica is NOT a country: no capital, no admin-1 (none faked), no
+official flag — True South proposed flag (CC0) labelled proposed/unofficial,
+30 GeoNames-register research stations at true places, seven territorial
+claims frozen under the Antarctic Treaty named not drawn; sub-Antarctic
+territories 3/4 flagged (Heard no own flag), 6 admin1, 1 verified flag.
+COMPLETENESS AUDIT: Natural Earth admin-0 = 258 features = 251 layered JSON
+(Americas 49 + Europe 51 + Africa 58 + Asia 61 + Oceania 28 + Antarctica 4)
++ Canada + USA built separately + 5 named indeterminate/lease exclusions
+(Guantanamo Bay Naval Base, Brazilian Island, Southern Patagonian Ice
+Field, Bajo Nuevo Bank, Serranilla Bank). Totals: 253 countries/territories,
+240 verified country flags, 13 no-flag features named; 4,581 admin1 regions
+(incl. 13 Canada + 51 USA), 2,157 verified admin1 flags, 2,424 honest gaps
+named. Every continent built; next depth is admin2/municipal register ->
+places, using this register as the spine.
 
 # Sources & licences
 - GeoNames gazetteer extracts (countryInfo, admin1CodesASCII, admin2Codes,
@@ -102,6 +122,13 @@ register -> places, using this register as the spine.
   country / 256px region PNG renders, designs unaltered. Current Syria
   (2025-) and Afghanistan de facto flags; French-mandate Syria, Hatay
   1938-39, separatist/city-for-region/emblem banners dropped in audit.
-- Country flags for remaining continents: registered as to-fetch;
-  verify per flag before shipping each layer.
+- Oceania + Antarctica flags — same licence check 2026-12-26 (PD/CC0/
+  CC BY-SA), credited in repo public/flags/README.md; 320px country / 256px
+  region PNG renders, designs unaltered. Antarctica True South proposed flag
+  CC0, labelled proposed/unofficial (not a country, no official flag);
+  Wallis and Futuna de facto flag unofficial, named; New Caledonia Kanaky
+  flag co-official with French tricolour. Sovereign/historical/unofficial
+  wrong-place flags (49-star US, NZ-for-Cook-Islands, UK-for-Pitcairn,
+  France-for-Clipperton, US-for-Johnston, Australia-for-Heard) dropped/fixed
+  in audit. Research stations GeoNames register (CC BY 4.0), subset named.
 - Names/boundaries are source data, not a political ruling by Olympus.

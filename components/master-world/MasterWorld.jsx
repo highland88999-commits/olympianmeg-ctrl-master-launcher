@@ -33,13 +33,19 @@
 // Territory; Turkey/Cyprus/Georgia/Armenia/Azerbaijan/
 // Kazakhstan whole here, Russia whole in Europe, no
 // duplicates; no-own-flag features tint + label, named).
-// Oceania/Antarctica awaiting.
+// OCEANIA + ANTARCTICA FINAL BATCH 5 (Dec 26 2026): same
+// engine, public/master-world/oceania.json (28: every NE
+// Oceania feature + US Minor Outlying Islands + Clipperton)
+// and antarctica.json (4: Antarctica + sub-Antarctic
+// territories). Antarctica is NOT a country: no regions, no
+// official flag — True South proposed flag labelled
+// proposed/unofficial, real research stations as dots,
+// claims frozen under the Antarctic Treaty, named not drawn.
+// Every continent is now built country by country.
 // Plain circle orbs toggle Free Roam
 // (default: drag pan + wheel/pinch zoom, taps pick nothing)
 // and Navigation (framing locked, tap a province to pick it
-// and ENTER its true-size world) — both genuinely work. No
-// other country is built: other continents are placed
-// landmasses awaiting their R.E.M. build — labelled honestly.
+// and ENTER its true-size world) — both genuinely work.
 import { useEffect, useRef, useState, useCallback } from 'react';
 import {
   CONTINENTS, CANADA, CANADA_OUTLINE, CANADA_PROVINCES, provinceAt,
@@ -56,6 +62,7 @@ const VIEWS = {
   europe: { lat: 50, lon: 16, spanLon: 78 },
   africa: { lat: 6, lon: 17, spanLon: 82 },
   asia: { lat: 28, lon: 92, spanLon: 150 },
+  oceania: { lat: -20, lon: 175, spanLon: 165 },
   canada: { lat: 58, lon: -97, spanLon: 105 },
   usa: { lat: 39.5, lon: -98.35, spanLon: 95 },
 };
@@ -74,7 +81,10 @@ export default function MasterWorld() {
   const [europe, setEurope] = useState([]);
   const [africa, setAfrica] = useState([]);
   const [asia, setAsia] = useState([]);
-  const layerCountries = [...americas, ...europe, ...africa, ...asia];
+  const [oceania, setOceania] = useState([]);
+  const [antarctica, setAntarctica] = useState([]);
+  const layerCountries = [...americas, ...europe, ...africa, ...asia,
+    ...oceania, ...antarctica];
   const [activeCountry, setActiveCountry] = useState(null);
   const [layerError, setLayerError] = useState(false);
   const [query, setQuery] = useState('');
@@ -128,20 +138,21 @@ export default function MasterWorld() {
     // Canada; no other country built, continents stay honest
     // placed landmasses). Canada view = each province/territory
     // wears its own actual flag in its geographic place.
-    const trace = (outline) => {
+    const trace = (outline, shift = 0) => {
       ctx.beginPath();
       outline.forEach(([lat, lon], i) => {
-        if (i === 0) ctx.moveTo(X(lon), Y(lat)); else ctx.lineTo(X(lon), Y(lat));
+        if (i === 0) ctx.moveTo(X(lon + shift), Y(lat));
+        else ctx.lineTo(X(lon + shift), Y(lat));
       });
       ctx.closePath();
     };
-    const paintFlag = (outline, flagSrc, fallback, highlight) => {
-      const lons = outline.map((o) => o[1]);
+    const paintFlag = (outline, flagSrc, fallback, highlight, shift = 0) => {
+      const lons = outline.map((o) => o[1] + shift);
       const lats = outline.map((o) => o[0]);
       const x0 = X(Math.min(...lons)), x1 = X(Math.max(...lons));
       const y0 = Y(Math.max(...lats)), y1 = Y(Math.min(...lats));
       ctx.save();
-      trace(outline); ctx.clip();
+      trace(outline, shift); ctx.clip();
       ctx.fillStyle = fallback;
       ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
       const img = flagsRef.current[flagSrc];
@@ -159,46 +170,71 @@ export default function MasterWorld() {
       }
       ctx.restore();
     };
-    const borderWrap = (outline, isSel, wrap = CANADA_BORDER_WRAP) => {
-      trace(outline);
+    const borderWrap = (outline, isSel, wrap = CANADA_BORDER_WRAP, shift = 0) => {
+      trace(outline, shift);
       ctx.strokeStyle = wrap.outer;
       ctx.lineWidth = wrap.outerWidth; ctx.stroke();
-      trace(outline);
+      trace(outline, shift);
       ctx.strokeStyle = wrap.inner;
       ctx.lineWidth = isSel ? wrap.innerWidth + 1.4
         : wrap.innerWidth; ctx.stroke();
     };
-    const paintFlagOutlines = (outlines, flagSrc, fallback, highlight) => {
-      for (const o of outlines) paintFlag(o, flagSrc, fallback, highlight);
+    const paintFlagOutlines = (outlines, flagSrc, fallback, highlight, shift = 0) => {
+      for (const o of outlines) paintFlag(o, flagSrc, fallback, highlight, shift);
     };
+    // Pacific wrap: layer countries also drawn one world-width
+    // either side, so Fiji/Kiribati/New Zealand and the eastern
+    // Pacific read whole across the antimeridian, never cut.
+    const SHIFTS = [-360, 0, 360];
     if (mode === 'world') {
       paintFlag(CANADA_OUTLINE, CANADA.flag, CANADA_WRAP.white, false);
       borderWrap(CANADA_OUTLINE, false);
       paintFlagOutlines(USA_OUTLINES, USA.flag, '#1d4ed8', false);
       for (const o of USA_OUTLINES) borderWrap(o, false, USA_BORDER_WRAP);
-      // Americas + Europe + Africa + Asia batches: every built
-      // country/territory wears its one actual flag, clipped in
-      // its simplified Natural Earth shape, unified border wrap.
-      for (const c of layerCountries) {
-        paintFlagOutlines(c.outlines, c.flag, c.accent, false);
-      }
-      for (const c of layerCountries) {
-        for (const o of c.outlines) borderWrap(o, false, c.wrap);
+      // Every continent built: each country/territory wears its
+      // one actual flag, clipped in its simplified Natural Earth
+      // shape, unified border wrap (Antarctica: True South
+      // proposed flag, labelled not a country).
+      for (const shift of SHIFTS) {
+        for (const c of layerCountries) {
+          paintFlagOutlines(c.outlines, c.flag, c.accent, false, shift);
+        }
+        for (const c of layerCountries) {
+          for (const o of c.outlines) borderWrap(o, false, c.wrap, shift);
+        }
       }
     } else if (mode === 'country' && activeCountry) {
-      for (const a of activeCountry.admin1) {
-        // Verified admin1 flag where one exists; honest fallback
-        // is the country tint + label, never a faked flag.
-        paintFlagOutlines(a.outlines, a.flag,
-          a.flag ? activeCountry.accent : `${activeCountry.accent}66`,
-          !!(selected && selected.slug === a.slug
-            && selected.countryName === activeCountry.name));
+      // Country shape under its regions/stations (Antarctica has
+      // no regions: True South flag shape + station dots).
+      for (const shift of SHIFTS) {
+        paintFlagOutlines(activeCountry.outlines, activeCountry.flag,
+          activeCountry.accent, false, shift);
       }
-      for (const a of activeCountry.admin1) {
-        for (const o of a.outlines) {
-          borderWrap(o, !!(selected && selected.slug === a.slug
-            && selected.countryName === activeCountry.name),
-          activeCountry.wrap);
+      for (const shift of SHIFTS) {
+        for (const a of activeCountry.admin1) {
+          // Verified admin1 flag where one exists; honest fallback
+          // is the country tint + label, never a faked flag.
+          paintFlagOutlines(a.outlines, a.flag,
+            a.flag ? activeCountry.accent : `${activeCountry.accent}66`,
+            !!(selected && selected.slug === a.slug
+              && selected.countryName === activeCountry.name), shift);
+        }
+        for (const a of activeCountry.admin1) {
+          for (const o of a.outlines) {
+            borderWrap(o, !!(selected && selected.slug === a.slug
+              && selected.countryName === activeCountry.name),
+            activeCountry.wrap, shift);
+          }
+        }
+        // Research stations: real places, plain dots (Antarctica).
+        for (const s of activeCountry.stations || []) {
+          const isSel = !!(selected && selected.station
+            && selected.slug === s.slug);
+          ctx.beginPath();
+          ctx.arc(X(s.lon + shift), Y(s.lat), isSel ? 6 : 4, 0, Math.PI * 2);
+          ctx.fillStyle = isSel ? '#facc15' : '#ffffff';
+          ctx.fill();
+          ctx.strokeStyle = '#0b2a4a'; ctx.lineWidth = 1.6; ctx.stroke();
         }
       }
     } else if (mode === 'usa') {
@@ -235,9 +271,10 @@ export default function MasterWorld() {
         ctx.fillText(c.name.toUpperCase(), X(clon), Y(clat));
         ctx.font = '600 9px system-ui, sans-serif';
         ctx.fillStyle = 'rgba(186,230,253,0.9)';
-        ctx.fillText(['north-america', 'south-america', 'europe', 'africa', 'asia'].includes(c.id)
-          ? 'one actual flag per country — tap a country for its flags inside'
-          : 'awaiting R.E.M. build', X(clon), Y(clat) + 14);
+        ctx.fillText(c.id === 'antarctica'
+          ? 'not a country — Treaty continent, tap Antarctica for research stations'
+          : 'one actual flag per country — tap a country for its flags inside',
+        X(clon), Y(clat) + 14);
         ctx.font = '700 13px system-ui, sans-serif';
       }
       // Country names where they fit at this zoom (no overlaps).
@@ -252,6 +289,13 @@ export default function MasterWorld() {
       }
     } else if (mode === 'country' && activeCountry) {
       ctx.font = '700 10px system-ui, sans-serif';
+      for (const s of activeCountry.stations || []) {
+        if (v.spanLon > 200) continue;
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+        ctx.strokeText(s.name, X(s.lon), Y(s.lat) - 8);
+        ctx.fillStyle = '#172554';
+        ctx.fillText(s.name, X(s.lon), Y(s.lat) - 8);
+      }
       for (const a of activeCountry.admin1) {
         const wpx = (a.bounds.lonMax - a.bounds.lonMin) * pxPerLon;
         const label = ctx.measureText(a.name).width <= Math.max(wpx, 30)
@@ -288,7 +332,7 @@ export default function MasterWorld() {
         ctx.fillText(short, X(clon), Y(clat));
       }
     }
-  }, [mode, selected, americas, europe, africa, asia, activeCountry]);
+  }, [mode, selected, americas, europe, africa, asia, oceania, antarctica, activeCountry]);
 
   // Preload the actual flag graphics; redraw as each lands so a
   // slow flag never leaves a blank province.
@@ -297,7 +341,9 @@ export default function MasterWorld() {
     for (const [src, set] of [['/master-world/americas.json', setAmericas],
       ['/master-world/europe.json', setEurope],
       ['/master-world/africa.json', setAfrica],
-      ['/master-world/asia.json', setAsia]]) {
+      ['/master-world/asia.json', setAsia],
+      ['/master-world/oceania.json', setOceania],
+      ['/master-world/antarctica.json', setAntarctica]]) {
       fetch(src)
         .then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
         .then((data) => { if (live) set(data.countries || []); })
@@ -317,7 +363,7 @@ export default function MasterWorld() {
       img.src = src;
       flagsRef.current[src] = img;
     }
-  }, [draw, americas, europe, africa, asia, activeCountry]);
+  }, [draw, americas, europe, africa, asia, oceania, antarctica, activeCountry]);
   useEffect(() => { draw(); }, [draw]);
   useEffect(() => {
     const onResize = () => draw();
@@ -326,7 +372,7 @@ export default function MasterWorld() {
   }, [draw]);
 
   const goView = (next) => {
-    setMode(['americas', 'europe', 'africa', 'asia'].includes(next) ? 'world' : next);
+    setMode(['americas', 'europe', 'africa', 'asia', 'oceania'].includes(next) ? 'world' : next);
     viewRef.current = { ...VIEWS[next] };
     setSelected(null); setContinent(null); setQuery('');
     if (next !== 'country') setActiveCountry(null);
@@ -415,7 +461,9 @@ export default function MasterWorld() {
     const d = dragRef.current;
     dragRef.current = null;
     if (!d || d.moved) return;
-    const { lat, lon } = toLatLon(e);
+    const tap = toLatLon(e);
+    const lat = tap.lat;
+    const lon = ((tap.lon + 540) % 360) - 180;
     // Clicking a country opens it (Merlin Dec 26 18:40): a still
     // tap on Canada at world level — either travel mode — swaps
     // the one country flag for the province/territory flags in
@@ -444,6 +492,18 @@ export default function MasterWorld() {
     // Navigation picks; Free Roam taps pick nothing else.
     if (!modeAllowsPick(travelMode)) return;
     if (mode === 'country' && activeCountry) {
+      // Nearest research station wins its tap (Antarctica).
+      let bestStation = null; let bestDist = Infinity;
+      for (const s of activeCountry.stations || []) {
+        const d = Math.hypot(s.lat - lat, s.lon - lon);
+        if (d < bestDist) { bestDist = d; bestStation = s; }
+      }
+      if (bestStation && bestDist < Math.max(2.5, viewRef.current.spanLon * 0.03)) {
+        setSelected({ ...bestStation, station: true,
+          countryName: activeCountry.name, accent: activeCountry.accent });
+        setContinent(null);
+        return;
+      }
       const a = admin1At(activeCountry, lat, lon);
       if (a) { selectAdmin(activeCountry, a); setContinent(null); }
       return;
@@ -485,6 +545,15 @@ export default function MasterWorld() {
         goCountry(c, c.admin1.find((a) => a.slug === r.adminSlug) || null);
         viewRef.current = { lat: r.lat, lon: r.lon, spanLon: r.spanLon };
       }
+    } else if (r.kind === 'station') {
+      const c = layerCountries.find((x) => x.iso2 === r.iso2);
+      if (c) {
+        goCountry(c, null);
+        const s = (c.stations || []).find((x) => x.slug === r.stationSlug);
+        if (s) setSelected({ ...s, station: true,
+          countryName: c.name, accent: c.accent });
+        viewRef.current = { lat: r.lat, lon: r.lon, spanLon: 140 };
+      }
     } else if (r.kind === 'country' && r.iso2) {
       const c = layerCountries.find((x) => x.iso2 === r.iso2);
       if (c) goCountry(c, null);
@@ -521,7 +590,7 @@ export default function MasterWorld() {
       <header style={{ position: 'absolute', top: 0, left: 0, right: 0, padding: '14px 84px 8px', textAlign: 'center', pointerEvents: 'none' }}>
         <h1 style={{ margin: 0, fontSize: 22, letterSpacing: 4, fontWeight: 900 }}>MASTER WORLD</h1>
         <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#bae6fd' }}>
-          The Americas + Europe + Africa + Asia · one actual flag per country · tap a country for its flags inside
+          Every continent · one actual flag per country · Antarctica not a country — research stations inside
         </p>
       </header>
       {/* Genuine search bar: centred under the header, clear of
@@ -550,10 +619,9 @@ export default function MasterWorld() {
           }}>
             {results.length === 0 ? (
               <div style={{ padding: '12px 14px', fontSize: 13, color: '#cbd5e1' }}>
-                Nothing by that name on the Master World yet — the
-                Americas, Europe, Africa, Asia and the continents are what is built;
-                the rest of the world is registered and layering in
-                country by country.
+                Nothing by that name on the Master World — every
+                continent is built country by country; try a country,
+                region, province, state or research station name.
               </div>
             ) : results.map((r) => (
               <button key={`${r.kind}-${r.slug}`} type="button"
@@ -579,14 +647,19 @@ export default function MasterWorld() {
           </div>
         )}
       </div>
-      <div style={{ position: 'absolute', left: 12, bottom: 96, display: 'flex', flexDirection: 'column', gap: 5 }}>
-        {orb('WORLD', mode === 'world', () => goView('world'), 44)}
-        {orb('AMERICAS', !!(activeCountry && !['Europe', 'Africa', 'Asia'].includes(activeCountry.continent)), () => goView('americas'), 44)}
-        {orb('EUROPE', !!(activeCountry && activeCountry.continent === 'Europe'), () => goView('europe'), 44)}
-        {orb('AFRICA', !!(activeCountry && activeCountry.continent === 'Africa'), () => goView('africa'), 44)}
-        {orb('ASIA', !!(activeCountry && activeCountry.continent === 'Asia'), () => goView('asia'), 44)}
-        {orb('CANADA', mode === 'canada', () => goView('canada'), 44)}
-        {orb('USA', mode === 'usa', () => goView('usa'), 44)}
+      {/* Eight plain circle orbs at 40px fit a phone clear of
+          search above and panel below, no overlap. Antarctica
+          has no orb (its name cannot read in a 40px circle) —
+          world tap + search open it. */}
+      <div style={{ position: 'absolute', left: 12, bottom: 96, display: 'flex', flexDirection: 'column', gap: 4 }}>
+        {orb('WORLD', mode === 'world', () => goView('world'), 40)}
+        {orb('AMERICAS', !!(activeCountry && !['Europe', 'Africa', 'Asia', 'Oceania', 'Antarctica'].includes(activeCountry.continent)), () => goView('americas'), 40)}
+        {orb('EUROPE', !!(activeCountry && activeCountry.continent === 'Europe'), () => goView('europe'), 40)}
+        {orb('AFRICA', !!(activeCountry && activeCountry.continent === 'Africa'), () => goView('africa'), 40)}
+        {orb('ASIA', !!(activeCountry && activeCountry.continent === 'Asia'), () => goView('asia'), 40)}
+        {orb('OCEANIA', !!(activeCountry && activeCountry.continent === 'Oceania'), () => goView('oceania'), 40)}
+        {orb('CANADA', mode === 'canada', () => goView('canada'), 40)}
+        {orb('USA', mode === 'usa', () => goView('usa'), 40)}
       </div>
       {/* Free Roam / Navigation plain circle orb toggle — right
           column, clear of the left view orbs, header and panel. */}
@@ -610,7 +683,9 @@ export default function MasterWorld() {
               <div style={{ fontSize: 12.5, color: '#cbd5e1' }}>
                 {selected.route
                   ? <>Wearing its actual flag at its true place · spawn {selected.spawn} · {selected.registerCount.toLocaleString()} R.E.M. places</>
-                  : selected.countryName
+                  : selected.station
+                    ? <>Research station/base in {selected.countryName} at its true place (GeoNames register{selected.registerPopulation ? ` · register population ${selected.registerPopulation}` : ''}) · Antarctica is not a country — no regions, claims frozen under the Antarctic Treaty</>
+                    : selected.countryName
                     ? <>{selected.type} of {selected.countryName} · {selected.flag
                         ? 'wearing its actual flag at its true place'
                         : 'no verified flag for this region yet — country tint + label, no flag faked'}{selected.registerCount != null
@@ -630,16 +705,18 @@ export default function MasterWorld() {
         ) : continent ? (
           <div style={{ fontSize: 13 }}>
             <strong style={{ color: continent.accent }}>{continent.name}</strong>
-            <div style={{ color: '#cbd5e1' }}>{continent.note}. The Americas, Europe, Africa and Asia are built country by country — the rest of the world is registered and layering in.</div>
+            <div style={{ color: '#cbd5e1' }}>{continent.note}. Every continent is built country by country.</div>
           </div>
         ) : (
           <div style={{ fontSize: 13, color: '#cbd5e1' }}>
             {mode === 'world'
               ? (layerError
-                ? 'A country layer could not load — Canada and the United States are here; check your connection and reload for the Americas, Europe, Africa and Asia.'
-                : 'One actual flag per country across the Americas, Europe, Africa and Asia. Tap a country to open the region flags inside it. Other continents are registered — layers come continent by continent.')
+                ? 'A country layer could not load — Canada and the United States are here; check your connection and reload for every continent.'
+                : 'One actual flag per country on every continent. Tap a country to open the region flags inside it. Antarctica is not a country — tap it for research stations under the Antarctic Treaty.')
               : mode === 'country' && activeCountry
-                ? `${activeCountry.name}: every region in its true place inside one unified border — verified region flags where they exist, country tint + label where no verified flag exists yet.${activeCountry.note ? ` ${activeCountry.note}.` : ''} ${travelMode === 'free-roam' ? 'Free Roam: drag to roam, pinch or scroll to zoom; switch to NAVIGATION to pick a region.' : 'Navigation: framing locked. Tap a region to see its registered places.'}`
+                ? (activeCountry.stations && activeCountry.stations.length
+                  ? `${activeCountry.name}: not a country — no regions and no official flag; wearing the True South proposed flag, labelled proposed/unofficial. ${activeCountry.stations.length} research stations/bases from the register at their true places.${activeCountry.note ? ` ${activeCountry.note}.` : ''} ${travelMode === 'free-roam' ? 'Free Roam: drag to roam, pinch or scroll to zoom; switch to NAVIGATION to pick a station.' : 'Navigation: framing locked. Tap a station dot to read it.'}`
+                  : `${activeCountry.name}: every region in its true place inside one unified border — verified region flags where they exist, country tint + label where no verified flag exists yet.${activeCountry.note ? ` ${activeCountry.note}.` : ''} ${travelMode === 'free-roam' ? 'Free Roam: drag to roam, pinch or scroll to zoom; switch to NAVIGATION to pick a region.' : 'Navigation: framing locked. Tap a region to see its registered places.'}`)
                 : travelMode === 'free-roam'
                   ? 'Free Roam: drag to roam, pinch or scroll to zoom. Every province/state wears its actual flag where it geographically goes, inside one unified border. Switch to NAVIGATION to pick one, or search above.'
                   : mode === 'usa'

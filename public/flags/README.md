@@ -3011,3 +3011,274 @@ Nepal zones, Pakistan areas, Azerbaijan districts+cities).
 - Uzbekistan: Andijon (no-flag-found), Bukhoro (no-flag-found), Ferghana (no-flag-found), Jizzakh (no-flag-found), Kashkadarya (no-flag-found), Khorezm (no-flag-found), Namangan (no-flag-found), Navoi (no-flag-found), Samarkand (no-flag-found), Sirdaryo (no-flag-found), Surkhandarya (no-flag-found), Tashkent (no-flag-found)
 - Vietnam: An Giang (no-flag-found), Bà Rịa - Vũng Tàu (no-flag-found), Bình Dương (no-flag-found), Bình Phước (no-flag-found), Bình Thuận (no-flag-found), Bình Định (no-flag-found), Bạc Liêu (no-flag-found), Bắc Giang (no-flag-found), Bắc Ninh (no-flag-found), Bến Tre (no-flag-found), Can Tho (no-flag-found), Cao Bằng (no-flag-found), Cà Mau (no-flag-found), Gia Lai (no-flag-found), Ha Noi (no-flag-found), Ha Tinh (no-flag-found), Hau Giang (no-flag-found), Hà Giang (no-flag-found), Hà Nam (no-flag-found), Hòa Bình (no-flag-found), Hải Dương (no-flag-found), Hải Phòng (no-flag-found), Hồ Chí Minh city (no-flag-found), Khánh Hòa (no-flag-found), Kiên Giang (no-flag-found), Kon Tum (no-flag-found), Lai Chau (no-flag-found), Long An (no-flag-found), Lào Cai (no-flag-found), Lâm Đồng (no-flag-found), Lạng Sơn (no-flag-found), Nam Định (no-flag-found), Nghệ An (no-flag-found), Ninh Bình (no-flag-found), Ninh Thuận (no-flag-found), Phú Thọ (no-flag-found), Phú Yên (no-flag-found), Quàng Nam (no-flag-found), Quảng Bình (no-flag-found), Quảng Ngãi (no-flag-found), Quảng Ninh (no-flag-found), Quảng Trị (no-flag-found), Son La (no-flag-found), Sóc Trăng (no-flag-found), Thanh Hóa (no-flag-found), Thái Bình (no-flag-found), Thái Nguyên (no-flag-found), Thừa Thiên - Huế (no-flag-found), Tiền Giang (no-flag-found), Trà Vinh (no-flag-found), Tuyên Quang (no-flag-found), Tây Ninh (no-flag-found), Vĩnh Long (no-flag-found), Vĩnh Phúc (no-flag-found), Yên Bái (no-flag-found), Ðong Tháp (no-flag-found), Điện Biên (no-flag-found), Đà Nẵng (no-flag-found), Đông Bắc (no-flag-found), Đông Nam Bộ (no-flag-found), Đắk Lắk (no-flag-found), Đắk Nông (no-flag-found), Đồng Bằng Sông Hồng (no-flag-found)
 - Yemen: Abyan (no-flag-found), Al Bayda' (no-flag-found), Al Dali' (no-flag-found), Al Hudaydah (no-flag-found), Al Jawf (no-flag-found), Al Mahrah (no-flag-found), Al Mahwit (no-flag-found), Amanat Al Asimah (no-flag-found), Amran (no-flag-found), Dhamar (no-flag-found), Hadramawt (no-flag-found), Hajjah (no-flag-found), Ibb (no-flag-found), Lahij (no-flag-found), Ma'rib (no-flag-found), Raymah (no-flag-found), Sa`dah (no-flag-found), Sana'a (no-flag-found), Shabwah (no-flag-found), Ta`izz (no-flag-found), `Adan (no-flag-found)
+
+## Oceania + Antarctica final batch 5 (Dec 26, 2026) — every remaining Natural Earth feature
+
+Wikimedia Commons, licence checked per file via Commons API extmetadata
+(found via Wikidata flag image P41, plus strict exact-title Commons search
+whose description must name the country). Coats of arms, seals, logos,
+historical/proposed/unofficial designs were rejected — they are not flags —
+with two labelled exceptions: Antarctica wears the True South PROPOSED flag
+(CC0) labelled proposed/unofficial because Antarctica is not a country and
+has no official flag, and Wallis and Futuna wears its de facto local flag
+(unofficial; French tricolour official), named in-world. New Caledonia wears
+the Kanaky (FLNKS) flag, co-official alongside the French tricolour since 2010.
+Downloaded as 320 px (country) / 256 px (region) PNG renders; designs unaltered.
+
+### Oceania (28)
+
+Licence counts: CC BY-SA 3.0 ×10, CC BY-SA 4.0 ×3, CC0 ×9, Public domain ×85.
+CC BY / CC BY-SA / CC0 files are credited below with artist + source link.
+Regions with no verified flag wear the country tint + label in-world —
+no flag is faked. Named gaps follow the credits.
+
+Scope: all 26 Natural Earth admin-0 features classed Oceania plus United
+States Minor Outlying Islands (Natural Earth North America, Pacific — the
+prior named UM exclusion, resolved here) and Clipperton Island (Natural
+Earth Seven seas, Pacific) = 28 countries/territories. Coral Sea Islands
+(CSI), Ashmore and Cartier Islands (ATC) and Clipperton (CLP) share a
+sovereign ISO code, so Natural Earth codes are their layer ids. Coral Sea
+Islands, Ashmore and Cartier Islands, Clipperton and US Minor Outlying
+Islands have no own/unified flag — tint + label, nothing faked (Wake Island
+flag is unofficial and was dropped; Johnston Atoll wore the US flag and was
+dropped; Clipperton wore the France flag and was dropped). Wrong-place
+audit fixed American Samoa (49-star US flag), Cook Islands (NZ flag) and
+Pitcairn (UK flag) to their own flags; Tokelau and Austral Islands rescued
+by exact title + description. Jervis Bay Territory (unofficial) and Swains
+Island (former) flags rejected to honest gaps.
+
+#### American Samoa
+- oceania/as.png — File:Flag of American Samoa.svg (by Tobias Jakobs) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_American_Samoa.svg
+
+#### Australia
+- oceania/au-australian-capital-territory.png — File:Flag of the Australian Capital Territory.svg (Ivo Ostyn (Original Designer)) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Australian_Capital_Territory.svg
+- oceania/au-new-south-wales.png — File:Flag of New South Wales.svg (Denelson83 (original)) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_New_South_Wales.svg
+- oceania/au-northern-territory.png — File:Flag of the Northern Territory.svg (Robert Ingpen) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Northern_Territory.svg
+- oceania/au-queensland.png — File:Flag of Queensland.svg (Government of Queensland) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Queensland.svg
+- oceania/au-south-australia.png — File:Flag of South Australia.svg (Robert Craig (Likely Original Designer)) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_South_Australia.svg
+- oceania/au-tasmania.png — File:Flag of Tasmania.svg (Unknown author (Proclaimed by Sir Frederick Weld)) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tasmania.svg
+- oceania/au-victoria.png — File:Flag of Victoria (Australia).svg (Denelson83 (original)) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Victoria_(Australia).svg
+- oceania/au-western-australia.png — File:Flag of Western Australia.svg (Original: Frederick Weld Vector: Denelson83) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Western_Australia.svg
+- oceania/au.png — File:Flag of Australia (converted).svg (Unknown (Vector graphics image by Ian Fieggen ) (only minor code changes by uploader.)) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Australia_(converted).svg
+
+#### Cook Islands
+- oceania/ck-mitiaro.png — File:Flag of Mitiaro, Cook Islands.svg (Flagvisioner) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Mitiaro,_Cook_Islands.svg
+- oceania/ck.png — File:Flag of the Cook Islands.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Cook_Islands.svg
+
+#### Federated States of Micronesia
+- oceania/fm-chuuk.png — File:Flag of Chuuk.svg (Froztbyte , & others) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Chuuk.svg
+- oceania/fm-kosrae.png — File:Flag of Kosrae.svg (Nena T. Lomo - modified and converted to svg by Jürgen Krause .) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kosrae.svg
+- oceania/fm-pohnpei.png — File:Flag of Pohnpei.svg (Rosendo Aex first created in December 1977 with six stars - modified and converted to svg by Jürgen Krause .) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Pohnpei.svg
+- oceania/fm-yap.png — File:Flag of Yap.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Yap.svg
+- oceania/fm.png — File:Flag of the Federated States of Micronesia.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Federated_States_of_Micronesia.svg
+
+#### Fiji
+- oceania/fj.png — File:Flag of Fiji.svg (Tessa Mackenzie) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Fiji.svg
+
+#### French Polynesia
+- oceania/pf-austral-islands.png — File:Flag of the Austral Islands.svg (Guilherme Paula) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Austral_Islands.svg
+- oceania/pf-leeward-islands.png — File:Flag of the Leeward Islands.svg (VateGV) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_the_Leeward_Islands.svg
+- oceania/pf-marquesas-islands.png — File:Flag of Marquesas Islands.svg (Background: Association MOTU HAKA Tiki's head: Association PATUTIKI Vectorization: Sémhur) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Marquesas_Islands.svg
+- oceania/pf.png — File:Flag of French Polynesia.svg (Nightstallion) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_French_Polynesia.svg
+
+#### Guam
+- oceania/gu-guam.png — File:Flag of Guam.svg (Xrmap) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Guam.svg
+- oceania/gu.png — File:Flag of Guam.svg (Xrmap) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Guam.svg
+
+#### Kiribati
+- oceania/ki-kiribati.png — File:Flag of Kiribati.svg (User:Hanzlan) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kiribati.svg
+- oceania/ki.png — File:Flag of Kiribati.svg (User:Hanzlan) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kiribati.svg
+
+#### Marshall Islands
+- oceania/mh.png — File:Flag of the Marshall Islands.svg (No machine-readable author provided. SKopp assumed (based on copyright claims).) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Marshall_Islands.svg
+
+#### Nauru
+- oceania/nr.png — File:Flag of Nauru.svg (User:Skimel) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Nauru.svg
+
+#### New Caledonia
+- oceania/nc-nord.png — File:Drapeau Province Nord Nouvelle Calédonie.svg (Nouvelle-Calédonie_collectivity_location_map_centered.svg : Eric Gaba ( Sting - fr:Sting ) derivative work: Frédéric MICHEL) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Drapeau_Province_Nord_Nouvelle_Cal%C3%A9donie.svg
+- oceania/nc-sud.png — File:Bandera Province Sud.svg (Original: Walden69 Vector: McSush) — Public domain — https://commons.wikimedia.org/wiki/File:Bandera_Province_Sud.svg
+- oceania/nc.png — File:Flag of FLNKS.svg (User:WarX) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_FLNKS.svg
+
+#### New Zealand
+- oceania/nz-chatham-islands-territory.png — File:Flag of Chatham Islands.svg (Washiucho) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Chatham_Islands.svg
+- oceania/nz-nelson-city.png — File:Nelson flag.svg (Cuzza) — Public domain — https://commons.wikimedia.org/wiki/File:Nelson_flag.svg
+- oceania/nz-otago.png — File:Flag of Otago.svg (Eve at Dutch Wikipedia) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Otago.svg
+- oceania/nz-tokelau.png — File:Flag of Tokelau.svg (Original: Unknown Vector: Andrwsc) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tokelau.svg
+- oceania/nz-wellington.png — File:Flag of Wellington.svg (Jakob (TheLoyalOrder)) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Wellington.svg
+- oceania/nz.png — File:Flag of New Zealand.svg (Original: Albert Hastings Markham Vector: Zscout370 , Hugh Jass , s. File history) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_New_Zealand.svg
+
+#### Niue
+- oceania/nu-niue.png — File:Flag of Niue.svg (SKopp) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Niue.svg
+- oceania/nu.png — File:Flag of Niue.svg (SKopp) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Niue.svg
+
+#### Norfolk Island
+- oceania/nf-norfolk-island.png — File:Flag of Norfolk Island.svg — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Norfolk_Island.svg
+- oceania/nf.png — File:Flag of Norfolk Island.svg — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Norfolk_Island.svg
+
+#### Northern Mariana Islands
+- oceania/mp.png — File:Flag of the Northern Mariana Islands.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Northern_Mariana_Islands.svg
+
+#### Palau
+- oceania/pw-aimeliik.png — File:Flag of Aimeliik.svg (Froztbyte) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Aimeliik.svg
+- oceania/pw-airai.png — File:Flag of Airai State.png (Juergen Krause) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Airai_State.png
+- oceania/pw-angaur.png — File:Flag of Angaur State.png (Juergen Krause) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Angaur_State.png
+- oceania/pw-hatobohei.png — File:Flag of Hatohobei.svg (NikNaks) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Hatohobei.svg
+- oceania/pw-kayangel.png — File:Flag of Kayangel State.png (Juergen Krause) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Kayangel_State.png
+- oceania/pw-koror.png — File:Flag of Koror State.png (Juergen Krause) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Koror_State.png
+- oceania/pw-melekeok.png — File:Flag of Melekeok.svg (Flagvisioner) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Melekeok.svg
+- oceania/pw-ngaraard.png — File:Flag of Ngaraard State.svg (Flag_of_Ngaraard_State.png : Juergen Krause derivative work: Ladislav Faigl ( talk )) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ngaraard_State.svg
+- oceania/pw-ngarchelong.png — File:Flag of Ngarchelong.svg (Froztbyte) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Ngarchelong.svg
+- oceania/pw-ngardmau.png — File:Flag of Ngardmau State.png (Juergen Krause) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ngardmau_State.png
+- oceania/pw-ngatpang.png — File:Flag of Ngatpang State.png (Juergen Krause) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ngatpang_State.png
+- oceania/pw-ngchesar.png — File:Flag of Ngchesar State.png (Juergen Krause) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ngchesar_State.png
+- oceania/pw-ngeremlengui.png — File:Flag of Ngeremlengui State.png (Juergen Krause) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Ngeremlengui_State.png
+- oceania/pw-peleliu.png — File:Flag of Peleliu State.png (Juergen Krause) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Peleliu_State.png
+- oceania/pw-sonsorol.png — File:Flag of Sonsorol.svg (Froztbyte) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Sonsorol.svg
+- oceania/pw.png — File:Flag of Palau.svg (Original: John Blau Skebong Vector: Nightstallion) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Palau.svg
+
+#### Papua New Guinea
+- oceania/pg-central.png — File:Flag of Central Province, Papua New Guinea.svg (Alaisd) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Central_Province,_Papua_New_Guinea.svg
+- oceania/pg-chimbu.png — File:Flag of Chimbu.svg (Alaisd) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Chimbu.svg
+- oceania/pg-east-new-britain.png — File:Flag of East New Britain.svg (Alaisd) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_East_New_Britain.svg
+- oceania/pg-east-sepik.png — File:Flag of East Sepik.png (Juergen Krause) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_East_Sepik.png
+- oceania/pg-eastern-highlands.png — File:Flag of Eastern Highlands.svg (Alaisd) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Eastern_Highlands.svg
+- oceania/pg-enga.png — File:Flag of Enga.png (Juergen Krause) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Enga.png
+- oceania/pg-gulf.png — File:Flag of Gulf Province.png (Juergen Krause) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Gulf_Province.png
+- oceania/pg-madang.png — File:Flag of Madang.svg (Isaac Sutcliffe) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Madang.svg
+- oceania/pg-manus.png — File:Flag of Manus.svg (Isaac Sutcliffe) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Manus.svg
+- oceania/pg-milne-bay.png — File:Flag of Milne Bay.svg (Isaac Sutcliffe) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Milne_Bay.svg
+- oceania/pg-morobe.png — File:Flag of Morobe.png (Juergen Krause) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Morobe.png
+- oceania/pg-national-capital-district.png — File:Flag of NCD.svg (Motu-Koita People) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_NCD.svg
+- oceania/pg-new-ireland.png — File:Flag of New Ireland.svg (Isaac Sutcliffe) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_New_Ireland.svg
+- oceania/pg-north-solomons.png — File:Flag of Bougainville.svg (Aliasd) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Bougainville.svg
+- oceania/pg-northern.png — File:Oro province flag.png (Geofix) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Oro_province_flag.png
+- oceania/pg-sandaun.png — File:Flag of Sandaun.svg (Isaac Sutcliffe) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Sandaun.svg
+- oceania/pg-southern-highlands.png — File:Flag of Southern Highlands Province (Papua New Guinea).svg (Poweruser) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Southern_Highlands_Province_(Papua_New_Guinea).svg
+- oceania/pg-west-new-britain.png — File:Flag of West New Britain.svg (Isaac Sutcliffe) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_West_New_Britain.svg
+- oceania/pg-western-highlands.png — File:Flag of Western Highlands.svg (Isaac Sutcliffe) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Western_Highlands.svg
+- oceania/pg-western.png — File:Flag of Western Province.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Western_Province.svg
+- oceania/pg.png — File:Flag of Papua New Guinea.svg (User:Nightstallion) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Papua_New_Guinea.svg
+
+#### Pitcairn Islands
+- oceania/pn-pitcairn-islands.png — File:Flag of Pitcairn Islands.svg (User:Dbenbenn) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Pitcairn_Islands.svg
+- oceania/pn.png — File:Flag of the Pitcairn Islands.svg (User:Dbenbenn) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Pitcairn_Islands.svg
+
+#### Samoa
+- oceania/ws.png — File:Flag of Samoa.svg (Original: Malietoa Tanumafili II and Tupua Tamasese Meaʻole Vector: See the file history below for details.) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Samoa.svg
+
+#### Solomon Islands
+- oceania/sb-capital-territory-honiara.png — File:Flag of Honiara.svg (Raster image: Juergen Krause Vector image: SiBr4) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Honiara.svg
+- oceania/sb-central.png — File:Flag of Central Province Solomon Islands.png (Juergen Krause) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Central_Province_Solomon_Islands.png
+- oceania/sb-choiseul.png — File:Flag of Choiseul.png (Juergen Krause) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Choiseul.png
+- oceania/sb-guadalcanal.png — File:Flag of Guadalcanal.png (Juergen Krause) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Guadalcanal.png
+- oceania/sb-isabel.png — File:Flag of Isabel Province Solomon Islands.png (Juergen Krause) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Isabel_Province_Solomon_Islands.png
+- oceania/sb-makira.png — File:Flag Makira and Ulawa.png (Juergen Krause) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_Makira_and_Ulawa.png
+- oceania/sb-malaita.png — File:Flag of Malaita.svg (Basque mapping) — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Malaita.svg
+- oceania/sb-rennell-and-bellona.png — File:Flag of Rennell and Bellona Province.svg (NikNaks) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Rennell_and_Bellona_Province.svg
+- oceania/sb-temotu.png — File:Temotu province flag.svg (Zuanzuanfuwa) — CC0 — https://commons.wikimedia.org/wiki/File:Temotu_province_flag.svg
+- oceania/sb-western.png — File:Flag of Western Province Solomon Islands.png (Juergen Krause) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Western_Province_Solomon_Islands.png
+- oceania/sb.png — File:Flag of the Solomon Islands.svg (User:SKopp) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_Solomon_Islands.svg
+
+#### Tonga
+- oceania/to.png — File:Flag of Tonga.svg (Uelingatoni Ngu Tupoumalohi) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tonga.svg
+
+#### Tuvalu
+- oceania/tv-tuvalu.png — File:Flag of Tuvalu.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tuvalu.svg
+- oceania/tv.png — File:Flag of Tuvalu.svg (Unknown author Unknown author) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Tuvalu.svg
+
+#### Vanuatu
+- oceania/vu-malampa.png — File:Flag of Malampa Province.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Malampa_Province.svg
+- oceania/vu-penama.png — File:Flag of Penama Province.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Penama_Province.svg
+- oceania/vu-sanma.png — File:Flag of Sanma Province.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Sanma_Province.svg
+- oceania/vu-shefa.png — File:Flag of Shefa Province.svg (MacedonianBoy) — CC BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Flag_of_Shefa_Province.svg
+- oceania/vu-tafea.png — File:Tafea Province Flag.svg (Germenfer) — CC0 — https://commons.wikimedia.org/wiki/File:Tafea_Province_Flag.svg
+- oceania/vu-torba.png — File:Flag of Torba Province.png (Juergen Krause) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Torba_Province.png
+- oceania/vu.png — File:Flag of Vanuatu.svg (Kalontas Mahlon) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Vanuatu.svg
+
+#### Wallis and Futuna
+- oceania/wf-alo.png — File:Flag of Alo.svg (Thommy) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Alo.svg
+- oceania/wf-sigave.png — File:Flag of Sigave.svg (Thommy) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Sigave.svg
+- oceania/wf-uvea.png — File:Flag of Uvea.svg (Thommy) — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_Uvea.svg
+- oceania/wf.png — File:Flag of Wallis and Futuna.svg — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_Wallis_and_Futuna.svg
+
+#### Honest flag gaps — Oceania (28) (country tint + label in-world)
+
+- American Samoa: Eastern (no-flag-found), Manu's (no-flag-found), Rose Atoll (no-flag-found), Swain's Island (no-flag-found), Western (no-flag-found)
+- Ashmore and Cartier Islands: Ashmore and Cartier Islands (licence-not-verified), Ashmore and Cartier Islands (no-flag-found)
+- Australia: Jervis Bay Territory (no-flag-found), Lord Howe Island (no-flag-found), Macquarie Island (no-flag-found)
+- Clipperton Island: Clipperton Island (licence-not-verified), Clipperton Island (no-flag-found)
+- Cook Islands: Aitutaki (no-flag-found), Atiu (no-flag-found), Mangaia (no-flag-found), Manihiki (no-flag-found), Mauke (no-flag-found), Palmerston (no-flag-found), Penrhyn (no-flag-found), Pukapuka (no-flag-found), Rakahanga (no-flag-found), Rarotonga (no-flag-found)
+- Coral Sea Islands: Coral Sea Islands (licence-not-verified), Coral Sea Islands (no-flag-found)
+- Fiji: Central (no-flag-found), Eastern (no-flag-found), Northern (no-flag-found), Rotuma (no-flag-found), Western (no-flag-found)
+- French Polynesia: Tuamotu-Gambier (no-flag-found), Windward Islands (no-flag-found)
+- Marshall Islands: Railik Chain (no-flag-found), Ratak Chain (no-flag-found)
+- Nauru: Aiwo (no-flag-found), Anabar (no-flag-found), Anetan (no-flag-found), Anibare (no-flag-found), Baiti (no-flag-found), Boe (no-flag-found), Buada (no-flag-found), Denigomodu (no-flag-found), Ewa (no-flag-found), Ijuw (no-flag-found), Meneng (no-flag-found), Nibok (no-flag-found), Uaboe (no-flag-found), Yaren (no-flag-found)
+- New Caledonia: Îles Loyauté (no-flag-found)
+- New Zealand: Antipodes Islands (no-flag-found), Auckland (no-flag-found), Auckland Islands (no-flag-found), Bay of Plenty (no-flag-found), Campbell Islands (no-flag-found), Canterbury (no-flag-found), Gisborne District (no-flag-found), Hawke's Bay (no-flag-found), Kermadec Islands (no-flag-found), Manawatu-Wanganui (no-flag-found), Marlborough District (no-flag-found), Northland (no-flag-found), Southland (no-flag-found), Taranaki (no-flag-found), Tasman District (no-flag-found), The Snares (no-flag-found), Three Kings Islands (no-flag-found), Waikato (no-flag-found), West Coast (no-flag-found)
+- Northern Mariana Islands: Northern Islands (no-flag-found), Rota (no-flag-found), Saipan (no-flag-found), Tinian (no-flag-found)
+- Palau: Ngiwal (no-flag-found)
+- Samoa: A'ana (no-flag-found), Aiga-i-le-Tai (no-flag-found), Atua (no-flag-found), Fa'asaleleaga (no-flag-found), Gaga'emauga (no-flag-found), Gaga'ifomauga (no-flag-found), Palauli (no-flag-found), Satupa'itea (no-flag-found), Tuamasaga (no-flag-found), Va'a-o-Fonoti (no-flag-found), Vaisigano (no-flag-found)
+- Tonga: Eua (no-flag-found), Ha'apai (no-flag-found), Niuas (no-flag-found), Tongatapu (no-flag-found), Vava'u (no-flag-found)
+- United States Minor Outlying Islands: United States Minor Outlying Islands (licence-not-verified), Baker Island (no-flag-found), Howland Island (no-flag-found), Jarvis Island (no-flag-found), Johnston Atoll (no-flag-found), Midway Islands (no-flag-found), Navassa Island (no-flag-found), Palmyra Atoll (no-flag-found), Wake Atoll (no-flag-found)
+
+### Antarctica (4)
+
+Licence counts: CC0 ×3, Public domain ×1.
+CC BY / CC BY-SA / CC0 files are credited below with artist + source link.
+Regions with no verified flag wear the country tint + label in-world —
+no flag is faked. Named gaps follow the credits.
+
+Scope: Antarctica (Natural Earth Antarctica) plus French Southern and
+Antarctic Lands, Heard Island and McDonald Islands and South Georgia and
+the South Sandwich Islands (Natural Earth Seven seas, sub-Antarctic) = 4.
+Antarctica is NOT a country: no capital, no admin-1 regions (Natural Earth
+carries only itself — none faked), no official flag. It wears the True
+South proposed flag (File:True South Antarctic Flag.svg, CC0) labelled
+proposed/unofficial in-world; the Antarctic Treaty emblem flag is also
+public domain on Commons. Seven territorial claims (Argentina, Australia,
+Chile, France, New Zealand, Norway, United Kingdom) are frozen under the
+Antarctic Treaty (1959) — named in-world, never drawn as sovereignty.
+Research stations: 30 real stations/bases from the GeoNames register
+(CC BY 4.0) plotted at their true places, labelled a register subset, not
+every station on the continent. Heard Island and McDonald Islands has no
+own flag (P41 gives Australia) — tint + label, nothing faked.
+
+#### Antarctica
+- antarctica/aq.png — File:True South Antarctic Flag.svg (Original: True South Flag Vector: Federalwafer) — CC0 — https://commons.wikimedia.org/wiki/File:True_South_Antarctic_Flag.svg
+
+#### French Southern and Antarctic Lands
+- antarctica/tf.png — File:Flag of the French Southern and Antarctic Lands.svg (Académie de Grenoble) — Public domain — https://commons.wikimedia.org/wiki/File:Flag_of_the_French_Southern_and_Antarctic_Lands.svg
+
+#### South Georgia and the South Sandwich Islands
+- antarctica/gs-south-georgia-and-the-south-sandwich-islands.png — File:Flag of South Georgia and the South Sandwich Islands.svg — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_South_Georgia_and_the_South_Sandwich_Islands.svg
+- antarctica/gs.png — File:Flag of South Georgia and the South Sandwich Islands.svg — CC0 — https://commons.wikimedia.org/wiki/File:Flag_of_South_Georgia_and_the_South_Sandwich_Islands.svg
+
+#### Honest flag gaps — Antarctica (4) (country tint + label in-world)
+
+- French Southern and Antarctic Lands: Archipel des Crozet (no-flag-found), Archipel des Kerguelen (no-flag-found), Iles Eparses de l'ocean Indien (no-flag-found), Iles Saint-Paul et Nouvelle-Amsterdam (no-flag-found)
+- Heard Island and McDonald Islands: Heard Island and McDonald Islands (licence-not-verified), Heard Island and McDonald Islands (no-flag-found)
+
+## Master World completeness audit (Dec 26, 2026) — all Natural Earth admin-0 accounted
+
+Natural Earth admin-0 extract: 258 features. Layered in Master World JSON:
+251 (Americas 49 + Europe 51 + Africa 58 + Asia 61 + Oceania 28 +
+Antarctica 4). Built separately: Canada + United States (13 province/
+territory flags + 51 state/DC flags). Named exclusions (5, indeterminate/
+lease features, not countries): Guantanamo Bay Naval Base (lease inside
+Cuba), Brazilian Island, Southern Patagonian Ice Field, Bajo Nuevo Bank,
+Serranilla Bank. 251 + 2 + 5 = 258 — every feature accounted, no duplicates.
+
+Totals: 253 countries/territories built (251 JSON + Canada + USA);
+240 wearing one verified actual flag (Antarctica's True South proposed flag
+counted as licence-verified CC0 and labelled proposed/unofficial); 13
+no-own/unified-flag features tint + label, named (Bir Tawil; UN Buffer Zone,
+Scarborough, Siachen, Spratly, Akrotiri, Dhekelia, Australian Indian Ocean
+Territories; Coral Sea Islands, Ashmore and Cartier Islands, Clipperton,
+US Minor Outlying Islands; Heard Island and McDonald Islands).
+Admin-1 regions: 4,581 (4,517 JSON + 13 Canada + 51 USA); 2,157 wearing
+verified actual flags; 2,424 honest tint + label gaps, named per batch
+above. Antarctica has 0 admin-1 by design (not a country) + 30 register
+research stations. French Guiana/Guadeloupe/Martinique/Bonaire remain
+absent from the Natural Earth admin-0 extract (named gap since batch 1;
+France overseas departments are inside the France layer at true places).

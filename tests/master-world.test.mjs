@@ -20,7 +20,7 @@ for (const name of ['North America', 'South America', 'Africa', 'Europe', 'Asia'
   ok(CONTINENTS.some((c) => c.name === name), `${name} placed`);
 }
 ok(CONTINENTS.find((c) => c.id === 'north-america').status === 'mastered', 'North America mastered');
-ok(CONTINENTS.filter((c) => c.status === 'placed').length === 2, 'others honestly placed, not faked built (Europe+Africa+Asia built)');
+ok(CONTINENTS.filter((c) => c.status === 'placed').length === 0, 'every continent mastered (final batch 5)');
 
 // All 13 provinces/territories fitted, each with its built world.
 ok(CANADA_PROVINCES.length === 13, '13 provinces and territories');
@@ -106,9 +106,9 @@ ok(comp.includes('paintFlag') && comp.includes('CANADA_OUTLINE'),
 ok(!comp.includes('flag-inspired') && !comp.includes('mapleMotif'),
   'inspired motif retired, real flags only');
 ok(!comp.includes('radial-gradient'), 'plain orbs: no gradient/glow');
-ok(comp.includes('The Americas'), 'Americas header');
-ok(comp.includes('awaiting R.E.M. build'), 'other continents awaiting label');
-ok(comp.includes('Other continents are registered'), 'honest registered-rest copy');
+ok(comp.includes('Every continent'), 'every-continent header');
+ok(comp.includes('not a country — Treaty continent'), 'Antarctica honest label');
+ok(comp.includes('Antarctica is not a country'), 'honest Antarctica copy');
 ok(comp.includes('pinchRef'), 'Free Roam pinch zoom wired');
 ok(comp.includes('modeAllowsPick(travelMode)'), 'pick gated to Navigation');
 
