@@ -14,6 +14,7 @@ import { AresBackdrop, AresButton, AresIcon, AresHeader, AresLoader, AresEmpty, 
 // WAVE 3 — the champion is a selectable roster rival (decision
 // D5): pick chain in lib/colosseum/champion.js, Hulk by default.
 import CharacterToken from '@/components/characters/CharacterToken';
+import ControlsCore from '@/components/world/ControlsCore';
 import { getEmbodiment, listEmbodiments, resolveSurfaceCharacterId } from '@/lib/characters/embodiment';
 import {
   DEFAULT_CHAMPION_ID, chooseChampionCharacterId, resolveChampionCharacterId,
@@ -81,6 +82,7 @@ export default function ColosseumPage() {
   }, [roomBoard, result, playerName]);
   // WAVE 3: the reigning champion rival (D5 — Hulk until chosen).
   const [championId, setChampionId] = useState(DEFAULT_CHAMPION_ID);
+  const [playerCharId, setPlayerCharId] = useState(null);
   const [championOpen, setChampionOpen] = useState(false);
 
   useEffect(() => {
@@ -275,7 +277,7 @@ export default function ColosseumPage() {
           </div>
           <p className="text-white/60 text-center mt-2 mb-8">
             Sixty seconds in the pit. Fighters from the character list pour
-            through the gates — tap them to strike them down. Chain kills
+            through the gates — move with the joystick and strike with ATTACK (or tap a fighter). Chain kills
             for combos, finish the wounded for double glory.
           </p>
 
@@ -433,40 +435,35 @@ export default function ColosseumPage() {
       {screen === 'game' && g && (
         <div className="relative flex-1 flex flex-col">
           <div className="absolute inset-0">
-            <Pit game={g} snap={snap || g.snapshot()} championId={championId} playerCharacterId={resolveSurfaceCharacterId('colosseum')} />
+            <Pit game={g} snap={snap || g.snapshot()} championId={championId} playerCharacterId={playerCharId || resolveSurfaceCharacterId('colosseum')} />
           </div>
 
-          {/* HUD */}
-          <div className="absolute top-0 left-0 right-0 p-3 flex items-start justify-between pointer-events-none">
-            <div className="bg-black/50 rounded-2xl px-4 py-2 backdrop-blur">
-              <div className="text-2xl font-black text-amber-300">{(snap?.score ?? 0).toLocaleString()}</div>
-              <div className="text-[10px] tracking-widest text-white/50">GLORY</div>
+          {/* HUD — plain circle orbs/pills, no rectangles, clear
+              of the universal columns and the top-centre STATS
+              panel (Dec 26 screenshot: only timer/hearts/STATS/
+              sound/pause showed, overlapping). Glory+time stack
+              left under the top row; hearts/sound/pause right
+              column below INFO, above PACK. */}
+          <div className="absolute left-[14px] top-[118px] flex flex-col gap-2 pointer-events-none z-20">
+            <div className="w-14 h-14 rounded-full bg-black/55 backdrop-blur border border-amber-300/70 flex flex-col items-center justify-center">
+              <span className="text-sm font-black text-amber-300 leading-none">{(snap?.score ?? 0).toLocaleString()}</span>
+              <span className="text-[7px] tracking-widest text-white/60">GLORY</span>
             </div>
-            <div className="bg-black/50 rounded-2xl px-4 py-2 backdrop-blur text-center">
-              <div className="text-2xl font-black">{fmtTime(snap?.timeLeft ?? ROUND_SECONDS)}</div>
-              <div className="text-[10px] tracking-widest text-white/50">TIME</div>
+            <div className="w-14 h-14 rounded-full bg-black/55 backdrop-blur border border-white/40 flex flex-col items-center justify-center">
+              <span className="text-base font-black leading-none">{fmtTime(snap?.timeLeft ?? ROUND_SECONDS)}</span>
+              <span className="text-[7px] tracking-widest text-white/60">TIME</span>
             </div>
-            <div className="flex flex-col gap-2 items-end">
-              <div className="bg-black/50 rounded-2xl px-3 py-2 backdrop-blur text-lg">
-                {'❤️'.repeat(snap?.hearts ?? 3)}{'🖤'.repeat(Math.max(0, 3 - (snap?.hearts ?? 3)))}
-              </div>
-              <div className="flex gap-2 pointer-events-auto">
-                <button
-                  onClick={() => setMuted((m) => !m)}
-                  className="w-11 h-11 rounded-full bg-black/50 backdrop-blur text-zinc-200 flex items-center justify-center border border-zinc-700"
-                  aria-label={muted ? 'Unmute' : 'Mute'}
-                >
-                  <AresIcon name={muted ? 'mute' : 'sound'} className="h-5 w-5" />
-                </button>
-                <button
-                  onClick={() => g.togglePause()}
-                  className="w-11 h-11 rounded-full bg-black/50 backdrop-blur text-zinc-200 flex items-center justify-center border border-zinc-700"
-                  aria-label="Pause"
-                >
-                  <AresIcon name="pause" className="h-5 w-5" />
-                </button>
-              </div>
+          </div>
+          <div className="absolute right-[14px] top-[80px] flex flex-col gap-2 items-center z-20">
+            <div className="h-11 px-2 rounded-full bg-black/55 backdrop-blur border border-white/25 flex items-center text-sm pointer-events-none">
+              {'❤️'.repeat(snap?.hearts ?? 3)}{'🖤'.repeat(Math.max(0, 3 - (snap?.hearts ?? 3)))}
             </div>
+            <button onClick={() => setMuted((m) => !m)} className="w-11 h-11 rounded-full bg-black/55 backdrop-blur text-zinc-200 flex items-center justify-center border border-zinc-500" aria-label={muted ? 'Unmute' : 'Mute'}>
+              <AresIcon name={muted ? 'mute' : 'sound'} className="h-5 w-5" />
+            </button>
+            <button onClick={() => g.togglePause()} className="w-11 h-11 rounded-full bg-black/55 backdrop-blur text-zinc-200 flex items-center justify-center border border-zinc-500" aria-label="Pause">
+              <AresIcon name="pause" className="h-5 w-5" />
+            </button>
           </div>
 
           {/* combo badge */}
@@ -494,11 +491,11 @@ export default function ColosseumPage() {
           )}
 
           {/* injector */}
-          <div className="absolute bottom-6 right-4">
+          <div className="absolute bottom-[96px] right-[98px] z-20">
             <button
               onClick={() => g.inject()}
               disabled={!(snap?.injectorReady)}
-              className={`w-20 h-20 rounded-full font-black text-xs tracking-wide border-2 flex flex-col items-center justify-center gap-0.5 ${
+              className={`w-14 h-14 rounded-full font-black text-xs tracking-wide border-2 flex flex-col items-center justify-center gap-0.5 ${
                 snap?.injectorReady
                   ? 'bg-teal-500 border-teal-200 text-black animate-pulse active:scale-95'
                   : 'bg-black/50 border-white/20 text-white/50'
@@ -508,6 +505,22 @@ export default function ColosseumPage() {
               <span>{snap?.injector ?? 0}/{INJECTOR_MAX}</span>
             </button>
           </div>
+
+          {/* Universal fighting controls (Dec 26): joystick moves
+              the gladiator, ATTACK strikes nearest, JUMP hops,
+              CHARACTER orb picks the fighter. Plain circle orbs. */}
+          {!result && !snap?.paused && (
+            <ControlsCore
+              world="colosseum"
+              accent="#f59e0b"
+              fireLabel="ATTACK"
+              onMove={(x, y) => g.setMove(x, y)}
+              onJump={() => g.jump()}
+              onFire={() => g.attackNearest()}
+              onCharacterPick={(id) => setPlayerCharId(id)}
+              hint="Joystick moves · ATTACK strikes · tap a fighter to strike"
+            />
+          )}
 
           {/* popups */}
           {popups.map((p) => (

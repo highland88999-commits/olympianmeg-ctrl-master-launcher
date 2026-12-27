@@ -384,21 +384,22 @@ function Fighter({ mats, x, z, color, scale = 1, staggered, hitFlash, enraged, o
   );
 }
 
-function PlayerFigure({ mats, characterId = null }) {
+function PlayerFigure({ mats, characterId = null, player = null }) {
   const ref = useRef();
   const [embReady, setEmbReady] = useState(false);
   const embHost = useMemo(() => new THREE.Group(), []);
   const embPose = useRef('idle');
   useEffect(() => { setEmbReady(false); }, [characterId]);
-  useFrame(({ clock }) => {
-    const t = clock.getElapsedTime();
-    if (ref.current) {
-      ref.current.position.y = Math.sin(t * 2.2) * 0.1;
-      ref.current.rotation.y = Math.sin(t * 0.45) * 0.7;
-    }
-  });
+  // Joystick body (Dec 26): position/heading from the game,
+  // walk pose + arm swing while moving, punch on ATTACK, hop
+  // arc on JUMP, head toward heading (lookYaw 0 = facing travel).
+  const pl = player || { x: 0, z: 0, heading: 0, moving: false, jumping: false, jumpT: 0, attackT: 0 };
+  embPose.current = pl.attackT > 0
+    ? { pose: 'punch', ctx: { actionT: 0.32 - pl.attackT, actionDur: 0.32, lookYaw: 0 } }
+    : { pose: pl.moving && !pl.jumping ? 'walk' : 'idle', ctx: { speed: pl.moving ? 4.2 : 0, lookYaw: 0, weaponHeld: true } };
+  const hop = pl.jumping ? Math.sin((1 - pl.jumpT / 0.55) * Math.PI) * 1.6 : 0;
   return (
-    <group ref={ref} position={[0, 0, 0]}>
+    <group ref={ref} position={[pl.x, hop, pl.z]} rotation-y={-pl.heading}>
       <mesh material={mats.goldGlow} rotation-x={-Math.PI / 2} position={[0, 0.14, 0]}>
         <ringGeometry args={[1.7, 2.05, 40]} />
       </mesh>
@@ -500,13 +501,14 @@ function Scene({ game, snap, championId = null, playerCharacterId = null }) {
       height.current + Math.sin(t * 0.4) * 1.2,
       Math.cos(angle.current) * radius.current
     );
-    camera.lookAt(0, 3.5, 0);
+    const pl = game.player || { x: 0, z: 0 };
+    camera.lookAt(pl.x * 0.55, 3.5, pl.z * 0.55);
   });
 
   return (
     <>
       <Arena mats={mats} />
-      <PlayerFigure mats={mats} characterId={playerCharacterId} />
+      <PlayerFigure mats={mats} characterId={playerCharacterId} player={snap.player} />
       {snap.enemies.map((e) => (
         <Fighter
           key={e.id}

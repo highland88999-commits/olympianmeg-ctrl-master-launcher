@@ -93,6 +93,7 @@ export default function ControlsCore({
   hideCharacterPicker = false,
   hideStreamingDrones = false,
   columnBottom,
+  fireLabel = 'FIRE',
   joystickBg = undefined,
   topOffsetPx = 0,
   children,
@@ -275,8 +276,8 @@ export default function ControlsCore({
       )}
       {slots.includes('fire') && (
         <div {...dock.bind('fire', { onPointerDown: () => onFire() })} style={{ ...dock.styleFor('fire', home.fire), pointerEvents: 'auto' }}>
-          <OrbButton fn="fire" accent={config.accent} size={ORB_SIZE} ariaLabel="Fire weapon">
-            <OrbLabel>FIRE</OrbLabel>
+          <OrbButton fn="fire" accent={config.accent} size={ORB_SIZE} ariaLabel={fireLabel === 'ATTACK' ? 'Attack' : 'Fire weapon'}>
+            <OrbLabel>{fireLabel}</OrbLabel>
           </OrbButton>
         </div>
       )}
@@ -389,9 +390,9 @@ export default function ControlsCore({
           style={{
             // Between the orb columns: clear of MESSAGE/DIRECTORY/
             // CHARACTER (left 14..70) and INFO/PACK (right column).
-            position: 'absolute', left: 84, top: 118 + topOffsetPx, zIndex: 11,
+            position: 'absolute', left: 84, top: 182 + topOffsetPx, zIndex: 11,
             width: 'min(320px, calc(100% - 180px))',
-            maxHeight: 'calc(100dvh - 240px)', overflowY: 'auto',
+            maxHeight: 'calc(100dvh - 302px)', overflowY: 'auto',
             background: 'rgba(2,12,20,0.92)', border: `1px solid ${config.accent}`,
             borderRadius: 14, padding: '12px 14px', fontSize: 13, lineHeight: 1.55,
             color: '#eef2f6', pointerEvents: 'auto',

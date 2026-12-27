@@ -58,6 +58,17 @@ export default function VitalsHud() {
   // every world, so the stats panel wears it everywhere.
   const aura = auraFor(useElementalAttunement());
   const [powerups, setPowerups] = useState(null);
+  const [panelOpen, setPanelOpen] = useState(false);
+  useEffect(() => {
+    const sources = new Set();
+    const onPanel = (e) => {
+      const src = (e.detail && e.detail.source) || 'panel';
+      if (e.detail && e.detail.open) sources.add(src); else sources.delete(src);
+      setPanelOpen(sources.size > 0);
+    };
+    window.addEventListener('olympus:panel-open', onPanel);
+    return () => window.removeEventListener('olympus:panel-open', onPanel);
+  }, []);
   const [weapon, setWeapon] = useState(null);
   const [heat, setHeat] = useState({ window: 0, stars: 0 });
   // Stats minimizable orb (Merlin Dec 21 2026): minimized = plain
@@ -107,7 +118,7 @@ export default function VitalsHud() {
     return () => clearInterval(id);
   }, [hidden]);
 
-  if (hidden) return null;
+  if (hidden || panelOpen) return null; // panels own the screen; stats never paint over them (Dec 26 footage)
   const s = vitalsSummary(vitals);
   if (statsMinimized) {
     return (
@@ -137,7 +148,7 @@ export default function VitalsHud() {
       {/* Kill/soul heat ABOVE the stats, centred (Merlin Dec 21):
           stars (500-kill cycle) + Fury window count /40. */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-        <div style={{ flex: 1, fontSize: 9, fontWeight: 900, letterSpacing: 1, textAlign: 'center', color: heat.window >= 40 ? '#ff5a1e' : '#ffb37a', textShadow: '0 1px 2px #000' }}>
+        <div style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 9, fontWeight: 900, letterSpacing: 1, textAlign: 'center', color: heat.window >= 40 ? '#ff5a1e' : '#ffb37a', textShadow: '0 1px 2px #000' }}>
           {'★'.repeat(heat.stars)}{'☆'.repeat(Math.max(0, 5 - heat.stars))} SOUL HEAT {heat.window}/40
         </div>
         <OrbButton accent="#8cc8ff" size={36} ariaLabel="Minimize stats to orb" onClick={toggleStats}>

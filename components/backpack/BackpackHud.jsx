@@ -154,6 +154,10 @@ function weaponLine(entry) {
 export default function BackpackHud({ realm, realmLabel, combatApplies = false, displayNote = null, docked = false, homeFractions = null, headerDeadSpaceMinimize = false, onDinoSummon = null, onDinoRecall = null, onEggHatch = null, onRingWear = null, activeRingId = null, onOpenChange = null }) {
   const record = useBackpack();
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    try { window.dispatchEvent(new CustomEvent('olympus:panel-open', { detail: { source: 'backpack', open } })); } catch {}
+    return () => { try { window.dispatchEvent(new CustomEvent('olympus:panel-open', { detail: { source: 'backpack', open: false } })); } catch {} };
+  }, [open]);
   // The host stands its own HUD down while the panel owns the
   // screen (Merlin, Dec 15, 2026: action orbs painted over the
   // panel because the panel's z-index lived inside the trigger

@@ -1929,13 +1929,29 @@ export default function NexusEngine({
                 // forward, backpack to camera, whole arc + landing.
                 const cvStrike = combatVisualRef ? combatVisualRef.current : null;
                 const strikeAge = cvStrike && cvStrike.strikeAt ? Date.now() - cvStrike.strikeAt : 1e9;
-                if (strikeAge < 320 && animState === 'FREE_ROAM') {
+                // Firearms recoil, they do not punch (Dec 26: arm/gun
+                // move only in recoil) — gun strikes take the
+                // walk/idle + recoil path below.
+                const gunStrike = cvStrike && (cvStrike.weaponClass === 'firearm' || cvStrike.weaponClass === 'native');
+                if (strikeAge < 320 && animState === 'FREE_ROAM' && !gunStrike) {
                     // The model's own arm/leg strikes — single
                     // aligned pair, no cheater arms.
                     const isLeg = cvStrike.limb && cvStrike.limb.includes('leg');
                     selfHandle.update(isLeg ? 'kick' : 'punch', dt, state.clock.elapsedTime, { actionT: strikeAge / 1000, actionDur: 0.32 });
                 } else {
-                    selfHandle.update(hopRef.current.y > 0.05 ? 'idle' : selfMoving ? 'walk' : 'idle', dt, state.clock.elapsedTime, { moveDir: walkModeRef.current === 'backpedal' ? -1 : 1 });
+                    { const cvM = combatVisualRef ? combatVisualRef.current : null;
+                      const strikeAge = cvM && cvM.strikeAt ? (Date.now() - cvM.strikeAt) / 1000 : 99;
+                      const firearm = cvM && (cvM.weaponClass === 'firearm' || cvM.weaponClass === 'native');
+                      let lookRel = camCurrentRef.current.yaw - headingRef.current;
+                      lookRel = Math.atan2(Math.sin(lookRel), Math.cos(lookRel));
+                      selfHandle.update(hopRef.current.y > 0.05 ? 'idle' : selfMoving ? 'walk' : 'idle', dt, state.clock.elapsedTime, {
+                        moveDir: walkModeRef.current === 'backpedal' ? -1 : 1,
+                        speed: selfMoving ? 4.2 : 0,
+                        lookYaw: lookRel,
+                        lookPitch: camCurrentRef.current.pitch || 0,
+                        weaponHeld: !!(cvM && cvM.on && cvM.weaponClass && cvM.weaponClass !== 'unarmed'),
+                        recoil: firearm && strikeAge < 0.22 ? Math.sin((strikeAge / 0.22) * Math.PI) : 0,
+                      }); }
                 }
             }
 

@@ -46,6 +46,10 @@ import { isCharacterId } from '@/lib/characters/roster';
 
 export default function CharacterPicker({ surface, onPick, accent = '#ffffff', style, embedded = false, variant = 'panel' }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    try { window.dispatchEvent(new CustomEvent('olympus:panel-open', { detail: { source: 'character', open } })); } catch {}
+    return () => { try { window.dispatchEvent(new CustomEvent('olympus:panel-open', { detail: { source: 'character', open: false } })); } catch {} };
+  }, [open]);
   const [overrideId, setOverrideId] = useState(null);
   const [profileId, setProfileId] = useState(null);
   const [effectiveId, setEffectiveId] = useState(null);
@@ -218,10 +222,10 @@ export default function CharacterPicker({ surface, onPick, accent = '#ffffff', s
             // roster grid below is exactly 3 smaller columns
             // (Merlin Dec 26) fitting between the side orbs
             // with no overlap instead of 2 big columns.
-            position: 'fixed', left: '50%', top: 118,
+            position: 'fixed', left: '50%', top: 182,
             transform: 'translateX(-50%)', zIndex: 9000,
             width: 'min(360px, calc(100vw - 168px))',
-            maxHeight: 'calc(100dvh - 238px)', overflowY: 'auto',
+            maxHeight: 'calc(100dvh - 302px)', overflowY: 'auto',
             overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch',
             background: 'rgba(8,9,13,0.97)', border: `1px solid ${border}`,
             borderRadius: 16, padding: 12,
@@ -272,6 +276,15 @@ export default function CharacterPicker({ surface, onPick, accent = '#ffffff', s
                 {displayEmb.name} {'\u00b7'} {displayEmb.agent.voice}
                 {displayEmb.agent.silent ? ' \u00b7 never speaks' : ` \u00b7 humor ${Math.round(displayEmb.agent.humor * 100)}%`}
               </span>
+              {displayEmb.agent.profile && (
+                <span style={{ display: 'block', fontSize: 11, lineHeight: 1.45, color: 'rgba(255,255,255,0.78)', marginTop: 6 }}>
+                  {['habits','fears','loyalties','humour','speech','fight','flee','help'].map((k) => (
+                    <span key={k} style={{ display: 'block' }}>
+                      <b style={{ color: accent, textTransform: 'capitalize' }}>{k}:</b> {displayEmb.agent.profile[k]}
+                    </span>
+                  ))}
+                </span>
+              )}
               <span style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
                 {displayEmb.agent.skills.map((sk) => (
                   <span key={sk.name} style={{

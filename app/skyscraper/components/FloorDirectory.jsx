@@ -373,42 +373,42 @@ export default function FloorDirectory({
             <OrbButton fn="home" accent="#ffaa00" size={46} ariaLabel="Ride elevator to Ground"
             onClick={() => onRideFloor(0)}>
           </OrbButton>
-            <span style={{ ...wrapWord, fontSize: 8, fontWeight: 900, letterSpacing: '.04em', whiteSpace: 'nowrap' }}>GROUND</span>
+            <span style={{ ...wrapWord, fontSize: 7, fontWeight: 900, letterSpacing: 0, whiteSpace: 'nowrap', maxWidth: 46, overflow: 'hidden', textAlign: 'center' }}>GROUND</span>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, width: 46 }}>
             <OrbButton fn="back-to-hub" accent="#ff8c3a" size={46} ariaLabel="Go to the Hub"
             onClick={() => window.location.assign('/hub')}>
             
           </OrbButton>
-            <span style={{ ...wrapWord, fontSize: 8, fontWeight: 900, letterSpacing: '.04em', whiteSpace: 'nowrap' }}>HUB</span>
+            <span style={{ ...wrapWord, fontSize: 7, fontWeight: 900, letterSpacing: 0, whiteSpace: 'nowrap', maxWidth: 46, overflow: 'hidden', textAlign: 'center' }}>HUB</span>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, width: 46 }}>
             <OrbButton art="/concourse-icons/portals.webp" accent="#7ee0a3" size={46} ariaLabel="Open the Concourse"
             onClick={() => { onClose(); window.dispatchEvent(new CustomEvent('olympus:concourse-menu', { detail: { action: 'menu' } })); }}>
             
           </OrbButton>
-            <span style={{ ...wrapWord, fontSize: 8, fontWeight: 900, letterSpacing: '.04em', whiteSpace: 'nowrap' }}>CONCOURSE</span>
+            <span style={{ ...wrapWord, fontSize: 7, fontWeight: 900, letterSpacing: 0, whiteSpace: 'nowrap', maxWidth: 46, overflow: 'hidden', textAlign: 'center' }}>CONCOURSE</span>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, width: 46 }}>
             <OrbButton art="/concourse-icons/radio.webp" accent="#38bdf8" size={46} ariaLabel="In-game music"
             onClick={() => { onClose(); window.dispatchEvent(new CustomEvent('olympus:concourse-menu', { detail: { action: 'radio' } })); }}>
             
           </OrbButton>
-            <span style={{ ...wrapWord, fontSize: 8, fontWeight: 900, letterSpacing: '.04em', whiteSpace: 'nowrap' }}>MUSIC</span>
+            <span style={{ ...wrapWord, fontSize: 7, fontWeight: 900, letterSpacing: 0, whiteSpace: 'nowrap', maxWidth: 46, overflow: 'hidden', textAlign: 'center' }}>MUSIC</span>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, width: 46 }}>
             <OrbButton art="/concourse-icons/settings.webp" accent="#c4b5fd" size={46} ariaLabel="Settings"
             onClick={() => { onClose(); window.dispatchEvent(new CustomEvent('olympus:concourse-menu', { detail: { action: 'settings' } })); }}>
             
           </OrbButton>
-            <span style={{ ...wrapWord, fontSize: 8, fontWeight: 900, letterSpacing: '.04em', whiteSpace: 'nowrap' }}>SETTINGS</span>
+            <span style={{ ...wrapWord, fontSize: 7, fontWeight: 900, letterSpacing: 0, whiteSpace: 'nowrap', maxWidth: 46, overflow: 'hidden', textAlign: 'center' }}>SETTINGS</span>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, width: 46 }}>
             <OrbButton art="/flags/canada.png" accent="#ff453a" size={46} ariaLabel="Go to Master World"
             onClick={() => window.location.assign('/rem/master-world')}>
             
           </OrbButton>
-            <span style={{ ...wrapWord, fontSize: 8, fontWeight: 900, letterSpacing: '.04em', whiteSpace: 'nowrap' }}>MASTER</span>
+            <span style={{ ...wrapWord, fontSize: 7, fontWeight: 900, letterSpacing: 0, whiteSpace: 'nowrap', maxWidth: 46, overflow: 'hidden', textAlign: 'center' }}>MASTER</span>
           </div>
         </div>
       </div>
