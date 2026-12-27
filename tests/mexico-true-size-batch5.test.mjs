@@ -159,12 +159,13 @@ const mx = americas.countries.find((c) => c.iso2 === 'MX');
 ok(mx.admin1.length === 32, 'Mexico 32 federal entities in Master World');
 const built = mx.admin1.filter((a) => a.route);
 assert.deepStrictEqual(built.map((a) => a.slug).sort(),
-  ['aguascalientes', 'baja-california', 'baja-california-sur', 'chiapas',
-   'chihuahua', 'coahuila', 'colima', 'distrito-federal', 'durango',
-   'guanajuato', 'guerrero', 'hidalgo', 'jalisco', 'mexico', 'michoacan',
-   'morelos', 'nayarit', 'nuevo-leon', 'oaxaca', 'puebla', 'queretaro',
-   'san-luis-potosi', 'sinaloa', 'sonora', 'tamaulipas', 'tlaxcala',
-   'veracruz', 'zacatecas']);
+  ['aguascalientes', 'baja-california', 'baja-california-sur', 'campeche',
+   'chiapas', 'chihuahua', 'coahuila', 'colima', 'distrito-federal',
+   'durango', 'guanajuato', 'guerrero', 'hidalgo', 'jalisco', 'mexico',
+   'michoacan', 'morelos', 'nayarit', 'nuevo-leon', 'oaxaca', 'puebla',
+   'queretaro', 'quintana-roo', 'san-luis-potosi', 'sinaloa', 'sonora',
+   'tabasco', 'tamaulipas', 'tlaxcala', 'veracruz', 'yucatan',
+   'zacatecas']);
 checks++;
 for (const a of mx.admin1) {
   if (a.route) ok(a.route === `/${a.slug}` && a.spawn, `${a.slug} ENTER route + spawn`);
@@ -186,10 +187,11 @@ for (const [q, slug] of [['Aguascalientes', 'mx-aguascalientes'],
   ok(hit && hit.route === `/${slug.slice(3)}`
     && hit.detail.includes('ENTER'), `Master World search ${q} -> ENTER`);
 }
-// Unbuilt entity stays flag + register, no ENTER in search.
+// Batch 9 built the last four: Mexico complete, ENTER in search.
 const tab = searchMasterWorld('Tabasco', americas.countries)
   .find((r) => r.slug === 'mx-tabasco');
-ok(tab && !tab.route, 'Tabasco unbuilt: search carries no dead ENTER');
+ok(tab && tab.route === '/tabasco',
+  'Tabasco built (batch 9): Mexico complete 32/32, ENTER in search');
 // Estado de México flag gap stays honest (no faked flag).
 const edomex = mx.admin1.find((a) => a.slug === 'mexico');
 ok(edomex && !edomex.flag && edomex.flagStatus === 'no-flag-found',
