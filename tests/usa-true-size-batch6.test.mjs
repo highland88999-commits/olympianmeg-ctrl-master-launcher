@@ -137,13 +137,15 @@ for (const { D, slug, spawn, plotted, registered, peak, lake, airport, runway, s
 
 // Master World ENTER: only built states carry a route.
 assert.deepStrictEqual(Object.keys(BUILT_STATE_WORLDS).sort(),
-  ['alabama', 'arizona', 'arkansas', 'california', 'colorado', 'delaware',
-   'district-of-columbia', 'florida', 'georgia', 'idaho', 'illinois', 'indiana',
-   'iowa', 'kansas', 'kentucky', 'louisiana', 'maryland', 'michigan', 'minnesota',
-   'mississippi', 'missouri', 'montana', 'nebraska', 'nevada', 'new-jersey',
-   'new-mexico', 'north-carolina', 'north-dakota', 'ohio', 'oklahoma', 'oregon',
-   'pennsylvania', 'south-carolina', 'south-dakota', 'tennessee', 'texas', 'utah',
-   'virginia', 'washington', 'west-virginia', 'wisconsin', 'wyoming']);
+  ['alabama', 'arizona', 'arkansas', 'california', 'colorado', 'connecticut',
+   'delaware', 'district-of-columbia', 'florida', 'georgia', 'idaho', 'illinois',
+   'indiana', 'iowa', 'kansas', 'kentucky', 'louisiana', 'maryland',
+   'massachusetts', 'michigan', 'minnesota', 'mississippi', 'missouri',
+   'montana', 'nebraska', 'nevada', 'new-jersey', 'new-mexico', 'new-york',
+   'north-carolina', 'north-dakota', 'ohio', 'oklahoma', 'oregon',
+   'pennsylvania', 'rhode-island', 'south-carolina', 'south-dakota',
+   'tennessee', 'texas', 'utah', 'vermont', 'virginia', 'washington',
+   'west-virginia', 'wisconsin', 'wyoming']);
 checks++;
 for (const st of USA_STATES) {
   if (BUILT_STATE_WORLDS[st.slug]) {
@@ -162,8 +164,8 @@ ok(stateAt(34.7465, -92.2896)?.slug === 'arkansas'
   && stateAt(34.7465, -92.2896).route === '/arkansas', 'Arkansas built in batch 6');
 ok(stateAt(29.9511, -90.0715)?.slug === 'louisiana'
   && stateAt(29.9511, -90.0715).route === '/louisiana', 'Louisiana built in batch 6');
-ok(stateAt(42.6526, -73.7562)?.slug === 'new-york'
-  && !stateAt(42.6526, -73.7562).route, 'New York flag-only until its batch');
+ok(stateAt(43.2081, -71.5376)?.slug === 'new-hampshire'
+  && !stateAt(43.2081, -71.5376).route, 'New Hampshire flag-only until its batch');
 for (const [q, slug] of [['Minnesota', 'minnesota'], ['Iowa', 'iowa'],
   ['Missouri', 'missouri'], ['Arkansas', 'arkansas'],
   ['Louisiana', 'louisiana'], ['Minneapolis', 'minnesota'],
