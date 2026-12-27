@@ -1,0 +1,184 @@
+// tests/mexico-true-size-batch6.test.mjs — Master World Mexico
+// batch 6 (Dec 27 2026): Colima / Michoacán / Guerrero
+// true-size worlds, sixth contiguous batch of the 32
+// federal entities, Layers 0-10 + Airports + register, same stack
+// as Canada provinces / USA states; data sources adapted honestly
+// (GeoNames register, OpenStreetMap roads/rail, OurAirports);
+// ENTER from Master World Mexico; Canada/USA unbroken. Colima
+// includes the Revillagigedo islands (Socorro/San Benedicto
+// modelled; Clarión beyond the simplified outline, named honest
+// in INFO). Guerrero rail is only 22 km clipped northern-corridor
+// track — honest small, no Acapulco line invented.
+import assert from 'node:assert';
+import fs from 'node:fs';
+import { COL_TRUE_SIZE } from '../lib/colima/true-size.js';
+import { MIC_TRUE_SIZE } from '../lib/michoacan/true-size.js';
+import { GRO_TRUE_SIZE } from '../lib/guerrero/true-size.js';
+import { ON_TRUE_SIZE } from '../lib/ontario/true-size.js';
+import {
+  searchMasterWorld, admin1At, BUILT_STATE_WORLDS,
+} from '../lib/master-world/world.js';
+import { searchDirectory } from '../lib/skyscraper/tower-directory.js';
+import { UNIVERSAL_REALM_ROUTES } from '../lib/world/universal-controls.js';
+
+let checks = 0;
+const ok = (cond, msg) => { assert.ok(cond, msg); checks++; };
+
+const STATES = [
+  { D: COL_TRUE_SIZE, slug: 'colima', spawn: 'Colima',
+    plotted: 141, registered: 1785, peak: [19.44, -103.62, 3600],
+    lake: [19.05, -104.07, 'Laguna de Cuyutlán'], airport: 'CLQ', runway: 2300,
+    stations: 12, seats: 9, minRoutes: 90, minRoadKm: 1100, minRailKm: 240,
+    trains: 2 },
+  { D: MIC_TRUE_SIZE, slug: 'michoacan', spawn: 'Morelia',
+    plotted: 2491, registered: 16346, peak: [19.417, -102.317, 3700],
+    lake: [19.58, -101.65, 'Lago de Pátzcuaro'],
+    airport: 'MLM', runway: 3400,
+    stations: 12, seats: 90, minRoutes: 260, minRoadKm: 5700, minRailKm: 780,
+    trains: 4 },
+  { D: GRO_TRUE_SIZE, slug: 'guerrero', spawn: 'Chilpancingo',
+    plotted: 2534, registered: 9981, peak: [17.467, -100.133, 3400],
+    lake: [17.00, -100.05, 'Laguna de Coyuca'], airport: 'ACA', runway: 3302,
+    stations: 12, seats: 60, minRoutes: 210, minRoadKm: 4300, minRailKm: 20,
+    trains: 1 },
+];
+
+for (const { D, slug, spawn, plotted, registered, peak, lake, airport,
+  runway, stations, seats, minRoutes, minRoadKm, minRailKm, trains } of STATES) {
+  ok(D.slug === slug && D.country === 'Mexico', `${slug} identity`);
+  ok(D.regionKind === 'state' && D.registerNoun === 'places', `${slug} generic fields`);
+  ok(D.flag === `/flags/americas/mx-${slug}.png`, `${slug} actual flag`);
+  ok(fs.existsSync(`public/flags/americas/mx-${slug}.png`), `${slug} flag file exists`);
+  ok(D.spawnPlace === spawn && D.placeByName(spawn), `${slug} spawn ${spawn}`);
+  ok(D.register.length === plotted, `${slug} register plotted ${plotted}`);
+  ok(D.registerMeta.registerTotal === registered, `${slug} register total ${registered}`);
+  ok(D.registerMeta.total === plotted && plotted < registered,
+    `${slug} plotted subset named, remainder registered`);
+  for (const e of D.register) {
+    ok(Number.isFinite(e.lat) && Number.isFinite(e.lon), `${slug} coords ${e.name}`);
+    ok(e.lat >= D.bounds.latMin - 0.6 && e.lat <= D.bounds.latMax + 0.6
+      && e.lon >= D.bounds.lonMin - 0.6 && e.lon <= D.bounds.lonMax + 0.6,
+    `${slug} in bounds ${e.name}`);
+    ok(e.placement && e.placement.footprintRadiusM > 0, `${slug} placement ${e.name}`);
+  }
+  ok(D.register.some((e) => e.type === 'State capital'), `${slug} capital plotted`);
+  ok(D.register.filter((e) => e.type === 'Municipal seat').length >= seats,
+    `${slug} municipal seats plotted`);
+  ok(D.placementSummary.inside + D.placementSummary.outsideOutline === plotted,
+    `${slug} placement accounting`);
+  ok(D.placementSummary.inside > plotted * 0.85, `${slug} most points inside outline`);
+  ok(D.placementSummary.corrected === 0, `${slug} nothing silently moved`);
+  const spawnPlace = D.placeByName(spawn);
+  ok(D.isProvinceLand(spawnPlace.lat, spawnPlace.lon), `${slug} spawn on land`);
+  ok(D.elevationLatLon(peak[0], peak[1]) > peak[2], `${slug} highest peak true height`);
+  ok(Math.abs(D.elevationLatLon(spawnPlace.lat, spawnPlace.lon) - spawnPlace.elevM) < 1,
+    `${slug} spawn flattened to true elevation`);
+  ok(D.forestZones.length >= 6, `${slug} forest zones`);
+  ok(D.water.summary.lakes >= 12 && D.water.summary.rivers >= 12, `${slug} water counts`);
+  ok(D.water.waterAt(lake[0], lake[1])?.name === lake[2], `${slug} HUD water ${lake[2]}`);
+  ok(D.water.summary.waterfalls >= 5, `${slug} waterfalls`);
+  // Layer 4 roads: real OpenStreetMap centrelines (ODbL).
+  ok(D.roads.summary.source.includes('OpenStreetMap'), `${slug} OSM roads source labelled`);
+  ok(D.roads.summary.routes >= minRoutes, `${slug} route/name groups`);
+  ok(D.roads.summary.highwayKm > minRoadKm, `${slug} highway centreline km`);
+  ok(D.roads.summary.heldStreetsMatched >= 29, `${slug} curated streets matched`);
+  ok(D.roads.nearestRoad(spawnPlace.lat, spawnPlace.lon), `${slug} nearest road spawn`);
+  ok(D.roads.streetlights(D.register.slice(0, 60)).length > 500, `${slug} modelled streetlights`);
+  // Layer 5 rail: real OSM track; heritage depots, no scheduled
+  // intercity passenger service in these states.
+  ok(D.rail.summary.source.includes('OpenStreetMap'), `${slug} OSM rail source labelled`);
+  ok(D.rail.summary.trackKm >= minRailKm, `${slug} track km`);
+  ok(D.rail.summary.stations === stations, `${slug} stations`);
+  ok(D.rail.summary.freightStations === 0, `${slug} freight stations honest none`);
+  ok(D.rail.trainRuns().length === trains, `${slug} modelled trains on real paths`);
+  if (stations > 0) {
+    const st0 = D.rail.stations[0];
+    ok(st0 && D.rail.nearestStation(st0.lat, st0.lon), `${slug} nearest station lookup`);
+  } else {
+    ok(D.rail.lines.length === 0 && D.rail.nearestStation(spawnPlace.lat, spawnPlace.lon) === null,
+      `${slug} no railway honest none, nothing invented`);
+  }
+  const ids = D.extraLayers.map((l) => l.id);
+  assert.deepStrictEqual(ids,
+    ['crossings', 'utilities', 'built', 'nature', 'airports', 'life']);
+  checks++;
+  ok(D.wraps.length === 60, `${slug} 60 wrap surfaces`);
+  const wrapIds = new Set(D.wraps.map((w) => w.id));
+  for (const layer of D.extraLayers) {
+    ok(layer.markers.length > 0 && layer.labels.length > 0,
+      `${slug} ${layer.id} markers+labels`);
+    for (const m of [...layer.markers, ...layer.movers])
+      ok(m.wrap && wrapIds.has(m.wrap), `${slug} ${layer.id} marker wrap ${m.wrap}`);
+  }
+  const airports = D.extraLayers.find((l) => l.id === 'airports');
+  ok(airports.labels.some((l) => l.text.startsWith(`${airport} ·`)
+    && l.sub.includes(runway.toLocaleString())), `${slug} ${airport} true runway`);
+  ok(airports.movers.length >= 9, `${slug} modelled air routes`);
+  const life = D.extraLayers.find((l) => l.id === 'life');
+  ok(life.movers.length > 100, `${slug} population traffic/pedestrians modelled`);
+  ok(D.infoLines.length === 13, `${slug} info lines per layer`);
+  const info = D.infoLines.join(' ');
+  for (const word of ['Register:', 'Layer 1', 'Layer 2', 'Layer 3', 'Layer 4',
+    'Layer 5', 'Layer 6', 'Layer 7', 'Layer 8', 'Layer 9', 'Airports layer',
+    'Layer 10', 'modelled', 'not live', 'OpenStreetMap', 'GeoNames',
+    '20 of 32 federal entities'])
+    ok(info.includes(word), `${slug} info names ${word}`);
+  ok(D.portals.some((p) => p.route === '/rem/master-world'), `${slug} Master World portal`);
+  for (const p of D.portals)
+    ok(fs.existsSync(`app${p.route}/page.jsx`), `${slug} portal route exists ${p.route}`);
+  const page = fs.readFileSync(`app/${slug}/page.jsx`, 'utf8');
+  ok(page.includes('TrueSizeProvincePage'), `${slug} shared page`);
+  ok(UNIVERSAL_REALM_ROUTES.includes(`/${slug}`), `${slug} universal realm route`);
+  ok(searchDirectory(D.name).some((e) => e.route === `/${slug}` && e.floor === 9),
+    `${slug} Floor 9 directory beside Canada provinces / USA states`);
+}
+
+// Master World ENTER: only built Mexico entities carry a route.
+const americas = JSON.parse(
+  fs.readFileSync('public/master-world/americas.json', 'utf8'));
+const mx = americas.countries.find((c) => c.iso2 === 'MX');
+ok(mx.admin1.length === 32, 'Mexico 32 federal entities in Master World');
+const built = mx.admin1.filter((a) => a.route);
+assert.deepStrictEqual(built.map((a) => a.slug).sort(),
+  ['aguascalientes', 'baja-california', 'baja-california-sur', 'chihuahua',
+   'coahuila', 'colima', 'durango', 'guanajuato', 'guerrero', 'hidalgo',
+   'jalisco', 'michoacan', 'nayarit', 'nuevo-leon', 'queretaro',
+   'san-luis-potosi', 'sinaloa', 'sonora', 'tamaulipas', 'zacatecas']);
+checks++;
+for (const a of mx.admin1) {
+  if (a.route) ok(a.route === `/${a.slug}` && a.spawn, `${a.slug} ENTER route + spawn`);
+  else ok(!a.route, `${a.slug} unbuilt: no dead ENTER`);
+}
+ok(admin1At(mx, 19.2433, -103.7250)?.route === '/colima',
+  'Colima tap -> Colima ENTER');
+ok(admin1At(mx, 19.7060, -101.1950)?.route === '/michoacan',
+  'Morelia tap -> Michoacán ENTER');
+ok(admin1At(mx, 17.5510, -99.5010)?.route === '/guerrero',
+  'Chilpancingo tap -> Guerrero ENTER');
+for (const [q, slug] of [['Colima', 'mx-colima'],
+  ['Michoacán', 'mx-michoacan'], ['Guerrero', 'mx-guerrero'],
+  ['Morelia', 'mx-michoacan'], ['Chilpancingo', 'mx-guerrero']]) {
+  const hit = searchMasterWorld(q, americas.countries)
+    .find((r) => r.slug === slug);
+  ok(hit && hit.route === `/${slug.slice(3)}`
+    && hit.detail.includes('ENTER'), `Master World search ${q} -> ENTER`);
+}
+// Unbuilt entity stays flag + register, no ENTER in search.
+const mor = searchMasterWorld('Morelos', americas.countries)
+  .find((r) => r.slug === 'mx-morelos');
+ok(mor && !mor.route, 'Morelos unbuilt: search carries no dead ENTER');
+// Estado de México flag gap stays honest (no faked flag).
+const edomex = mx.admin1.find((a) => a.slug === 'mexico');
+ok(edomex && !edomex.flag && edomex.flagStatus === 'no-flag-found',
+  'Estado de Mexico flag gap honest, untouched');
+
+// Canada/USA unbroken.
+ok(ON_TRUE_SIZE.country === 'Canada' && ON_TRUE_SIZE.registerNoun === 'municipalities',
+  'Ontario defaults preserved');
+ok(Object.keys(BUILT_STATE_WORLDS).length === 51, 'USA complete 51 built, untouched');
+const pageSrc = fs.readFileSync('components/provinces/TrueSizeProvincePage.jsx', 'utf8');
+ok(pageSrc.includes("D.country || 'Canada'"), 'page country default Canada');
+ok(pageSrc.includes('ControlsCore'), 'page ControlsCore (joystick/orbs/STATS)');
+ok(!/barrier|clamp.*turn|turn-back/i.test(pageSrc), 'no barriers in shared page');
+
+console.log(`mexico-true-size-batch6: ${checks} checks passed`);
