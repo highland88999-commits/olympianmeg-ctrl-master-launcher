@@ -22,6 +22,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import {
   CONTINENTS, CANADA, CANADA_OUTLINE, CANADA_PROVINCES, provinceAt,
   continentAt, canadaAt, searchMasterWorld,
+  USA, USA_STATES, USA_OUTLINES, USA_BORDER_WRAP, stateAt, usaAt,
   CANADA_WRAP, CANADA_BORDER_WRAP, MASTER_WORLD_MODES,
   DEFAULT_MASTER_WORLD_MODE, modeAllowsRoam, modeAllowsPick,
 } from '@/lib/master-world/world';
@@ -29,6 +30,7 @@ import {
 const VIEWS = {
   world: { lat: 28, lon: -30, spanLon: 340 },
   canada: { lat: 58, lon: -97, spanLon: 105 },
+  usa: { lat: 39.5, lon: -98.35, spanLon: 95 },
 };
 
 export default function MasterWorld() {
@@ -121,18 +123,33 @@ export default function MasterWorld() {
       }
       ctx.restore();
     };
-    const borderWrap = (outline, isSel) => {
+    const borderWrap = (outline, isSel, wrap = CANADA_BORDER_WRAP) => {
       trace(outline);
-      ctx.strokeStyle = CANADA_BORDER_WRAP.outer;
-      ctx.lineWidth = CANADA_BORDER_WRAP.outerWidth; ctx.stroke();
+      ctx.strokeStyle = wrap.outer;
+      ctx.lineWidth = wrap.outerWidth; ctx.stroke();
       trace(outline);
-      ctx.strokeStyle = isSel ? CANADA_WRAP.deepRed : CANADA_BORDER_WRAP.inner;
-      ctx.lineWidth = isSel ? CANADA_BORDER_WRAP.innerWidth + 1.4
-        : CANADA_BORDER_WRAP.innerWidth; ctx.stroke();
+      ctx.strokeStyle = wrap.inner;
+      ctx.lineWidth = isSel ? wrap.innerWidth + 1.4
+        : wrap.innerWidth; ctx.stroke();
+    };
+    const paintFlagOutlines = (outlines, flagSrc, fallback, highlight) => {
+      for (const o of outlines) paintFlag(o, flagSrc, fallback, highlight);
     };
     if (mode === 'world') {
       paintFlag(CANADA_OUTLINE, CANADA.flag, CANADA_WRAP.white, false);
       borderWrap(CANADA_OUTLINE, false);
+      paintFlagOutlines(USA_OUTLINES, USA.flag, '#1d4ed8', false);
+      for (const o of USA_OUTLINES) borderWrap(o, false, USA_BORDER_WRAP);
+    } else if (mode === 'usa') {
+      for (const st of USA_STATES) {
+        paintFlagOutlines(st.outlines, st.flag, '#1d4ed8',
+          !!(selected && selected.slug === st.slug));
+      }
+      for (const st of USA_STATES) {
+        for (const o of st.outlines) {
+          borderWrap(o, !!(selected && selected.slug === st.slug), USA_BORDER_WRAP);
+        }
+      }
     } else {
       for (const p of CANADA_PROVINCES) {
         paintFlag(p.outline, p.flag, p.accent,
@@ -158,9 +175,17 @@ export default function MasterWorld() {
         ctx.font = '600 9px system-ui, sans-serif';
         ctx.fillStyle = 'rgba(186,230,253,0.9)';
         ctx.fillText(c.id === 'north-america'
-          ? 'Canada flag — tap Canada for province flags'
+          ? 'Canada + USA flags — tap a country for its flags inside'
           : 'awaiting R.E.M. build', X(clon), Y(clat) + 14);
         ctx.font = '700 13px system-ui, sans-serif';
+      }
+    } else if (mode === 'usa') {
+      ctx.font = '700 10px system-ui, sans-serif';
+      for (const st of USA_STATES) {
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+        ctx.strokeText(st.code, X(st.lon), Y(st.lat));
+        ctx.fillStyle = '#172554';
+        ctx.fillText(st.code, X(st.lon), Y(st.lat));
       }
     } else {
       ctx.font = '700 11px system-ui, sans-serif';
@@ -184,7 +209,7 @@ export default function MasterWorld() {
   // Preload the actual flag graphics; redraw as each lands so a
   // slow flag never leaves a blank province.
   useEffect(() => {
-    for (const src of [CANADA.flag, ...CANADA_PROVINCES.map((p) => p.flag)]) {
+    for (const src of [CANADA.flag, USA.flag, ...CANADA_PROVINCES.map((p) => p.flag), ...USA_STATES.map((st) => st.flag)]) {
       if (flagsRef.current[src]) continue;
       const img = new Image();
       img.onload = () => draw();
@@ -281,9 +306,15 @@ export default function MasterWorld() {
       if (p) setSelected(p);
       return;
     }
+    if (mode === 'world' && usaAt(lat, lon)) {
+      const st = modeAllowsPick(travelMode) ? stateAt(lat, lon) : null;
+      goView('usa');
+      if (st) setSelected(st);
+      return;
+    }
     // Navigation picks; Free Roam taps pick nothing else.
     if (!modeAllowsPick(travelMode)) return;
-    const p = provinceAt(lat, lon);
+    const p = mode === 'usa' ? stateAt(lat, lon) : provinceAt(lat, lon);
     if (p) { setSelected(p); setContinent(null); return; }
     const c = continentAt(lat, lon);
     setSelected(null); setContinent(c);
@@ -311,8 +342,12 @@ export default function MasterWorld() {
     if (r.kind === 'province') {
       setMode('canada'); setContinent(null);
       setSelected(CANADA_PROVINCES.find((p) => p.slug === r.slug) || null);
+    } else if (r.kind === 'state') {
+      setMode('usa'); setContinent(null);
+      setSelected(USA_STATES.find((st) => st.slug === r.slug) || null);
     } else if (r.kind === 'country') {
-      setMode('canada'); setSelected(null); setContinent(null);
+      setMode(r.slug === 'united-states' ? 'usa' : 'canada');
+      setSelected(null); setContinent(null);
     } else {
       setMode('world'); setSelected(null);
       setContinent(CONTINENTS.find((c) => c.id === r.slug) || null);
@@ -342,7 +377,7 @@ export default function MasterWorld() {
       <header style={{ position: 'absolute', top: 0, left: 0, right: 0, padding: '14px 84px 8px', textAlign: 'center', pointerEvents: 'none' }}>
         <h1 style={{ margin: 0, fontSize: 22, letterSpacing: 4, fontWeight: 900 }}>MASTER WORLD</h1>
         <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#bae6fd' }}>
-          Canada first · one actual flag per country · tap Canada for province flags · {CANADA.registerTotal.toLocaleString()} R.E.M. places
+          Canada first, USA layer 1 · one actual flag per country · tap a country for its flags inside
         </p>
       </header>
       {/* Genuine search bar: centred under the header, clear of
@@ -354,7 +389,7 @@ export default function MasterWorld() {
         width: 'min(400px, calc(100vw - 32px))', zIndex: 5,
       }}>
         <input value={query} onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search Canada, a province, a continent"
+          placeholder="Search Canada, USA, a province, a state"
           aria-label="Search Master World"
           style={{
             width: '100%', padding: '10px 14px', borderRadius: 999,
@@ -371,8 +406,10 @@ export default function MasterWorld() {
           }}>
             {results.length === 0 ? (
               <div style={{ padding: '12px 14px', fontSize: 13, color: '#cbd5e1' }}>
-                Nothing by that name on the Master World yet — Canada, its
-                provinces and territories, and the continents are what is built.
+                Nothing by that name on the Master World yet — Canada, the
+                United States, their provinces/states, and the continents
+                are what is built; the rest of the world is registered and
+                layering in country by country.
               </div>
             ) : results.map((r) => (
               <button key={`${r.kind}-${r.slug}`} type="button"
@@ -401,6 +438,7 @@ export default function MasterWorld() {
       <div style={{ position: 'absolute', left: 12, bottom: 96, display: 'flex', flexDirection: 'column', gap: 10 }}>
         {orb('WORLD', mode === 'world', () => goView('world'))}
         {orb('CANADA', mode === 'canada', () => goView('canada'))}
+        {orb('USA', mode === 'usa', () => goView('usa'))}
       </div>
       {/* Free Roam / Navigation plain circle orb toggle — right
           column, clear of the left view orbs, header and panel. */}
@@ -422,30 +460,34 @@ export default function MasterWorld() {
             <div style={{ flex: 1, minWidth: 0 }}>
               <strong style={{ color: CANADA_WRAP.red }}>{selected.name}</strong>
               <div style={{ fontSize: 12.5, color: '#cbd5e1' }}>
-                Wearing its actual flag at its true place · spawn {selected.spawn} · {selected.registerCount.toLocaleString()} R.E.M. places
+                {selected.route
+                  ? <>Wearing its actual flag at its true place · spawn {selected.spawn} · {selected.registerCount.toLocaleString()} R.E.M. places</>
+                  : <>Wearing its actual flag at its true place · {selected.registerCount.toLocaleString()} registered places in the world register · state world layering in</>}
               </div>
             </div>
-            <a href={selected.route} aria-label={`Enter ${selected.name}`}
+            {selected.route ? <a href={selected.route} aria-label={`Enter ${selected.name}`}
               style={{
                 width: 64, height: 64, borderRadius: '50%', flex: '0 0 auto',
                 border: `2px solid ${CANADA_WRAP.red}`, color: '#fff', textDecoration: 'none',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 fontSize: 10, fontWeight: 800, letterSpacing: 0.6,
                 background: CANADA_WRAP.red,
-              }}>ENTER</a>
+              }}>ENTER</a> : null}
           </>
         ) : continent ? (
           <div style={{ fontSize: 13 }}>
             <strong style={{ color: continent.accent }}>{continent.name}</strong>
-            <div style={{ color: '#cbd5e1' }}>{continent.note}. No other country is built yet — Canada is the mastered fit.</div>
+            <div style={{ color: '#cbd5e1' }}>{continent.note}. Canada is mastered, the United States is layer 1 — the rest of the world is registered and layering in.</div>
           </div>
         ) : (
           <div style={{ fontSize: 13, color: '#cbd5e1' }}>
             {mode === 'world'
-              ? 'One actual flag per country: Canada wears the real Canada flag. Tap Canada to open its province and territory flags. No other country is built yet — other continents await their R.E.M. build.'
+              ? 'One actual flag per country: Canada and the United States wear their real flags. Tap a country to open the province/state flags inside it. The rest of the world is registered — layers come country by country.'
               : travelMode === 'free-roam'
-                ? 'Free Roam: drag to roam, pinch or scroll to zoom. Every province wears its actual flag where it geographically goes, inside one unified border. Switch to NAVIGATION to pick one, or search above.'
-                : 'Navigation: framing locked. Every province wears its actual flag at its true place — shared borders meet exactly. Tap one, then ENTER its true-size world.'}
+                ? 'Free Roam: drag to roam, pinch or scroll to zoom. Every province/state wears its actual flag where it geographically goes, inside one unified border. Switch to NAVIGATION to pick one, or search above.'
+                : mode === 'usa'
+                  ? 'Navigation: framing locked. Every state wears its actual flag at its true place. Tap one to see its registered places.'
+                  : 'Navigation: framing locked. Every province wears its actual flag at its true place — shared borders meet exactly. Tap one, then ENTER its true-size world.'}
             <div style={{ fontSize: 10.5, color: '#7d93a8', marginTop: 3 }}>
               Flag graphics: Wikimedia Commons, public domain.
             </div>

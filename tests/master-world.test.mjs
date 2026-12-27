@@ -82,7 +82,7 @@ const page = readFileSync(new URL('../app/rem/master-world/page.jsx', import.met
 ok(page.includes('MasterWorld'), 'page renders master world');
 const comp = readFileSync(new URL('../components/master-world/MasterWorld.jsx', import.meta.url), 'utf8');
 ok(comp.includes("borderRadius: '50%'"), 'plain circle orbs');
-ok(comp.includes('await their R.E.M. build'), 'honest continent status copy');
+ok(comp.includes('layering in'), 'honest continent status copy');
 ok(comp.includes('selected.route'), 'tap province enters its world');
 ok(!/coming soon/i.test(comp), 'no coming-soon copy');
 
@@ -108,7 +108,7 @@ ok(!comp.includes('flag-inspired') && !comp.includes('mapleMotif'),
 ok(!comp.includes('radial-gradient'), 'plain orbs: no gradient/glow');
 ok(comp.includes('Canada first'), 'Canada-first header');
 ok(comp.includes('awaiting R.E.M. build'), 'other continents awaiting label');
-ok(comp.includes('No other country is built yet'), 'honest no-other-country copy');
+ok(comp.includes('rest of the world is registered'), 'honest registered-rest copy');
 ok(comp.includes('pinchRef'), 'Free Roam pinch zoom wired');
 ok(comp.includes('modeAllowsPick(travelMode)'), 'pick gated to Navigation');
 

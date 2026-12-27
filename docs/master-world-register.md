@@ -1,0 +1,54 @@
+# Master World Register — foundation (Dec 26, 2026)
+
+Merlin's order: find every country, state/province/region, municipal/
+town/city/village etc. for every country in the world, thorough,
+reference documents/spreadsheets first (Canada R.E.M. is the model),
+then layer the rest of the world layer by layer.
+
+## What is here (real counts, no faked completeness)
+- `register/countries.csv` — 252 countries/territories (ISO codes, capital, continent/region, label point, bounds, flag file/status, build status)
+- `register/admin1.csv` — 5,245 first-order divisions (states/provinces/regions/departments…), GeoNames names joined to Natural Earth geometry where matched; 1,442 Natural-Earth-only rows kept and labelled
+- `register/admin2.csv` — 47,804 second-order divisions (counties/districts/municipalities…)
+- `register/populated_places.csv.gz` — 5,235,463 populated places (cities/towns/villages/hamlets/localities/sections…) with hierarchy codes, lat/lon, population, timezone
+- `register/admin_features.csv.gz` — 462,145 admin feature rows ADM1–ADM5 + country/territory features (municipal-level names where the gazetteer carries them)
+- `register/coverage_by_country.csv` — per-country admin1/admin2/populated counts + build status
+- `register/coverage.json` — machine-readable counts + honest gaps
+- `scripts/build_register.py` — reproducible build from `raw/` extracts
+
+## Coverage
+- Countries with Natural Earth geometry: 239/252
+- Countries with populated places: 248/252
+- Feature mix: A.ADM1 3,803, A.ADM2 47,804, A.ADM3 170,271, A.ADM4 224,774, A.ADM5 15,222, A.PCL 3, A.PCLD 35, A.PCLF 3, A.PCLH 18, A.PCLI 193, A.PCLIX 7, A.PCLS 5, A.TERR 7, P. 1, P.PPL 4,717,907, P.PPLA 3,476, P.PPLA2 23,383, P.PPLA3 30,532, P.PPLA4 27,381, P.PPLA5 41, P.PPLC 241, P.PPLCH 262, P.PPLF 20,560, P.PPLG 9, P.PPLH 1,680, P.PPLL 177,647, P.PPLQ 56,878, P.PPLR 164, P.PPLS 357, P.PPLW 3,130, P.PPLX 171,589, P.STLMT 225
+
+## Honest gaps (named, not hidden)
+- GeoNames populated places are gazetteer coverage, not a legal census of every village/hamlet; completeness varies by country
+- Admin3/4/5 names only where GeoNames feature rows exist (admin_features.csv); no global municipal boundary polygons in this foundation
+- Country/admin1 flags: Canada+USA built; other flags registered as to-fetch with per-flag licence verification owed
+- Disputed/de facto boundaries follow Natural Earth de facto default; names follow GeoNames/NE, not a political ruling
+
+## Layer order
+Canada mastered (13 province/territory worlds, actual flags).
+Layer 1: United States (50 states + DC, actual flags, register counts).
+Next layers country-by-country/continent-by-continent on Merlin's word;
+each layer = country flag -> admin1 flags in place -> admin2/municipal
+register -> places, using this register as the spine.
+
+# Sources & licences
+- GeoNames gazetteer extracts (countryInfo, admin1CodesASCII, admin2Codes,
+  featureCodes_en, allCountries, cities500) — Creative Commons Attribution
+  4.0 (CC BY 4.0), https://www.geonames.org/ — attribution: data © GeoNames.
+  Downloaded 2026-12-26 from download.geonames.org/export/dump/.
+- Natural Earth 1:10m cultural vectors (admin-0 countries, admin-1 states/
+  provinces, populated places) — public domain, https://www.naturalearthdata.com/
+  via github.com/nvkelso/natural-earth-vector. De facto boundaries default.
+- Canada + province/territory flags — Wikimedia Commons, public domain
+  (public/flags/README.md in repo).
+- United States + state/DC flags — Wikimedia Commons PNG renders, licence
+  checked per file via Commons API 2026-12-26: 50 public domain,
+  Maine CC BY-SA 4.0 (credit in repo public/flags/README.md; share-alike
+  applies to that image), Mississippi copyrighted free use (unrestricted
+  use with designer credit). Flag designs unaltered, resized 480px.
+- Country flags for remaining countries: registered as to-fetch;
+  Flagpedia/FlagCDN states its Wikimedia-Commons-based set is public
+  domain — verify per flag before shipping each layer.
+- Names/boundaries are source data, not a political ruling by Olympus.
