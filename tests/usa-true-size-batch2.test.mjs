@@ -125,12 +125,13 @@ for (const { D, slug, spawn, plotted, registered, peak, lake, airport, runway, s
 
 // Master World ENTER: only built states carry a route.
 assert.deepStrictEqual(Object.keys(BUILT_STATE_WORLDS).sort(),
-  ['alabama', 'arizona', 'arkansas', 'california', 'colorado', 'florida',
-   'georgia', 'idaho', 'illinois', 'indiana', 'iowa', 'kansas', 'kentucky',
-   'louisiana', 'michigan', 'minnesota', 'mississippi', 'missouri', 'montana',
-   'nebraska', 'nevada', 'new-mexico', 'north-carolina', 'north-dakota', 'ohio',
-   'oklahoma', 'oregon', 'south-carolina', 'south-dakota', 'tennessee', 'texas',
-   'utah', 'virginia', 'washington', 'west-virginia', 'wisconsin', 'wyoming']);
+  ['alabama', 'arizona', 'arkansas', 'california', 'colorado', 'delaware',
+   'district-of-columbia', 'florida', 'georgia', 'idaho', 'illinois', 'indiana',
+   'iowa', 'kansas', 'kentucky', 'louisiana', 'maryland', 'michigan', 'minnesota',
+   'mississippi', 'missouri', 'montana', 'nebraska', 'nevada', 'new-jersey',
+   'new-mexico', 'north-carolina', 'north-dakota', 'ohio', 'oklahoma', 'oregon',
+   'pennsylvania', 'south-carolina', 'south-dakota', 'tennessee', 'texas', 'utah',
+   'virginia', 'washington', 'west-virginia', 'wisconsin', 'wyoming']);
 checks++;
 for (const st of USA_STATES) {
   if (BUILT_STATE_WORLDS[st.slug]) {
