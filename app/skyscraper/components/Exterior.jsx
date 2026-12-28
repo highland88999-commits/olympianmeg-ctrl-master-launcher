@@ -21,6 +21,7 @@ import { materialForSkyscraper } from '@/lib/skyscraper-cgi/textures.js';
 import { cloudBankAt } from '@/lib/skyscraper-cgi/weather.js';
 import StreamingGround from '@/components/infinite/StreamingGround';
 import { rampLocalY, RAMP_FUNNEL_Z_MIN, RAMP_FUNNEL_Z_MAX, RAMP_HALF_WIDTH } from '@/lib/skyscraper/ramp';
+import { saberDistanceGlowFactor, saberGlowAt } from '@/lib/skyscraper/saber-distance-glow';
 import {
     airTaxiFor, AIR_TAXI_COUNT, AIR_TAXI_COLORS, elevatorBeaconAt,
 } from '@/lib/skyscraper-cgi/life.js';
@@ -407,41 +408,72 @@ const saberBladeGeo = new THREE.CylinderGeometry(0.3, 0.3, 20, 16);
 const saberGlowInnerGeo = new THREE.CylinderGeometry(0.58, 0.58, 20.4, 16, 1, true);
 const saberGlowOuterGeo = new THREE.CylinderGeometry(1.0, 1.0, 21, 16, 1, true);
 const saberHiltMat = new THREE.MeshStandardMaterial({ color: "#222", metalness: 0.9 });
-const saberCoreMat = new THREE.MeshBasicMaterial({ color: "#ffffff" });
+// Merlin Dec 27 2026 21:36 CST: blades glow and be seen from a
+// distance — distance glow law (floor close, max moving away,
+// lib/skyscraper/saber-distance-glow) and fog OFF on core + sheaths
+// so the city fog can never dim the cross at range.
+const saberCoreMat = new THREE.MeshBasicMaterial({ color: "#ffffff", fog: false });
 const saberGlowMat = (color, opacity) => new THREE.MeshBasicMaterial({
     color, transparent: true, opacity, blending: THREE.AdditiveBlending,
-    depthWrite: false, side: THREE.DoubleSide,
+    depthWrite: false, side: THREE.DoubleSide, fog: false,
 });
+const saberNodeWorldPos = new THREE.Vector3();
 const saberRedInnerMat = saberGlowMat("#ff1a1a", 0.55);
 const saberRedOuterMat = saberGlowMat("#ff1a1a", 0.16);
 const saberBlueInnerMat = saberGlowMat("#1a88ff", 0.55);
 const saberBlueOuterMat = saberGlowMat("#1a88ff", 0.16);
 
 const SaberForgeNode = memo(({ onActivate }) => {
-    // Glow breathes: inner sheath brightens while the outer halo
-    // swells, red and blue half a cycle apart so the cross pulses.
-    useFrame(({ clock }) => {
+    const nodeRef = useRef(null);
+    const redCoreRef = useRef(null);
+    const blueCoreRef = useRef(null);
+    const redInnerRef = useRef(null);
+    const redOuterRef = useRef(null);
+    const blueInnerRef = useRef(null);
+    const blueOuterRef = useRef(null);
+    // Glow breathes (red/blue half a cycle apart) AND obeys the
+    // distance glow law: floor close, ramping to max moving away —
+    // opacity, sheath girth and core brightness all swell with
+    // camera distance so the crossed blades read across the plaza.
+    useFrame(({ clock, camera }) => {
         const t = clock.elapsedTime * 2.2;
-        saberRedInnerMat.opacity = 0.5 + Math.sin(t) * 0.14;
-        saberRedOuterMat.opacity = 0.15 + Math.sin(t) * 0.06;
-        saberBlueInnerMat.opacity = 0.5 + Math.sin(t + Math.PI) * 0.14;
-        saberBlueOuterMat.opacity = 0.15 + Math.sin(t + Math.PI) * 0.06;
+        let factor = 1;
+        if (nodeRef.current) {
+            nodeRef.current.getWorldPosition(saberNodeWorldPos);
+            factor = saberDistanceGlowFactor(camera.position.distanceTo(saberNodeWorldPos));
+        }
+        const glow = saberGlowAt(factor);
+        const breathe = 0.1 + factor * 0.06;
+        saberRedInnerMat.opacity = Math.min(1, glow.innerOpacity + Math.sin(t) * breathe);
+        saberRedOuterMat.opacity = Math.min(1, glow.outerOpacity + Math.sin(t) * breathe * 0.5);
+        saberBlueInnerMat.opacity = Math.min(1, glow.innerOpacity + Math.sin(t + Math.PI) * breathe);
+        saberBlueOuterMat.opacity = Math.min(1, glow.outerOpacity + Math.sin(t + Math.PI) * breathe * 0.5);
+        saberCoreMat.color.setScalar(glow.coreBrightness);
+        for (const ref of [redCoreRef, blueCoreRef]) {
+            if (ref.current) ref.current.scale.set(glow.coreScale, 1, glow.coreScale);
+        }
+        for (const ref of [redInnerRef, blueInnerRef]) {
+            if (ref.current) ref.current.scale.set(glow.innerScale, 1, glow.innerScale);
+        }
+        for (const ref of [redOuterRef, blueOuterRef]) {
+            if (ref.current) ref.current.scale.set(glow.outerScale, 1, glow.outerScale);
+        }
     });
     return (
-        <group position={[0, 1, 0]}>
+        <group ref={nodeRef} position={[0, 1, 0]}>
             <ScrollingHalo text="SABER FORGE" height={2} color="#ff0000" yOffset={32} speed={0.2} />
             <group position={[0, 12, 0]} onPointerDown={(e) => { e.stopPropagation(); onActivate(); }}>
                 <group rotation={[0, 0, Math.PI / 4]} position={[-3, -3, 0]}>
                     <mesh position={[0, -8, 0]} geometry={saberHiltGeo} material={saberHiltMat} dispose={null} />
-                    <mesh name="PORTAL_SaberRed" position={[0, 4, 0]} geometry={saberBladeGeo} material={saberCoreMat} dispose={null} />
-                    <mesh position={[0, 4, 0]} geometry={saberGlowInnerGeo} material={saberRedInnerMat} dispose={null} />
-                    <mesh position={[0, 4, 0]} geometry={saberGlowOuterGeo} material={saberRedOuterMat} dispose={null} />
+                    <mesh ref={redCoreRef} name="PORTAL_SaberRed" position={[0, 4, 0]} geometry={saberBladeGeo} material={saberCoreMat} dispose={null} />
+                    <mesh ref={redInnerRef} position={[0, 4, 0]} geometry={saberGlowInnerGeo} material={saberRedInnerMat} dispose={null} />
+                    <mesh ref={redOuterRef} position={[0, 4, 0]} geometry={saberGlowOuterGeo} material={saberRedOuterMat} dispose={null} />
                 </group>
                 <group rotation={[0, 0, -Math.PI / 4]} position={[3, -3, 0]}>
                     <mesh position={[0, -8, 0]} geometry={saberHiltGeo} material={saberHiltMat} dispose={null} />
-                    <mesh name="PORTAL_SaberBlue" position={[0, 4, 0]} geometry={saberBladeGeo} material={saberCoreMat} dispose={null} />
-                    <mesh position={[0, 4, 0]} geometry={saberGlowInnerGeo} material={saberBlueInnerMat} dispose={null} />
-                    <mesh position={[0, 4, 0]} geometry={saberGlowOuterGeo} material={saberBlueOuterMat} dispose={null} />
+                    <mesh ref={blueCoreRef} name="PORTAL_SaberBlue" position={[0, 4, 0]} geometry={saberBladeGeo} material={saberCoreMat} dispose={null} />
+                    <mesh ref={blueInnerRef} position={[0, 4, 0]} geometry={saberGlowInnerGeo} material={saberBlueInnerMat} dispose={null} />
+                    <mesh ref={blueOuterRef} position={[0, 4, 0]} geometry={saberGlowOuterGeo} material={saberBlueOuterMat} dispose={null} />
                 </group>
             </group>
             <Sparkles count={60} scale={[14, 30, 14]} size={6} color="#ff3344" position={[-4, 15, 0]} speed={2} />

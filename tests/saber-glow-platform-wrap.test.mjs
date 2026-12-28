@@ -13,7 +13,7 @@ t('red glow inner+outer sheaths', exterior.includes('saberRedInnerMat') && exter
 t('blue glow inner+outer sheaths', exterior.includes('saberBlueInnerMat') && exterior.includes('saberBlueOuterMat'));
 t('glow is additive, no depth write', exterior.includes('AdditiveBlending') && exterior.includes('depthWrite: false'));
 t('white-hot cores keep portal names', exterior.includes('name="PORTAL_SaberRed"') && exterior.includes('name="PORTAL_SaberBlue"') && exterior.includes('saberCoreMat'));
-t('glow breathes on the clock', /useFrame\(\(\{ clock \}\)/.test(exterior) && exterior.includes('saberRedInnerMat.opacity'));
+t('glow breathes on the clock', /useFrame\(\(\{ clock, camera \}\)/.test(exterior) && exterior.includes('saberRedInnerMat.opacity'));
 t('no new real lights for the glow', !exterior.slice(exterior.indexOf('const SaberForgeNode'), exterior.indexOf("SaberForgeNode.displayName")).includes('pointLight'));
 t('platform wrap opt-in on Plot, default slab', exterior.includes('platformWrap = null') && exterior.includes('if (!platformWrap) return slabMaterial'));
 t('saber platform wears galaxy space graphic', exterior.includes('platformWrap="/art/star-wars/galaxy.jpg"'));
