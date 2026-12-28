@@ -27,6 +27,10 @@ import { dirname, join } from 'node:path';
 
 import {
   OMEGA_ARCH,
+  OMEGA_DESTINATION,
+  OMEGA_FLOOR_VIDEO,
+  OMEGA_GROUND_WRAP,
+  OMEGA_LANDING_IMAGE,
   OMEGA_PORTAL_RADIUS,
   OMEGA_POSITION,
   OMEGA_RING_CENTER_Y,
@@ -35,9 +39,11 @@ import {
   OMEGA_WRAP_VIDEO,
   SUN_CENTER,
   SUN_RADIUS,
+  nextOmegaState,
   omegaFootX,
   omegaFootY,
   omegaPortalCenter,
+  omegaSkyVideoForHour,
 } from '../lib/omega-arch.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -182,5 +188,59 @@ describe('hub wiring', () => {
     // (lib/portal-roster.js) — one builder, no drift.
     const roster = read('lib/portal-roster.js');
     assert.ok(roster.includes("sat.key === 'portal-room'"), 'builder skips the room itself');
+  });
+});
+
+describe('Dec 28 re-pull of highland88999-commits/OMEGA', () => {
+  it('repo flow is two taps to inside, then pass-through destination', () => {
+    assert.equal(nextOmegaState('LANDING'), 'OUTSIDE');
+    assert.equal(nextOmegaState('OUTSIDE'), 'ENTERING');
+    assert.equal(nextOmegaState('ENTERING'), 'INSIDE');
+    assert.equal(nextOmegaState('INSIDE'), 'INSIDE');
+    assert.equal(nextOmegaState('bogus'), 'LANDING');
+    // Repo ends inside the Arch (no external link); Olympus continues
+    // to the Portals hall, same as the hub Omega portal.
+    assert.equal(OMEGA_DESTINATION, OMEGA_ROUTE);
+  });
+
+  it('sky video follows the repo day/night rule', () => {
+    assert.ok(omegaSkyVideoForHour(5).includes('above-the-clouds'));
+    assert.ok(omegaSkyVideoForHour(19).includes('above-the-clouds'));
+    assert.ok(omegaSkyVideoForHour(20).includes('ScreenRecording'));
+    assert.ok(omegaSkyVideoForHour(4).includes('ScreenRecording'));
+  });
+
+  it('ground wrap skins platform + floor, all graphics self-hosted', () => {
+    assert.equal(OMEGA_GROUND_WRAP.video, OMEGA_FLOOR_VIDEO);
+    assert.equal(OMEGA_GROUND_WRAP.floorRepeat, 8);
+    assert.equal(OMEGA_GROUND_WRAP.emissiveIntensity, 0.2);
+    for (const f of [OMEGA_LANDING_IMAGE, OMEGA_FLOOR_VIDEO, omegaSkyVideoForHour(12), omegaSkyVideoForHour(0)]) {
+      assert.ok(f.startsWith('/media/skyscraper/'), f);
+      assert.ok(existsSync(join(root, 'public', f)), f);
+    }
+  });
+
+  it('skyscraper scene: repo flow, platform, no dead realm list, no phone-home', () => {
+    const scene = read('app/skyscraper/components/OmegaArchScene.jsx');
+    assert.ok(scene.includes('TAP TO APPROACH'));
+    assert.ok(scene.includes('TAP THE VORTEX TO PASS THROUGH'));
+    assert.ok(scene.includes('nextOmegaState'));
+    assert.ok(scene.includes('OMEGA_GROUND_WRAP.platformRadius'));
+    assert.ok(scene.includes('window.location.assign(OMEGA_DESTINATION)'));
+    assert.ok(!scene.includes('NO EXTERNAL REALMS'));
+    assert.ok(!scene.includes('REALM MATRIX'));
+    const sceneCode = scene.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
+    for (const bad of ['catbox', 'file.garden', 'supabase', 'track_ping', 'brain-uplink', 'gtag']) {
+      assert.ok(!sceneCode.toLowerCase().includes(bad), bad);
+    }
+    // mount-once: taps must not rebuild the whole scene
+    assert.ok(scene.includes('}, []);'));
+  });
+
+  it('hub gate stands on the repo ground-wrap platform', () => {
+    const gate = read('components/OmegaHubGate.jsx');
+    assert.ok(gate.includes('OMEGA_GROUND_WRAP.platformRadius'));
+    assert.ok(gate.includes('OMEGA_FLOOR_VIDEO'));
+    assert.ok(gate.includes('MirroredRepeatWrapping'));
   });
 });

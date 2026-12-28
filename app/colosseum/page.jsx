@@ -20,12 +20,12 @@ import {
   DEFAULT_CHAMPION_ID, chooseChampionCharacterId, resolveChampionCharacterId,
 } from '@/lib/colosseum/champion';
 
-function simulateNpcGlory(difficulty) {
-  const d = Math.max(1, Math.min(10, Number(difficulty) || 3));
-  const max = 500 + d * 700;
-  return Math.max(100, Math.round(max * (0.45 + Math.random() * 0.55)));
-}
-
+// Merlin, Dec 28 2026: inside the Colosseum's timed bout the
+// seated players battle each other plus the AI. AI seats fight
+// in the pit and earn their glory there (no simulated numbers);
+// human seats are live-linked over Supabase Realtime broadcast
+// on colosseum-battle:<room code> — state ~5 Hz, hits travel to
+// the owner's client. No room (NPC quick match) = AI only.
 const fmtTime = (s) => `${Math.ceil(s)}s`;
 
 export default function ColosseumPage() {
@@ -104,7 +104,19 @@ export default function ColosseumPage() {
   const gameRef = useRef(null);
   const sfxRef = useRef(null);
   const popupId = useRef(0);
-  const npcGloryRef = useRef(null);
+  const battleChannelRef = useRef(null);
+  const battleTimerRef = useRef(null);
+  const playerNameRef = useRef(playerName);
+  playerNameRef.current = playerName;
+
+  function stopBattleLink() {
+    if (battleTimerRef.current) { clearInterval(battleTimerRef.current); battleTimerRef.current = null; }
+    if (battleChannelRef.current) {
+      try { supabase.removeChannel(battleChannelRef.current); } catch { /* already gone */ }
+      battleChannelRef.current = null;
+    }
+  }
+  useEffect(() => stopBattleLink, []);
 
   if (!sfxRef.current) sfxRef.current = new SoundFX();
   const sfx = sfxRef.current;
@@ -150,9 +162,16 @@ export default function ColosseumPage() {
     sfx.horn();
     // Fullscreen 3D world on entering the pit (no button).
     try { document.documentElement.requestFullscreen?.().catch(() => {}); } catch { /* iOS Safari */ }
+    stopBattleLink();
+    const selfCharacterId = resolveSurfaceCharacterId('colosseum');
     const g = new ColosseumGame(nextMode, {
       championId,
-      playerCharacterId: resolveSurfaceCharacterId('colosseum'),
+      playerCharacterId: selfCharacterId,
+      selfId: user?.id || null,
+      selfName: playerNameRef.current,
+      // Boss mode already embodies the rival as champion; the
+      // free-for-all seats battle in arena bouts.
+      roster: nextMode === 'boss' ? [] : (nextMatch?.roster || []),
     });
     gameRef.current = g;
     setMode(nextMode);
@@ -161,13 +180,37 @@ export default function ColosseumPage() {
     setSaved(false);
     setSaving(false);
     setRoomBoard([]);
-    npcGloryRef.current = null;
-    if (nextMatch?.mode === 'npc') {
-      const seat = (nextMatch.roster || []).find((r) => r.kind === 'npc');
-      const rival = seat?.npc || (nextMatch.roster || [])[0]?.npc;
-      if (rival) {
-        npcGloryRef.current = { name: rival.name, glory: simulateNpcGlory(rival.difficulty) };
-      }
+    // Live link to seated human rivals in this room, if any.
+    if (nextMatch?.room?.room_code && user?.id) {
+      try {
+        const ch = supabase.channel(`colosseum-battle:${nextMatch.room.room_code}`, {
+          config: { broadcast: { self: false } },
+        });
+        ch.on('broadcast', { event: 'state' }, ({ payload }) => {
+          if (payload && payload.id !== user.id) g.applyRemoteState(payload);
+        });
+        ch.on('broadcast', { event: 'hit' }, ({ payload }) => {
+          if (payload && payload.targetId === user.id) g.applyRemoteHit(payload.fromId);
+        });
+        ch.subscribe();
+        battleChannelRef.current = ch;
+        const sendState = () => {
+          try {
+            ch.send({
+              type: 'broadcast', event: 'state',
+              payload: {
+                id: user.id, name: playerNameRef.current,
+                characterId: selfCharacterId,
+                x: g.player.x, z: g.player.z, heading: g.player.heading,
+                score: g.score, kills: g.kills, hearts: g.hearts,
+                alive: !g.over || g.overReason !== 'fallen',
+              },
+            });
+          } catch { /* link down: rivals read link-lost, honestly */ }
+        };
+        sendState();
+        battleTimerRef.current = setInterval(sendState, 200);
+      } catch { /* realtime unavailable: human seats read waiting */ }
     }
     g.onEvent((type, payload = {}) => {
       // The bespoke arena SoundFX stays (crowd, announcer, sword work is its
@@ -187,6 +230,18 @@ export default function ColosseumPage() {
       else if (type === 'shockwave') { sfx.inject(); fx.boost(); }
       else if (type === 'enrage') { sfx.enrage(); popup('THE CHAMPION RAGES', '#ef4444'); }
       else if (type === 'breach') { /* crowd gasp could go here */ }
+      else if (type === 'remoteHit') {
+        // Our strike (or our AI's) landed on a live player:
+        // the hit travels to their client, which applies it.
+        const ch = battleChannelRef.current;
+        if (ch && user?.id) {
+          try {
+            ch.send({ type: 'broadcast', event: 'hit', payload: { targetId: payload.targetId, fromId: user.id } });
+          } catch { /* link down */ }
+        }
+        popup('HIT!', '#2dd4bf');
+      }
+      else if (type === 'combatantDown') popup(`${payload.name} DOWN`, payload.kind === 'human' ? '#2dd4bf' : '#f59e0b');
       else if (type === 'over') onGameOver(g, nextMatch, payload);
       else if (type === 'ui') setSnap(g.snapshot());
     });
@@ -207,7 +262,7 @@ export default function ColosseumPage() {
       bossMode: g.mode === 'boss',
       bossVictory,
       bossHpLeft: champion ? champion.hp : null,
-      npc: npcGloryRef.current,
+      standings: payload.standings || (g.combatants.length ? g.standings() : null),
       room: m?.room || null,
     };
     setResult(res);
@@ -230,6 +285,7 @@ export default function ColosseumPage() {
   }
 
   function quitToMenu() {
+    stopBattleLink();
     gameRef.current = null;
     setMatch(null);
     setResult(null);
@@ -365,6 +421,10 @@ export default function ColosseumPage() {
 
           <div className="w-full mt-8">
             <h2 className="text-sm font-bold tracking-widest text-white/50 mb-3">OASIS MULTIPLAYER</h2>
+            <p className="text-white/50 text-sm mb-3">
+              Seated players and AI rivals battle each other in the same pit for the
+              60 seconds — AI seats are labelled AI, player seats are live-linked.
+            </p>
             {cloudOffline ? (
               <p className="text-white/40 text-sm">
                 Multiplayer needs the database connection — it&apos;s unavailable right now.
@@ -465,6 +525,24 @@ export default function ColosseumPage() {
               <AresIcon name="pause" className="h-5 w-5" />
             </button>
           </div>
+
+          {/* battle standings: seated players + AI, honest labels */}
+          {snap?.battle?.active && (
+            <div className="absolute left-[14px] top-[252px] z-20 pointer-events-none flex flex-col gap-1 max-w-[170px]">
+              {snap.battle.standings.map((row) => (
+                <div key={row.id} className="rounded-full bg-black/55 backdrop-blur border border-white/20 px-2.5 py-1 text-[10px] leading-tight flex items-center gap-1.5">
+                  <span className={row.kind === 'human' ? 'text-teal-300 font-black' : row.kind === 'ai' ? 'text-amber-300 font-black' : 'text-white font-black'}>
+                    {row.label}
+                  </span>
+                  <span className="truncate text-white/80">{row.name}</span>
+                  <span className="ml-auto font-bold text-amber-200">{row.score.toLocaleString()}</span>
+                  {row.kind === 'human' && !row.linked && <span className="text-white/50">waiting for link</span>}
+                  {row.kind === 'human' && row.linkLost && <span className="text-red-300">link lost</span>}
+                  {!row.alive && <span className="text-white/50">down</span>}
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* combo badge */}
           {snap && snap.combo >= 2 && (
@@ -593,21 +671,28 @@ export default function ColosseumPage() {
                   </AresPanel>
                 </div>
 
-                {/* NPC head-to-head */}
-                {result.npc && (
-                  <div className={`w-full rounded-2xl p-4 mb-4 ${result.score >= result.npc.glory ? 'bg-teal-500/20 border border-teal-400/40' : 'bg-white/5'}`}>
-                    <div className="text-xs tracking-widest text-white/50 mb-2">OASIS QUICK MATCH</div>
-                    <div className="flex justify-between items-center">
-                      <div>
-                        <div className="font-bold">{result.score >= result.npc.glory ? '🏆 YOU' : result.npc.name}</div>
-                        <div className="text-white/50 text-sm">{Math.max(result.score, result.npc.glory).toLocaleString()} glory</div>
-                      </div>
-                      <div className="text-white/40 text-sm">vs</div>
-                      <div className="text-right">
-                        <div className="font-bold">{result.score >= result.npc.glory ? result.npc.name : 'YOU'}</div>
-                        <div className="text-white/50 text-sm">{Math.min(result.score, result.npc.glory).toLocaleString()} glory</div>
-                      </div>
+                {/* battle standings at the timeout */}
+                {result.standings && (
+                  <div className="w-full rounded-2xl p-4 mb-4 bg-white/5 border border-white/10">
+                    <div className="text-xs tracking-widest text-white/50 mb-2">
+                      {result.reason === 'time' ? 'TIME — FINAL STANDINGS' : 'FINAL STANDINGS'}
                     </div>
+                    <ol className="space-y-1">
+                      {result.standings.map((row, i) => (
+                        <li key={row.id} className="flex items-center gap-2 text-sm rounded-lg px-3 py-2 bg-black/30">
+                          <span className="text-white/50">{i + 1}.</span>
+                          <span className={row.kind === 'human' ? 'text-teal-300 font-black text-[10px]' : row.kind === 'ai' ? 'text-amber-300 font-black text-[10px]' : 'text-white font-black text-[10px]'}>
+                            {row.label}
+                          </span>
+                          <span className="flex-1 truncate">{row.name}{i === 0 ? ' 🏆' : ''}</span>
+                          <span className="text-white/50 text-xs">{row.kills} kills{row.alive ? '' : ' · down'}</span>
+                          <span className="font-bold text-amber-200">{row.score.toLocaleString()}</span>
+                        </li>
+                      ))}
+                    </ol>
+                    <p className="text-[11px] text-white/40 mt-2">
+                      Players and AI battled in the same pit. AI glory was earned in the fight, never simulated.
+                    </p>
                   </div>
                 )}
 

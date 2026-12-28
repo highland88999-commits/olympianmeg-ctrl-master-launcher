@@ -1,5 +1,5 @@
 "use client";
-import React, { useRef, useState, useMemo } from "react";
+import React, { useRef, useState, useMemo, Suspense } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { useSceneContextGuard } from "@/components/SceneContextGuard";
 import { OrbitControls, useVideoTexture, Text, Sparkles, Environment } from "@react-three/drei";
@@ -110,10 +110,15 @@ const ArenaArchitecture = ({ energyTex }) => {
     );
 };
 
-export default function ColosseumScene({ onOpenFullscreen }) {
-  // Context-loss guard (fleet rollout 2026-10-15): freeze on loss, heal on
-  // restore, recoverable FEED LOST fallback if the context stays gone.
-  const sceneGuard = useSceneContextGuard({ label: 'COLOSSEUM' });
+// ColosseumWorld lives INSIDE the Canvas (Merlin Dec 28 crash:
+// "R3F hooks can only be used within the Canvas component!" —
+// useVideoTexture/useFrame were called in ColosseumScene itself,
+// the component that renders <Canvas>, so opening the Colosseum
+// plot threw before the Canvas ever mounted. Every R3F hook and
+// drei element now sits in this child; the outer component only
+// owns the guard, the div and the Canvas — same split as
+// ApparelRoomScene.)
+function ColosseumWorld({ onOpenFullscreen }) {
     const skyTex = useVideoTexture('/media/skyscraper/YTDown.com_Shorts_above-the-clouds-sunset-ethereal-ocean-v_Media_FfDVZAOQIio_001_1080p.mp4', { muted: true, loop: true, playsInline: true, crossOrigin: 'anonymous' });
     const floorTex = useVideoTexture('/media/skyscraper/gemini_generated_video_B04513D4.mp4', { muted: true, loop: true, playsInline: true, crossOrigin: 'anonymous' });
     const energyTex = useVideoTexture('/media/skyscraper/4ab3h5.mp4', { muted: true, loop: true, playsInline: true, crossOrigin: 'anonymous' });
@@ -134,8 +139,7 @@ export default function ColosseumScene({ onOpenFullscreen }) {
     });
 
     return (
-        <div style={{ width: "100%", height: "100%", background: "#010103", cursor: "crosshair" }}>
-            <Canvas camera={{ position: [0, 80, 350], fov: 60 }} gl={{ antialias: true, powerPreference: "high-performance" }} onCreated={sceneGuard.onCreated}>
+        <>
                 <fogExp2 attach="fog" args={[0x010103, 0.0008]} />
                 
                 <ambientLight intensity={0.5} />
@@ -165,6 +169,20 @@ export default function ColosseumScene({ onOpenFullscreen }) {
                 </EffectComposer>
 
                 <OrbitControls maxPolarAngle={Math.PI / 2 - 0.05} minDistance={10} maxDistance={600} enablePan={false} dampingFactor={0.05} target={[0, 50, 0]} />
+        </>
+    );
+}
+
+export default function ColosseumScene({ onOpenFullscreen }) {
+  // Context-loss guard (fleet rollout 2026-10-15): freeze on loss, heal on
+  // restore, recoverable FEED LOST fallback if the context stays gone.
+  const sceneGuard = useSceneContextGuard({ label: 'COLOSSEUM' });
+    return (
+        <div style={{ width: "100%", height: "100%", background: "#010103", cursor: "crosshair" }}>
+            <Canvas camera={{ position: [0, 80, 350], fov: 60 }} gl={{ antialias: true, powerPreference: "high-performance" }} onCreated={sceneGuard.onCreated}>
+                <Suspense fallback={null}>
+                    <ColosseumWorld onOpenFullscreen={onOpenFullscreen} />
+                </Suspense>
             </Canvas>
         </div>
     );

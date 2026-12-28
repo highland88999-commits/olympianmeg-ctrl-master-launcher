@@ -7,11 +7,35 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import {
+  OMEGA_DESTINATION,
+  OMEGA_FLOOR_VIDEO,
+  OMEGA_GROUND_WRAP,
+  OMEGA_LANDING_IMAGE,
+  OMEGA_VORTEX_VIDEO,
+  OMEGA_WRAP_VIDEO,
+  nextOmegaState,
+  omegaSkyVideoForHour,
+} from "../../../lib/omega-arch.js";
+
+// OmegaArchScene — the Skyscraper's Omega portal, re-pulled Dec 28, 2026
+// from highland88999-commits/OMEGA ("3Space – The OMEGA Arch"). Repo
+// flow: LANDING (mirrored landing graphic, glitch ticker) --tap-->
+// OUTSIDE (media unlocks, camera orbits, TAP TO APPROACH) --tap-->
+// ENTERING (zoom to the ground-level inside camera, vortex fades in)
+// --> INSIDE (orbit controls; tap the vortex to pass through to the
+// Portals hall, OMEGA_DESTINATION — the repo itself ends inside the
+// Arch and carries no external destination). The repo's ground/floor
+// wrap skins both the platform under the Arch and the floor plane.
+// Stripped, never imported: the repo's brain-uplink workflow and any
+// telemetry/analytics/keys (current index.html has none; the earlier
+// foreign phone-home ping stays out). All linked graphics are the
+// self-hosted copies in public/media/skyscraper/.
 
 export default function OmegaArchScene() {
   const containerRef = useRef(null);
   const [appState, setAppState] = useState("LANDING");
-  const [showRealmMenu, setShowRealmMenu] = useState(false);
+  const appStateRef = useRef("LANDING");
   const unlockMediaRef = useRef(() => {});
 
   useEffect(() => {
@@ -62,12 +86,7 @@ export default function OmegaArchScene() {
     // ────────────────────────────────────────────────
     // Dynamic Video Textures Pipeline
     // ────────────────────────────────────────────────
-    const currentHour = new Date().getHours();
-    const isDaytime = currentHour >= 5 && currentHour < 20;
-
-    const skyVideoUrl = isDaytime
-      ? "/media/skyscraper/YTDown.com_Shorts_above-the-clouds-sunset-ethereal-ocean-v_Media_FfDVZAOQIio_001_1080p.mp4"
-      : "/media/skyscraper/ScreenRecording_07-14-2026_01-15-31_1.mov";
+    const skyVideoUrl = omegaSkyVideoForHour(new Date().getHours());
 
     const createVideo = (url) => {
       const v = document.createElement("video");
@@ -83,9 +102,9 @@ export default function OmegaArchScene() {
     };
 
     const skyVid = createVideo(skyVideoUrl);
-    const vortexVid = createVideo("/media/skyscraper/4ab3h5.mp4"); // Vortex Portal Core
-    const archVid = createVideo("/media/skyscraper/wmhz50.mp4");   // Omega Arch Architecture
-    const floorVid = createVideo("/media/skyscraper/gemini_generated_video_B04513D4.mp4");
+    const vortexVid = createVideo(OMEGA_VORTEX_VIDEO); // Vortex Portal Core
+    const archVid = createVideo(OMEGA_WRAP_VIDEO);   // Omega Arch Architecture
+    const floorVid = createVideo(OMEGA_FLOOR_VIDEO); // repo ground/floor wrap
 
     const mediaPool = [skyVid, vortexVid, archVid, floorVid];
     unlockMediaRef.current = () => {
@@ -97,9 +116,10 @@ export default function OmegaArchScene() {
 
     const vortexTex = new THREE.VideoTexture(vortexVid);
     vortexTex.colorSpace = THREE.SRGBColorSpace;
-    vortexTex.wrapS = THREE.MirroredRepeatWrapping;
-    vortexTex.wrapT = THREE.MirroredRepeatWrapping;
-    vortexTex.repeat.set(1, 1);
+    // Repo: clamp-to-edge on the vortex disc (no offset flow — the
+    // video itself turns).
+    vortexTex.wrapS = THREE.ClampToEdgeWrapping;
+    vortexTex.wrapT = THREE.ClampToEdgeWrapping;
 
     const archTex = new THREE.VideoTexture(archVid);
     archTex.colorSpace = THREE.SRGBColorSpace;
@@ -111,7 +131,13 @@ export default function OmegaArchScene() {
     floorTex.colorSpace = THREE.SRGBColorSpace;
     floorTex.wrapS = THREE.MirroredRepeatWrapping;
     floorTex.wrapT = THREE.MirroredRepeatWrapping;
-    floorTex.repeat.set(8, 8);
+    floorTex.repeat.set(OMEGA_GROUND_WRAP.floorRepeat, OMEGA_GROUND_WRAP.floorRepeat);
+    // Same repo ground wrap, denser repeat, for the portal platform.
+    const platformTex = new THREE.VideoTexture(floorVid);
+    platformTex.colorSpace = THREE.SRGBColorSpace;
+    platformTex.wrapS = THREE.MirroredRepeatWrapping;
+    platformTex.wrapT = THREE.MirroredRepeatWrapping;
+    platformTex.repeat.set(OMEGA_GROUND_WRAP.platformRepeat, OMEGA_GROUND_WRAP.platformRepeat);
 
     // ────────────────────────────────────────────────
     // Environment Mesh
@@ -124,17 +150,34 @@ export default function OmegaArchScene() {
     );
 
     const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(2000, 2000),
+      new THREE.PlaneGeometry(OMEGA_GROUND_WRAP.floorSize, OMEGA_GROUND_WRAP.floorSize),
       new THREE.MeshStandardMaterial({
         map: floorTex,
         emissive: 0xffffff,
         emissiveMap: floorTex,
-        emissiveIntensity: 0.25,
-        roughness: 0.7
+        emissiveIntensity: OMEGA_GROUND_WRAP.emissiveIntensity,
+        roughness: OMEGA_GROUND_WRAP.roughness
       })
     );
     floor.rotation.x = -Math.PI / 2;
     scene.add(floor);
+
+    // The portal platform: a ground disc under the Arch wearing the
+    // same repo ground wrap as the floor program, mirrored on every
+    // edge, so the feet stand on the wrap instead of bare plane.
+    const platform = new THREE.Mesh(
+      new THREE.CircleGeometry(OMEGA_GROUND_WRAP.platformRadius, 72),
+      new THREE.MeshStandardMaterial({
+        map: platformTex,
+        emissive: 0xffffff,
+        emissiveMap: platformTex,
+        emissiveIntensity: OMEGA_GROUND_WRAP.emissiveIntensity,
+        roughness: OMEGA_GROUND_WRAP.roughness
+      })
+    );
+    platform.rotation.x = -Math.PI / 2;
+    platform.position.y = 0.5;
+    scene.add(platform);
 
     // ────────────────────────────────────────────────
     // The Giant OMEGA Arch (Ω)
@@ -147,7 +190,7 @@ export default function OmegaArchScene() {
       map: archTex,
       emissiveMap: archTex,
       emissive: 0xffffff,
-      emissiveIntensity: 0.7,
+      emissiveIntensity: 0.6, // repo value
       roughness: 0.2,
       metalness: 0.8
     });
@@ -192,7 +235,7 @@ export default function OmegaArchScene() {
     // ────────────────────────────────────────────────
     // Lighting
     // ────────────────────────────────────────────────
-    scene.add(new THREE.AmbientLight(0xffffff, 0.25));
+    scene.add(new THREE.AmbientLight(0xffffff, 0.2)); // repo value
 
     const archGlowLight = new THREE.PointLight(0x00ffff, 150, 400);
     archGlowLight.position.set(0, omegaGroup.position.y, 20);
@@ -215,14 +258,17 @@ export default function OmegaArchScene() {
     const mouse = new THREE.Vector2();
 
     const onPointerDown = (event) => {
-      if (appState === "LANDING" || engineState !== "INSIDE") return;
+      if (engineState !== "INSIDE") return;
       const rect = container.getBoundingClientRect();
       mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
       mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(mouse, camera);
 
       if (raycaster.intersectObject(portalMesh).length > 0 || raycaster.intersectObjects(omegaGroup.children).length > 0) {
-        setShowRealmMenu(true);
+        // Pass through: the repo ends inside the Arch; in Olympus the
+        // vortex continues to the Portals 3D hall (OMEGA_DESTINATION),
+        // the same destination as the hub Omega portal.
+        window.location.assign(OMEGA_DESTINATION);
       }
     };
     container.addEventListener("pointerdown", onPointerDown);
@@ -249,15 +295,14 @@ export default function OmegaArchScene() {
       if (contextGuard.isLost()) return; // frozen while the context is gone
       const t = clock.getElapsedTime();
 
-      // Flow texture
-      vortexTex.offset.y = t * 0.2;
-
       // Arch breathing animation
       omegaGroup.position.y = Math.abs(offsetY) + archTube + Math.sin(t * 1.5) * 2;
       portalMesh.position.y = omegaGroup.position.y;
       archGlowLight.intensity = 150 + Math.sin(t * 3.0) * 50;
 
-      if (appState === "ACTIVE" && engineState === "ORBITING") {
+      // Repo tap 2 (OUTSIDE -> ENTERING) starts the zoom; tap 1 only
+      // unlocks media and leaves the camera orbiting outside.
+      if (appStateRef.current === "ENTERING" && engineState === "ORBITING") {
         engineState = "ZOOMING";
       }
 
@@ -274,13 +319,15 @@ export default function OmegaArchScene() {
         camera.lookAt(archCenter);
         if (camera.position.distanceTo(insideCameraPos) < 2.0) {
           engineState = "INSIDE";
+          appStateRef.current = "INSIDE";
+          setAppState("INSIDE");
           controls.enabled = true;
           controls.target.copy(archCenter);
         }
       } else if (engineState === "INSIDE") {
         controls.update();
         if (portalOpacity < 1.0) {
-          portalOpacity += 0.015;
+          portalOpacity += 0.01; // repo fade step
           portalMat.opacity = Math.min(portalOpacity, 1.0);
         }
       }
@@ -319,29 +366,50 @@ export default function OmegaArchScene() {
       composer.dispose();
       if (container) container.innerHTML = "";
     };
-  }, [appState]);
+  }, []); // mount once — taps drive appStateRef, never rebuild the scene
 
-  // Telemetry Uplink -- REMOVED (2026-10-01 /skyscraper port): the original
-  // called a `track_ping` RPC on a FOREIGN Supabase project
-  // (ezfwzqxwafvdjtwnmyrx.supabase.co) with a per-visitor id on every mount --
-  // phone-home. Per Merlin's standing rule this is inert now; the scene is
-  // otherwise untouched. No foreign keys are wired anywhere.
+  // Telemetry uplink stays REMOVED: an earlier version of the original
+  // phoned home to a foreign project on every mount. Nothing here
+  // phones home; no foreign keys are wired anywhere.
 
   const handleMasterClick = () => {
-    if (appState === "LANDING") {
-      setAppState("ACTIVE");
+    // Repo handleMasterClick: tap 1 LANDING -> OUTSIDE (unlock media,
+    // landing fades, hint shows, camera keeps orbiting); tap 2
+    // OUTSIDE -> ENTERING (the zoom). Inside, taps are the vortex
+    // pass-through (raycast above), not this handler.
+    if (appStateRef.current === "LANDING") {
       unlockMediaRef.current();
     }
+    if (appStateRef.current === "LANDING" || appStateRef.current === "OUTSIDE") {
+      const next = nextOmegaState(appStateRef.current);
+      appStateRef.current = next;
+      setAppState(next);
+    }
   };
+
+  const hint =
+    appState === "OUTSIDE"
+      ? "TAP TO APPROACH"
+      : appState === "INSIDE"
+        ? "TAP THE VORTEX TO PASS THROUGH"
+        : "";
 
   return (
     <div
       style={{ position: "relative", width: "100%", height: "100%", overflow: "hidden", backgroundColor: "#010103", cursor: "pointer", fontFamily: "monospace" }}
       onClick={handleMasterClick}
     >
+      <style>{`
+        @keyframes omegaTicker { 0%,100% { opacity: 0.35; } 50% { opacity: 1; } }
+        @keyframes omegaGlitch { 0% { text-shadow: 1px 0 #ff00ff, -1px 0 #00ffff; } 20% { text-shadow: -2px 0 #ff00ff, 2px 0 #00ffff; } 40% { text-shadow: 1px 0 #00ffff, -1px 0 #ff00ff; } 100% { text-shadow: 1px 0 #ff00ff, -1px 0 #00ffff; } }
+        @keyframes omegaSlowPan { 0% { background-position: 25% 50%; } 100% { background-position: 75% 50%; } }
+        @keyframes omegaFloat { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-12px); } }
+      `}</style>
       <div ref={containerRef} style={{ position: "absolute", inset: 0, outline: "none", display: "block" }} />
 
-      {/* Initial Landing Overlay */}
+      {/* Landing overlay — repo graphics: the landing still, mirrored
+          + blurred + slow-panning behind itself, floating title,
+          glitch ticker. Fades out on tap 1. */}
       <div
         style={{
           position: "absolute",
@@ -352,16 +420,30 @@ export default function OmegaArchScene() {
           alignItems: "center",
           justifyContent: "center",
           textAlign: "center",
-          transition: "opacity 1s ease",
-          opacity: appState === "ACTIVE" ? 0 : 1,
-          pointerEvents: appState === "ACTIVE" ? "none" : "auto",
-          background: "linear-gradient(rgba(1,1,3,0.35), rgba(1,1,3,0.75)), url('/media/skyscraper/4o8srk.jpeg') center/cover no-repeat"
+          color: "#00ffff",
+          transition: "opacity 1.2s ease-out",
+          opacity: appState === "LANDING" ? 1 : 0,
+          pointerEvents: appState === "LANDING" ? "auto" : "none",
+          background: `linear-gradient(rgba(1,1,3,0.35), rgba(1,1,3,0.75)), url('${OMEGA_LANDING_IMAGE}') center/cover no-repeat`,
+          overflow: "hidden",
         }}
       >
-        <h1 style={{ fontSize: "clamp(1.5rem, 5vw, 3rem)", letterSpacing: "6px", color: "#ffffff", textShadow: "0 0 25px #00ffff, 0 0 60px #00ffff, 0 0 90px #0088ff", margin: 0 }}>
+        <div
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            inset: 0,
+            background: `url('${OMEGA_LANDING_IMAGE}') center/cover no-repeat`,
+            transform: "scaleX(-1)",
+            filter: "blur(1.5px) brightness(1.15) contrast(1.1)",
+            animation: "omegaSlowPan 50s linear infinite",
+            opacity: 0.9,
+          }}
+        />
+        <h1 style={{ position: "relative", zIndex: 2, fontSize: "clamp(1.5rem, 5vw, 3rem)", letterSpacing: "6px", padding: "0 20px", color: "#00ffff", textShadow: "0 0 25px #00ffff, 0 0 60px #00ffff, 0 0 90px #0088ff", margin: 0, animation: "omegaFloat 4.5s ease-in-out infinite" }}>
           THE OMEGA ARCH
         </h1>
-        <p style={{ fontSize: "clamp(0.85rem, 2.5vw, 1.15rem)", letterSpacing: "4px", color: "#00ffcc", marginTop: "18px" }}>
+        <p style={{ position: "relative", zIndex: 2, fontSize: "clamp(0.85rem, 2.5vw, 1.15rem)", letterSpacing: "4px", color: "#00ffcc", marginTop: "18px", animation: "omegaTicker 1.6s linear infinite, omegaGlitch 0.4s infinite" }}>
           TAP TO INITIALIZE
         </p>
       </div>
@@ -369,138 +451,21 @@ export default function OmegaArchScene() {
       <div
         style={{
           position: "absolute",
-          bottom: "10%",
+          bottom: "12%",
           width: "100%",
           textAlign: "center",
           color: "#00ffff",
-          fontSize: "14px",
+          fontSize: "clamp(1rem, 3vw, 1.5rem)",
           letterSpacing: "5px",
           textShadow: "0 0 15px #00ffff",
-          transition: "opacity 1s ease",
+          transition: "opacity 1.5s ease-in",
           pointerEvents: "none",
-          opacity: appState === "ACTIVE" && !showRealmMenu ? 0.7 : 0
+          zIndex: 41,
+          opacity: hint ? 1 : 0,
         }}
       >
-        TAP THE VORTEX TO OPEN REALMS
+        {hint}
       </div>
-
-      {/* REALM CHOOSER MODAL */}
-      {showRealmMenu && (
-        <div
-          style={{
-            position: "absolute",
-            inset: 0,
-            zIndex: 50,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: "rgba(0, 0, 0, 0.8)",
-            backdropFilter: "blur(8px)",
-            padding: "16px"
-          }}
-        >
-          <div
-            style={{
-              width: "100%",
-              maxWidth: "600px",
-              height: "70vh",
-              backgroundColor: "#030305",
-              border: "1px solid #ff00ff",
-              boxShadow: "0 0 50px rgba(255, 0, 255, 0.3)",
-              borderRadius: "8px",
-              overflow: "hidden",
-              position: "relative",
-              display: "flex",
-              flexDirection: "column"
-            }}
-          >
-            {/* Header */}
-            <div
-              style={{
-                padding: "16px",
-                borderBottom: "1px solid rgba(255, 0, 255, 0.3)",
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                backgroundColor: "#0a0a10"
-              }}
-            >
-              <h2 style={{ color: "#ff00ff", fontWeight: "bold", letterSpacing: "4px", fontSize: "16px", textShadow: "0 0 8px #ff00ff", margin: 0 }}>
-                REALM MATRIX UPLINK
-              </h2>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setShowRealmMenu(false);
-                }}
-                style={{ color: "#00ffff", background: "none", border: "none", fontSize: "20px", cursor: "pointer" }}
-              >
-                ✕
-              </button>
-            </div>
-
-            {/* Realm Matrix List (Empty State) */}
-            <div
-              style={{
-                flex: 1,
-                overflowY: "auto",
-                padding: "32px",
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: "24px"
-              }}
-            >
-              <div
-                style={{
-                  width: "60px",
-                  height: "60px",
-                  borderRadius: "50%",
-                  border: "2px dashed #00ffff",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center"
-                }}
-              >
-                <div style={{ width: "30px", height: "30px", backgroundColor: "rgba(0, 255, 255, 0.2)", borderRadius: "50%" }} />
-              </div>
-
-              <p style={{ color: "#00ffff", textAlign: "center", letterSpacing: "2px", lineHeight: "1.8", margin: 0 }}>
-                NO EXTERNAL REALMS DETECTED.
-                <br />
-                <span style={{ color: "#ff00ff", fontSize: "12px" }}>AWAITING MATRIX UPLOAD.</span>
-              </p>
-
-              <div style={{ width: "100%", height: "1px", background: "linear-gradient(90deg, transparent, rgba(0,255,255,0.5), transparent)", marginTop: "16px" }} />
-
-              <div
-                style={{
-                  width: "100%",
-                  maxWidth: "400px",
-                  padding: "16px",
-                  border: "1px solid rgba(255,255,255,0.1)",
-                  borderRadius: "4px",
-                  backgroundColor: "rgba(255,255,255,0.05)",
-                  opacity: 0.5,
-                  cursor: "not-allowed"
-                }}
-              >
-                <p style={{ color: "rgba(255,255,255,0.5)", fontSize: "11px", letterSpacing: "3px", textAlign: "center", margin: 0 }}>
-                  LIST INVENTORY [EMPTY]
-                </p>
-              </div>
-            </div>
-
-            {/* Footer */}
-            <div style={{ padding: "14px", borderTop: "1px solid rgba(0, 255, 255, 0.2)", backgroundColor: "#0a0a10", textAlign: "center" }}>
-              <span style={{ color: "rgba(0, 255, 255, 0.5)", fontSize: "11px", letterSpacing: "4px" }}>
-                CONNECTION ESTABLISHED
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

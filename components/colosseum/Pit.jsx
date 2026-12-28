@@ -22,7 +22,8 @@ import * as THREE from 'three';
 import { PIT_RADIUS, ENEMY_TYPES } from '@/lib/colosseum/game';
 import { championProcSize } from '@/lib/colosseum/champion';
 import {
-  COLOSSEUM_WRAPS, colosseumWrapMaterial, colosseumWrapBasic,
+  COLOSSEUM_WRAPS, COLOSSEUM_FLOWING_WRAPS, scrollColosseumWrap,
+  colosseumWrapMaterial, colosseumWrapBasic,
 } from '@/lib/colosseum/wraps';
 import CharacterGlb from '@/components/characters/CharacterGlb';
 
@@ -131,8 +132,16 @@ function Arena({ mats }) {
   const orbit2 = useRef();
   const banners = useRef();
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock }, dt) => {
     const t = clock.getElapsedTime();
+    // Merlin Dec 28: the wrap moves DOWNWARDS, Fortress beam
+    // rate (lib/colosseum/wraps.js). Vertical arena wraps only;
+    // floors/sky/rings stay still. Each mat owns a cloned
+    // texture, so scrolling here touches nothing else.
+    for (const key of COLOSSEUM_FLOWING_WRAPS) {
+      const m = mats[key];
+      if (m && m.map) scrollColosseumWrap(m.map, Math.min(dt, 0.1));
+    }
     if (holo.current) {
       holo.current.rotation.y = t * 0.8;
       holo.current.rotation.x = t * 0.5;
@@ -303,14 +312,15 @@ function Arena({ mats }) {
   );
 }
 
-function Fighter({ mats, x, z, color, scale = 1, staggered, hitFlash, enraged, onStrike, characterId = null }) {
+function Fighter({ mats, x, z, color, scale = 1, staggered, hitFlash, enraged, onStrike, characterId = null, heading = null }) {
   const s = scale;
   const [embReady, setEmbReady] = useState(false);
   const embHost = useMemo(() => new THREE.Group(), []);
   const embPose = useRef('walk');
   embPose.current = staggered ? 'idle' : hitFlash > 0 ? 'hit' : 'walk';
   // Face the pit centre — the direction of the advance.
-  embHost.rotation.y = Math.atan2(z, -x);
+  // Seated rivals pass their own heading instead (group turns).
+  embHost.rotation.y = heading == null ? Math.atan2(z, -x) : 0;
   useEffect(() => { setEmbReady(false); }, [characterId]);
 
   const bodyMat = useMemo(() => {
@@ -327,6 +337,7 @@ function Fighter({ mats, x, z, color, scale = 1, staggered, hitFlash, enraged, o
   return (
     <group
       position={[x, 0, z]}
+      rotation-y={heading == null ? 0 : -heading}
       onClick={(e) => {
         e.stopPropagation();
         if (e.delta > 6) return; // it was a camera drag, not a strike
@@ -524,6 +535,28 @@ function Scene({ game, snap, championId = null, playerCharacterId = null }) {
           characterId={e.characterId || (e.type === 'champion' ? championId : null)}
         />
       ))}
+      {/* Seated rivals battle in the pit (Dec 28): AI rivals
+          amber, live-linked player rivals teal. A human seat
+          with no link yet gets NO body — the HUD says waiting,
+          nobody is faked. Tap a rival to strike, like fighters. */}
+      {(snap.combatants || [])
+        .filter((c) => c.alive && (c.kind === 'ai' || c.linked))
+        .map((c) => (
+          <Fighter
+            key={c.id}
+            mats={mats}
+            x={c.x}
+            z={c.z}
+            color={c.kind === 'human' ? '#2dd4bf' : '#f59e0b'}
+            scale={1}
+            staggered={false}
+            hitFlash={c.hitFlash}
+            enraged={false}
+            heading={c.heading}
+            onStrike={() => game.strike(c.id)}
+            characterId={c.characterId}
+          />
+        ))}
       <Effects mats={mats} effects={snap.effects} />
     </>
   );

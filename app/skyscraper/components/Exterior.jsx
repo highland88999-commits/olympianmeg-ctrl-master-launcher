@@ -35,6 +35,17 @@ import {
 import {
     airTaxiFor, AIR_TAXI_COUNT, AIR_TAXI_COLORS, elevatorBeaconAt,
 } from '@/lib/skyscraper-cgi/life.js';
+// Hermes Mall portal (Merlin, Dec 28 2026): spec + mall wraps —
+// the display copy, the gold/magenta mall graphic and the
+// /hermes destination all come from these, never hard-coded here.
+import {
+    HERMES_PORTAL_ROUTE, HERMES_PORTAL_PLOT, HERMES_PORTAL_HALO,
+    HERMES_PORTAL_DISPLAY, HERMES_PORTAL_WRAP, HERMES_PORTAL_GEO,
+    isWithinHermesPortal,
+} from '@/lib/skyscraper/hermes-portal';
+import {
+    mallFloorTexture, mallBorderTexture, scrollTexture, MALL_FLOOR_DRIFT,
+} from '@/lib/mall/wraps.js';
 
 const BLOCK_SIZE = 100; 
 
@@ -595,7 +606,12 @@ const hoodieHoodGeo = new THREE.SphereGeometry(2.2, 32, 32, 0, Math.PI * 2, 0, M
 const hoodieInsideGeo = new THREE.SphereGeometry(2.0, 32, 32);
 const hoodieSleeveGeo = new THREE.CapsuleGeometry(0.9, 5, 16, 16);
 const hoodiePocketGeo = new THREE.BoxGeometry(3.5, 2, 0.5);
-const hoodieGoldMat = new THREE.MeshStandardMaterial({ color: "#FFD700", metalness: 0.9, roughness: 0.3, side: THREE.DoubleSide });
+// The Midas statue (Merlin Dec 28 2026): the giant gold hoodie
+// guarding the Store portal. It existed but read near-black —
+// metalness 0.9 with no emissive and the plaza's only lights
+// hundreds of metres away. Emissive gold + lower metalness so
+// the statue actually reads gold after dark; no new real light.
+const hoodieGoldMat = new THREE.MeshStandardMaterial({ color: "#FFD700", emissive: "#FFD700", emissiveIntensity: 0.45, metalness: 0.55, roughness: 0.35, side: THREE.DoubleSide });
 const hoodieBlackMat = new THREE.MeshBasicMaterial({ color: "#000000" });
 
 const GiantGoldHoodie = memo(({ onActivate }) => {
@@ -611,6 +627,131 @@ const GiantGoldHoodie = memo(({ onActivate }) => {
     );
 });
 GiantGoldHoodie.displayName = 'GiantGoldHoodie';
+
+// HERMES MALL PORTAL (Merlin, Dec 28 2026): the plaza gateway to
+// /hermes. It replaces the plain silver box + green "HERMES
+// UPLINK TERMINAL" halo, whose tap set activePlot 'HERMES' — a
+// state no branch in page.jsx renders, so the portal was dead
+// and said nothing about where it led. Now the digital display
+// over the mouth states the mall's intent (trade · travel ·
+// knowledge), the posts/beam/membrane wear the mall's own
+// graphic (gold light-streaks concourse floor, lava-crack
+// border trim, magenta neon — lib/skyscraper/hermes-portal.js),
+// and tapping the portal OR walking through its membrane goes
+// straight to /hermes. The membrane is named PORTAL_Hermes, so
+// the engine's wall test never blocks the mouth (no-barrier
+// law); pass-through fires once, from the camera entering the
+// portal-local volume in isWithinHermesPortal.
+const HermesMallPortal = memo(() => {
+    const groupRef = useRef(null);
+    const firedRef = useRef(false);
+    const scratch = useMemo(() => new THREE.Vector3(), []);
+    const enter = () => {
+        if (firedRef.current) return;
+        firedRef.current = true;
+        window.location.assign(HERMES_PORTAL_ROUTE);
+    };
+    const { bodyMat, borderMat, membraneMat, membraneTex, displayMat, backingMat } = useMemo(() => {
+        const loader = new THREE.TextureLoader();
+        const bodyTex = mallFloorTexture(THREE, loader, HERMES_PORTAL_WRAP.bodyTexturePath, { x: 2, y: 2 });
+        const borderTex = mallBorderTexture(THREE, loader, HERMES_PORTAL_WRAP.borderTexturePath, { x: 6, y: 1 });
+        const memTex = mallFloorTexture(THREE, loader, HERMES_PORTAL_WRAP.bodyTexturePath, { x: 3, y: 2 });
+        // The digital display: mall storefront-sign ground, magenta
+        // outline, gold name, intent + lines + way in — the exact
+        // copy from HERMES_PORTAL_DISPLAY.
+        const canvas = document.createElement('canvas');
+        canvas.width = 1024;
+        canvas.height = 360;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = HERMES_PORTAL_WRAP.signBackground;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.strokeStyle = HERMES_PORTAL_WRAP.accent;
+        ctx.lineWidth = 8;
+        ctx.strokeRect(6, 6, canvas.width - 12, canvas.height - 12);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = HERMES_PORTAL_WRAP.titleColor;
+        ctx.font = '800 92px system-ui, sans-serif';
+        ctx.fillText(HERMES_PORTAL_DISPLAY.title, canvas.width / 2, 96, canvas.width - 80);
+        ctx.fillStyle = HERMES_PORTAL_WRAP.accent;
+        ctx.font = '800 54px system-ui, sans-serif';
+        ctx.fillText(HERMES_PORTAL_DISPLAY.intent, canvas.width / 2, 164, canvas.width - 80);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '500 36px system-ui, sans-serif';
+        HERMES_PORTAL_DISPLAY.lines.forEach((line, i) => {
+            ctx.fillText(line, canvas.width / 2, 210 + i * 40, canvas.width - 80);
+        });
+        ctx.fillStyle = HERMES_PORTAL_WRAP.titleColor;
+        ctx.font = '800 40px system-ui, sans-serif';
+        ctx.fillText(HERMES_PORTAL_DISPLAY.cta, canvas.width / 2, 336, canvas.width - 80);
+        const displayTex = new THREE.CanvasTexture(canvas);
+        displayTex.colorSpace = THREE.SRGBColorSpace;
+        return {
+            bodyMat: new THREE.MeshStandardMaterial({
+                map: bodyTex, emissive: '#ffffff', emissiveMap: bodyTex,
+                emissiveIntensity: 0.55, roughness: 0.35, metalness: 0.1,
+            }),
+            borderMat: new THREE.MeshStandardMaterial({
+                map: borderTex, emissive: '#ffffff', emissiveMap: borderTex,
+                emissiveIntensity: 0.8, roughness: 0.4, metalness: 0.1,
+            }),
+            membraneMat: new THREE.MeshBasicMaterial({
+                map: memTex, transparent: true, opacity: 0.42,
+                side: THREE.DoubleSide, depthWrite: false,
+            }),
+            membraneTex: memTex,
+            displayMat: new THREE.MeshBasicMaterial({ map: displayTex }),
+            backingMat: new THREE.MeshStandardMaterial({
+                color: HERMES_PORTAL_WRAP.signBackground, roughness: 0.6, metalness: 0.3,
+            }),
+        };
+    }, []);
+    useFrame(({ camera }, delta) => {
+        // Living light: the membrane's gold streaks drift the same
+        // way they do down the mall concourse.
+        scrollTexture(membraneTex, delta, MALL_FLOOR_DRIFT);
+        if (firedRef.current || !groupRef.current) return;
+        const local = groupRef.current.worldToLocal(scratch.copy(camera.position));
+        if (isWithinHermesPortal(local)) enter();
+    });
+    const geo = HERMES_PORTAL_GEO;
+    return (
+        <group ref={groupRef} position={[0, 1, 0]}
+            onPointerDown={(e) => { e.stopPropagation(); enter(); }}>
+            <ScrollingHalo text={HERMES_PORTAL_HALO.text} height={2} color={HERMES_PORTAL_HALO.color} yOffset={16.5} speed={0.15} />
+            {/* Posts + beam, wrapped in the mall floor graphic. */}
+            {[-1, 1].map((s) => (
+                <mesh key={s} position={[s * geo.postX, geo.postH / 2, 0]} material={bodyMat} dispose={null}>
+                    <boxGeometry args={[geo.postW, geo.postH, geo.postW]} />
+                </mesh>
+            ))}
+            <mesh position={[0, geo.beamY, 0]} material={bodyMat} dispose={null}>
+                <boxGeometry args={[geo.displayW, 0.8, geo.postW]} />
+            </mesh>
+            {/* Lava-crack trim up both sides of the mouth. */}
+            {[-1, 1].map((s) => (
+                <mesh key={s} position={[s * (geo.passHalfW - 0.15), geo.membraneY, 0.75]} material={borderMat} dispose={null}>
+                    <boxGeometry args={[0.3, geo.membraneH, 0.3]} />
+                </mesh>
+            ))}
+            {/* The digital display, readable from both sides. */}
+            <mesh position={[0, geo.displayY, 0]} material={backingMat} dispose={null}>
+                <boxGeometry args={[geo.displayW, geo.displayH, 0.3]} />
+            </mesh>
+            <mesh position={[0, geo.displayY, 0.17]} material={displayMat} dispose={null}>
+                <planeGeometry args={[geo.displayW, geo.displayH]} />
+            </mesh>
+            <mesh position={[0, geo.displayY, -0.17]} rotation={[0, Math.PI, 0]} material={displayMat} dispose={null}>
+                <planeGeometry args={[geo.displayW, geo.displayH]} />
+            </mesh>
+            {/* The pass-through membrane. */}
+            <mesh name="PORTAL_Hermes" position={[0, geo.membraneY, 0]} material={membraneMat} dispose={null}>
+                <planeGeometry args={[geo.membraneW, geo.membraneH]} />
+            </mesh>
+            <Sparkles count={50} scale={[16, 16, 6]} position={[0, 7, 0]} color={HERMES_PORTAL_WRAP.accent} size={5} speed={1.5} />
+        </group>
+    );
+});
+HermesMallPortal.displayName = 'HermesMallPortal';
 
 // CGI: the tower's flanks had no face — only the front wore its
 // video, the east/west sides were bare box edges. Two proud
@@ -1041,10 +1182,18 @@ export default function Exterior({
                 <ForestNode onActivate={() => setActivePlot('FOREST')} />
             </Plot>
 
-            <Plot gridX={-3} gridZ={-3} name="Apparel" mapName="Olympus Apparel" mapColor="#FFD700">
+            {/* Store portal (Merlin Dec 28 2026): the Midas statue
+                now links straight to our native /store — not the
+                old external apparel uplink. Platform wrapped in
+                the store collection's hero plate (catalog
+                store-hero-plate: golden merchant hall, hoodies
+                and mugs), mirrored every edge + emissive via
+                Plot's platformWrap, so it glows readable. */}
+            <Plot gridX={-3} gridZ={-3} name="Apparel" mapName="Olympus Store" mapColor="#FFD700" platformWrap="/textures/store/hero-plate.jpg">
                 <group position={[0, 1, 0]}>
-                    <ScrollingHalo text="OLYMPUS APPAREL" height={2} color="#FFD700" yOffset={22} speed={0.15} />
-                    <GiantGoldHoodie onActivate={() => setActivePlot('APPAREL')} />
+                    <ScrollingHalo text="OLYMPUS STORE" height={2} color="#FFD700" yOffset={22} speed={0.15} />
+                    <GiantGoldHoodie onActivate={() => window.location.assign('/store')} />
+                    <SignText billboard position={[0, 18.8, 0]} fontSize={1.8} color="#FFD700">MIDAS</SignText>
                     <Sparkles count={80} scale={[25, 25, 25]} color="#FFD700" size={6} speed={1.5} />
                 </group>
             </Plot>
@@ -1071,15 +1220,12 @@ export default function Exterior({
                 </group>
             </Plot>
 
-            <Plot gridX={-3} gridZ={3} name="HermesLink" mapName="Hermes Uplink" mapColor="#00ff00">
-                <group position={[0, 1, 0]}>
-                    <ScrollingHalo text="HERMES UPLINK TERMINAL" height={2} color="#00ff00" yOffset={15} speed={0.15} />
-                    <mesh name="PORTAL_Hermes" onPointerDown={(e) => { e.stopPropagation(); setActivePlot('HERMES'); }} dispose={null}>
-                        <boxGeometry args={[15, 12, 10]} />
-                        <meshStandardMaterial color="#c0c0c0" metalness={1} roughness={0.1} />
-                    </mesh>
-                    <Sparkles count={50} scale={[18, 18, 18]} color="#00ff00" size={5} speed={1.5} />
-                </group>
+            {/* Hermes Mall portal (Merlin, Dec 28 2026): display
+                states the mall intent, wrap matches the mall
+                (gold streaks + magenta, platform included), tap
+                or walk through goes to /hermes. */}
+            <Plot gridX={-3} gridZ={3} name={HERMES_PORTAL_PLOT.name} mapName={HERMES_PORTAL_PLOT.mapName} mapColor={HERMES_PORTAL_PLOT.mapColor} platformWrap={HERMES_PORTAL_WRAP.bodyTexturePath}>
+                <HermesMallPortal />
             </Plot>
 
             <Plot gridX={3} gridZ={3} name="Excalibur" mapName="Excalibur" mapColor="#ff00ff">
