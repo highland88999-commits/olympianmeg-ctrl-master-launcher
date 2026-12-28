@@ -54,7 +54,7 @@ import { useMilesVaultSurfaceTexture } from '@/lib/miles-vault/surface.js';
 import DiscoveryRings from './DiscoveryRings';
 import TridentNode from './TridentNode'; // Dec 28 trident -> Atlantis 2
 import LightningDoor from './LightningDoor'; // Dec 28 lightning front door videos
-import { frontDoorFrameUnderTitle } from '@/lib/skyscraper/lightning-door'; // Dec 28 door frame edge to edge under title
+import { frontDoorFrameUnderTitle, frontEntranceMirror } from '@/lib/skyscraper/lightning-door'; // Dec 28 door frame edge to edge under title + upper mirror
 import FrameBorderWrap from './FrameBorderWrap'; // Dec 28 all-frames blue border
 import { TRIDENT_PLOT, TRIDENT_MAP_NAME } from '@/lib/skyscraper/trident-cutscene';
 
@@ -1520,15 +1520,33 @@ export default function Exterior({
                 <Sparkles count={60} scale={[9, 10, 9]} size={4} color="#00ffff" speed={2} position={[0, 3, 0]} />
             </group>
 
-            {/* Entrance, cloud level (Merlin Dec 28 2026):
-                the lightning video fills the whole outlined
-                front (12 x 10, ground to the OMEGA TOWER
-                sign) — the video is the door AND the label.
-                No wrap panel, magenta ring, green button or
-                ENTER TOWER text. Sensor 20 m out opens it;
-                walk into the white light to enter. */}
-            <group position={[0, 5, -4.9]}>
-                <LightningDoor id="outside" width={12} height={10} groundDrop={0}
+            {/* Entrance, upper outdoor / cloud level (Merlin
+                Dec 28 2026 17:50): mirrors the lobby level -
+                TITLE VID on top, DOOR VID under it, same
+                frames edge to edge, same plane, same sizes
+                above this ground (frontEntranceMirror(0) =
+                title centre 17.9, door face 34.1 x 12.25
+                centre 6.125, z=-4, exactly the lobby law
+                lifted to cloud ground). The old small
+                12 x 10 cloud door is gone. Same shared
+                title/door video loads as the lobby - one
+                load, another instance. Sensor 20 m out
+                opens it; walk into the white light to
+                enter (engine, both levels). */}
+            <OmegaTowerSign position={[
+                frontEntranceMirror(0).title.x,
+                frontEntranceMirror(0).title.y,
+                frontEntranceMirror(0).title.z,
+            ]} />
+            <group position={[
+                frontEntranceMirror(0).door.x,
+                frontEntranceMirror(0).door.y,
+                frontEntranceMirror(0).door.z,
+            ]}>
+                <LightningDoor id="outside"
+                    width={frontEntranceMirror(0).door.width}
+                    height={frontEntranceMirror(0).door.height}
+                    groundDrop={0}
                     name="PORTAL_TowerDoor"
                     onPass={enterTower} />
             </group>

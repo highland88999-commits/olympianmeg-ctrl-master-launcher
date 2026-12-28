@@ -48,6 +48,72 @@ function titleVideoTexture() {
     return sharedTitleVideo;
 }
 
+// Merlin Dec 28 2026 17:50: the upper outdoor level mirrors
+// the lobby title, so this sign now stands at BOTH levels.
+// One load, same logic, as many instances as needed: the
+// fallback wraps/graphic load once into a module cache and
+// every instance wears the same textures (the title video
+// above was already shared). Instances never dispose the
+// shared wrap; one claimed animator drives the flow so two
+// signs never double-advance it.
+let sharedWrapPromise = null;
+let wrapAnimator = null;
+function loadSharedSignWrap() {
+    if (sharedWrapPromise) return sharedWrapPromise;
+    const loader = new THREE.TextureLoader();
+    const load = (id, file) => loader.loadAsync(texturePath(id) || file).catch(() => null);
+    sharedWrapPromise = Promise.all([
+        load(OMEGA_TOWER_BACKING_WRAP_ID, OMEGA_TOWER_BACKING_WRAP_FILE),
+        load(OMEGA_TOWER_LETTER_WRAP_ID, OMEGA_TOWER_LETTER_WRAP_FILE),
+        loader.loadAsync(OMEGA_TOWER_GRAPHIC_FILE).catch(() => null),
+    ]).then(([bgTex, letterTex, graphicTex]) => {
+        if (!bgTex) return null;
+        // Plate wears the backing wrap, mirrored in every
+        // edge (wrap law), tiled to the plate ratio.
+        const plate = bgTex.clone();
+        plate.wrapS = THREE.MirroredRepeatWrapping;
+        plate.wrapT = THREE.MirroredRepeatWrapping;
+        plate.repeat.set(4, 1);
+        plate.colorSpace = THREE.SRGBColorSpace;
+        plate.anisotropy = 4;
+        plate.needsUpdate = true;
+        const signCanvas = document.createElement('canvas');
+        signCanvas.width = OMEGA_TOWER_SIGN_CANVAS.width;
+        signCanvas.height = OMEGA_TOWER_SIGN_CANVAS.height;
+        drawOmegaTowerSign(signCanvas.getContext('2d'), bgTex.image,
+            letterTex ? letterTex.image : null);
+        const face = new THREE.CanvasTexture(signCanvas);
+        face.colorSpace = THREE.SRGBColorSpace;
+        face.anisotropy = 4;
+        // Blue OMEGA TOWER graphic fitted to the placeholder
+        // plate exactly - face and plate wear it full-bleed,
+        // one load, no tiling, no scroll (words stay put).
+        let graphic = null;
+        if (graphicTex) {
+            graphicTex.colorSpace = THREE.SRGBColorSpace;
+            graphicTex.anisotropy = 8;
+            graphic = graphicTex;
+        }
+        return {
+            base: [bgTex, letterTex, graphicTex],
+            graphic,
+            plate: graphic || plate,
+            face,
+            signCanvas,
+            bgImage: bgTex.image,
+            letterImage: letterTex ? letterTex.image : null,
+            flowPhase: 0,
+            flowTimer: 0,
+        };
+    }).catch(() => null).then((made) => {
+        // A failed load may retry on a later mount; a landed
+        // wrap is shared for the life of the page.
+        if (!made) sharedWrapPromise = null;
+        return made;
+    });
+    return sharedWrapPromise;
+}
+
 // Merlin Dec 28 2026: wrap the OMEGA TOWER words. The entrance
 // lettering above the tower door wears the omega-letter title
 // wrap over bright gold on a frameless, deepened omega-background
@@ -85,73 +151,27 @@ const OmegaTowerSign = memo(({ position = [0, -462, -4] }) => {
     }, []);
     useEffect(() => () => haloTex.dispose(), [haloTex]);
 
+    // Shared one-load wrap (lobby + upper instances wear the
+    // same textures; never disposed by an instance).
+    const instanceId = useMemo(() => ({}), []);
+    useEffect(() => {
+        if (!wrapAnimator) wrapAnimator = instanceId;
+        return () => {
+            if (wrapAnimator === instanceId) wrapAnimator = null;
+        };
+    }, [instanceId]);
     useEffect(() => {
         let cancelled = false;
-        let made = null;
-        const loader = new THREE.TextureLoader();
-        const load = (id, file) => loader.loadAsync(texturePath(id) || file).catch(() => null);
-        Promise.all([
-            load(OMEGA_TOWER_BACKING_WRAP_ID, OMEGA_TOWER_BACKING_WRAP_FILE),
-            load(OMEGA_TOWER_LETTER_WRAP_ID, OMEGA_TOWER_LETTER_WRAP_FILE),
-            loader.loadAsync(OMEGA_TOWER_GRAPHIC_FILE).catch(() => null),
-        ]).then(([bgTex, letterTex, graphicTex]) => {
-            if (cancelled) {
-                [bgTex, letterTex, graphicTex].forEach((t) => t && t.dispose());
-                return;
-            }
-            if (!bgTex) return;
-            // Plate wears the backing wrap, mirrored in every
-            // edge (wrap law), tiled to the plate ratio.
-            const plate = bgTex.clone();
-            plate.wrapS = THREE.MirroredRepeatWrapping;
-            plate.wrapT = THREE.MirroredRepeatWrapping;
-            plate.repeat.set(4, 1);
-            plate.colorSpace = THREE.SRGBColorSpace;
-            plate.anisotropy = 4;
-            plate.needsUpdate = true;
-            const signCanvas = document.createElement('canvas');
-            signCanvas.width = OMEGA_TOWER_SIGN_CANVAS.width;
-            signCanvas.height = OMEGA_TOWER_SIGN_CANVAS.height;
-            drawOmegaTowerSign(signCanvas.getContext('2d'), bgTex.image,
-                letterTex ? letterTex.image : null);
-            const face = new THREE.CanvasTexture(signCanvas);
-            face.colorSpace = THREE.SRGBColorSpace;
-            face.anisotropy = 4;
-            // Merlin Dec 28: blue OMEGA TOWER graphic fitted to
-            // the placeholder plate exactly (2048x512 = plate
-            // ratio) - face and plate wear it full-bleed, one
-            // load, no tiling, no scroll (words stay put).
-            let graphic = null;
-            if (graphicTex) {
-                graphicTex.colorSpace = THREE.SRGBColorSpace;
-                graphicTex.anisotropy = 8;
-                graphic = graphicTex;
-            }
-            made = {
-                base: [bgTex, letterTex, graphicTex],
-                graphic,
-                plate: graphic || plate,
-                face,
-                signCanvas,
-                bgImage: bgTex.image,
-                letterImage: letterTex ? letterTex.image : null,
-                flowPhase: 0,
-                flowTimer: 0,
-            };
-            setWrap(made);
+        loadSharedSignWrap().then((made) => {
+            if (!cancelled && made) setWrap(made);
         });
-        return () => {
-            cancelled = true;
-            if (made) {
-                made.base.forEach((t) => t && t.dispose());
-                [made.plate, made.face].forEach((t) => t && t.dispose());
-            }
-        };
+        return () => { cancelled = true; };
     }, []);
 
     useFrame((state, dt) => {
         if (!wrap) return;
         const step = Math.min(dt, 0.05);
+        if (wrapAnimator === instanceId) {
         // Light animates on wraps: backing flows up (non-water
         // law) at the beam rate; words stay put and readable.
         if (!wrap.graphic) scrollGraphic(wrap.plate, step, 'omega', OMEGA_TOWER_FLOW_SPEED);
@@ -165,6 +185,7 @@ const OmegaTowerSign = memo(({ position = [0, -462, -4] }) => {
                 OMEGA_TOWER_SIGN_CANVAS.width, OMEGA_TOWER_SIGN_CANVAS.height,
                 wrap.flowPhase);
             wrap.face.needsUpdate = true;
+        }
         }
         // God-glow halo breathes, never strobes.
         if (haloRef.current) {
