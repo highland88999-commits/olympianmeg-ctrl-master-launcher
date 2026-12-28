@@ -263,7 +263,7 @@ check('wire: inputs are never mutated', () => {
 
 // --- panel resolution agrees with wire order ---
 
-check('resolution: manifest entries resolve newest-first with house last', () => {
+check('resolution: placed ads resolve newest-first, house Omega leaves that board (Merlin Dec 28)', () => {
   const map = manifestToOverrides({ version: 1, billboards: {
     7: { intervalSeconds: 15, entries: [
       paid('Old', '2026-10-20T00:00:00.000Z'),
@@ -271,7 +271,7 @@ check('resolution: manifest entries resolve newest-first with house last', () =>
       paid('New', '2026-10-27T00:00:00.000Z'),
     ] },
   } });
-  assert.deepEqual(map.get(7).entries.map((e) => e.company), ['New', 'Old', 'Olympus']);
+  assert.deepEqual(map.get(7).entries.map((e) => e.company), ['New', 'Old']);
 });
 
 check('resolution: solo map enforces solo-only on a stale manifest (pre-rewire)', () => {

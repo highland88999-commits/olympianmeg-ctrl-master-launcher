@@ -182,7 +182,7 @@ t(
 );
 t(
   'video face is true color: unlit and untone-mapped',
-  godTowerSrc.includes('meshBasicMaterial map={videoState.texture') &&
+  godTowerSrc.includes('map={omegaState.ready ? omegaState.texture : videoState.texture}') &&
     godTowerSrc.includes('toneMapped={false}')
 );
 t(
@@ -198,8 +198,8 @@ t(
 );
 t(
   'videos swap in progressively: video face renders only once its URL is ready',
-  godTowerSrc.includes('videoState.ready ? (') &&
-    godTowerSrc.includes('map={videoState.texture}')
+  godTowerSrc.includes('(omegaState.ready || videoState.ready) ? (') &&
+    godTowerSrc.includes('omegaState.texture : videoState.texture}')
 );
 t(
   'unloaded panel shows the honest branded face, never black or blank',
@@ -218,7 +218,11 @@ t(
 t(
   'panel elements preload metadata only (288 faces must not all buffer media at mount)',
   godTowerSrc.includes("video.preload = 'metadata'") &&
-    !godTowerSrc.includes("video.preload = 'auto'")
+    // Dec 28 Omega house: exactly ONE shared element may preload
+    // auto (one load total, 96 copies share); per-panel placed
+    // ads stay metadata-only.
+    (godTowerSrc.match(/video\.preload = 'auto'/g) || []).length === 1 &&
+    godTowerSrc.includes('let omegaHouseRecord = null;')
 );
 t(
   'in-view seat is per panel: play/pause follows this panel only',

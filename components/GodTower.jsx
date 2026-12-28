@@ -64,6 +64,8 @@ import { BILLBOARDS_BLANK } from '@/lib/billboards-blank';
 // planets"): the face registers with the shared glow driver, same as
 // the god-planet hulls, and its colour rides the unified ramp.
 import { registerGlowMaterial } from '@/lib/glow-distance';
+import { isOmegaHouseCreative, OMEGA_HOUSE_CREATIVE_URL } from '@/lib/billboards/omega-house';
+import { omegaFlagCoverCrop } from '@/lib/skyscraper/omega-flag';
 
 // Tower panel faces: a slot's real image creative paints cover-fit on
 // a 1264×2733 canvas — the same 12.64:27.33 aspect as the single tall
@@ -178,7 +180,7 @@ const faceTextureCache = createFaceTextureCache();
 // creative loads async as before, but its canvas is wrapped through
 // the same cache — a second panel with the same image reuses the
 // first panel's texture and its own canvas is dropped.
-function usePanelFaceTexture(slot, stakeTex) {
+function usePanelFaceTexture(slot, stakeTex, skip = false) {
   const [tex, setTex] = useState(null);
   // The paint key is a render-time dep: any paint change (rotation
   // to a new entry, new manifest) re-runs the effect and re-acquires.
@@ -187,6 +189,10 @@ function usePanelFaceTexture(slot, stakeTex) {
     // Stopgap (Nov 26, 2026 — BILLBOARDS_BLANK): no canvas faces at
     // all; the face renders the plain blank fallback below.
     if (BILLBOARDS_BLANK) return;
+    // Omega house faces wear the ONE shared video texture below —
+    // no per-panel 1264x2733 canvas paint (96 of those at hub mount
+    // was a memory spike on the crash path).
+    if (skip) return;
     if (slot.key === STAKE_SLOT.key) {
       setTex(stakeTex || null);
       return;
@@ -248,8 +254,69 @@ function usePanelFaceTexture(slot, stakeTex) {
       if (heldKey) faceTextureCache.release(heldKey);
       setTex(null);
     };
-  }, [slot.key, cacheKey, stakeTex]);
+  }, [slot.key, cacheKey, stakeTex, skip]);
   return tex;
+}
+
+// ---- Omega house video: ONE load, every board a copy ----
+// Merlin, Dec 28 2026: ALL ad billboards wear the Omega flag
+// video (the Skyscraper lobby screens' creative), one load
+// instance total — copies share. This module singleton is the
+// only <video> + VideoTexture the house creative ever creates;
+// all 96 faces sample the same texture (same tall face aspect,
+// so one cover-crop serves every copy). It must NEVER go
+// through the per-panel records below: 96 elements decoding
+// the same file is exactly the hub-crash shape. A placed/paid
+// ad on its designated board still uses its own per-panel
+// record (independent play/pause), untouched.
+let omegaHouseRecord = null;
+function getOmegaHouseRecord() {
+  if (omegaHouseRecord) return omegaHouseRecord;
+  const video = document.createElement('video');
+  video.muted = true;
+  video.playsInline = true;
+  video.loop = true;
+  video.preload = 'auto';
+  video.crossOrigin = 'anonymous';
+  const texture = new THREE.VideoTexture(video);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const crop = omegaFlagCoverCrop(FACE_PLANE_W / FACE_PLANE_H);
+  texture.repeat.set(crop.repeatX, crop.repeatY);
+  texture.offset.set(crop.offsetX, crop.offsetY);
+  const rec = { video, texture, ready: false, failed: false, listeners: new Set() };
+  const notify = () => { for (const cb of [...rec.listeners]) { try { cb(); } catch {} } };
+  rec.notify = notify;
+  const markReady = () => { if (!rec.ready) { rec.ready = true; notify(); } };
+  video.addEventListener('canplay', markReady);
+  video.addEventListener('loadeddata', markReady);
+  video.addEventListener('playing', markReady);
+  video.addEventListener('error', () => { if (!rec.failed) { rec.failed = true; notify(); } });
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) video.pause();
+      else { const pr = video.play(); if (pr && pr.catch) pr.catch(() => {}); }
+    });
+  }
+  video.src = OMEGA_HOUSE_CREATIVE_URL;
+  const pr = video.play();
+  if (pr && pr.catch) pr.catch(() => {});
+  omegaHouseRecord = rec;
+  return rec;
+}
+
+// Subscribe a face to the shared Omega record. Disabled faces
+// (placed ads) create nothing.
+function useOmegaHouseVideoState(enabled) {
+  const [state, setState] = useState({ texture: null, ready: false, failed: false });
+  useEffect(() => {
+    if (BILLBOARDS_BLANK || !enabled) return undefined;
+    const rec = getOmegaHouseRecord();
+    const sync = () => setState({ texture: rec.texture, ready: rec.ready, failed: rec.failed });
+    sync();
+    rec.listeners.add(sync);
+    return () => { rec.listeners.delete(sync); };
+  }, [enabled]);
+  return state;
 }
 
 // ---- Per-panel hub video playback (browser-only) ----
@@ -554,7 +621,8 @@ export function preloadHubPanelVideos(towersPanels) {
   // Stopgap (Nov 26, 2026 — BILLBOARDS_BLANK): nothing to preload;
   // the queue never gets a record.
   if (BILLBOARDS_BLANK) return Promise.resolve([]);
-  const items = collectPanelVideoUrls(towersPanels, billboardNumberFor);
+  const items = collectPanelVideoUrls(towersPanels, billboardNumberFor)
+    .filter((it) => it.url !== OMEGA_HOUSE_CREATIVE_URL); // Omega = one shared load, never per-panel
   const numberByUrl = new Map(items.map((it) => [it.url, it.number]));
   return preloadInOrder(items, (url) => {
     const number = numberByUrl.get(url);
@@ -670,16 +738,19 @@ function TowerAdPanel({ slot, stakeTex, color, onLaunchExternal, badgeNumber, ba
         trackingUrl: rotatingEntry.link,
         creativeType: rotatingEntry.creativeType,
         creativeUrl: rotatingEntry.creativeUrl,
+        house: rotatingEntry.house === true,
         creatives: rotatingEntry.creativeType === 'image' ? [{ imageUrl: rotatingEntry.creativeUrl }] : [],
       }
     : slot;
-  const faceTex = usePanelFaceTexture(effectiveSlot, stakeTex);
+  const isOmegaHouse = isOmegaHouseCreative(effectiveSlot);
+  const faceTex = usePanelFaceTexture(effectiveSlot, stakeTex, isOmegaHouse);
+  const omegaState = useOmegaHouseVideoState(isOmegaHouse);
 
   // Real video playback for video slots: the shared record's texture
   // when loaded, the honest canvas face until then (and forever if
   // the video fails). Tapping the face still opens the entry's link;
   // panels without a link keep the inquiry fallback.
-  const videoUrl = effectiveSlot.creativeType === 'video' ? effectiveSlot.creativeUrl : null;
+  const videoUrl = !isOmegaHouse && effectiveSlot.creativeType === 'video' ? effectiveSlot.creativeUrl : null;
   const viewerId = `panel-${badgeNumber ?? slot.key}`;
   const videoState = usePanelVideoState(viewerId, videoUrl);
 
@@ -711,7 +782,7 @@ function TowerAdPanel({ slot, stakeTex, color, onLaunchExternal, badgeNumber, ba
     const m = faceMatRef.current;
     if (!m) return undefined;
     return registerGlowMaterial(m, faceRef.current, { colorScale: true });
-  }, [faceTex, videoState.ready, hovered]);
+  }, [faceTex, videoState.ready, omegaState.ready, hovered]);
   const inViewRef = useRef(false);
 
   // GPU guard: a panel's video plays only while THAT panel is in
@@ -793,7 +864,7 @@ function TowerAdPanel({ slot, stakeTex, color, onLaunchExternal, badgeNumber, ba
           // pure black — no canvas art, no video. meshBasicMaterial
           // is unlit, so the face is #000000 under any lighting.
           <meshBasicMaterial color="#000000" />
-        ) : videoState.ready ? (
+        ) : (omegaState.ready || videoState.ready) ? (
           // True color: unlit, untinted, exactly the video's pixels —
           // no hover shade, no scrim, nothing on top of the video.
           // The video fills the full face, cover-cropped inside the
@@ -801,7 +872,7 @@ function TowerAdPanel({ slot, stakeTex, color, onLaunchExternal, badgeNumber, ba
           // the face is already full-bright, but the hub fog would
           // still swallow it at ring-2 distance, like the image
           // face below.
-          <meshBasicMaterial map={videoState.texture} color="#ffffff" toneMapped={false} fog={false} />
+          <meshBasicMaterial map={omegaState.ready ? omegaState.texture : videoState.texture} color="#ffffff" toneMapped={false} fog={false} />
         ) : (
           // Planet pattern (Merlin, Dec 9, 2026) + stabilised faces
           // (sun/ads round, Dec 9, 2026): the face is a basic

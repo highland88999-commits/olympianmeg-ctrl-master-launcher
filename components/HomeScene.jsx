@@ -59,9 +59,10 @@ import { userPlanetDescriptor } from '../lib/communiverse/spiral';
 import { GOD_TOWER_SPOTS } from '../lib/home-positions';
 import { probeWebGL, resetWebGLProbeCache, diagnoseWebGL } from '../lib/webgl-support';
 import { fireHubLoaded } from '../lib/hub-loaded';
-import { panelsForTower } from '../lib/tower-panels';
+import { panelsForTower, billboardNumberFor } from '../lib/tower-panels';
 import { manifestToOverrides, applyOverridesToTowerPanels } from '../lib/billboards/overrides';
 import { dropPausedOverrides } from '../lib/billboards/subscriptions';
+import { applyOmegaHouseDefault } from '../lib/billboards/omega-house';
 import GodTower, { preloadHubPanelVideos, releasePanelVideoLoad } from './GodTower';
 // Streaming drones (Merlin, Dec 6, 2026): the 4-drone swarm above the
 // walker in the hub + the tap-open service panel (DOM overlay).
@@ -773,7 +774,7 @@ function SunBackground({ onSelect, freeroam, sunPullRef }) {
     const pull = sunPullRef && sunPullRef.current;
     const p = pull ? (pull.progress || 0) : 0;
     if (haloRef.current) {
-      const s = 645 * (1 + 0.7 * p);
+      const s = 300 * (1 + 0.7 * p); // Dec 28 overlap fix: was 645 — the white halo washed over planets/boards behind the sun
       haloRef.current.scale.set(s, s, 1);
     }
     if (haloMatRef.current) haloMatRef.current.opacity = 0.95 + 0.05 * p;
@@ -852,17 +853,17 @@ function SunBackground({ onSelect, freeroam, sunPullRef }) {
 
         <mesh scale={[1.1, 1.1, 1.1]} {...pointerProps}>
           <sphereGeometry args={[67.5, 64, 64]} />
-          <meshBasicMaterial color="#ffaa55" transparent opacity={0.4} blending={THREE.AdditiveBlending} toneMapped={false} fog={false} />
+          <meshBasicMaterial color="#ffaa55" transparent opacity={0.4} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} fog={false} />
         </mesh>
 
         <mesh scale={[1.3, 1.3, 1.3]} {...pointerProps}>
           <sphereGeometry args={[67.5, 64, 64]} />
-          <meshBasicMaterial color="#ff6600" transparent opacity={0.15} blending={THREE.AdditiveBlending} toneMapped={false} fog={false} />
+          <meshBasicMaterial color="#ff6600" transparent opacity={0.15} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} fog={false} />
         </mesh>
 
         {/* Light bleed: camera-facing halo, luminous from every angle */}
         {glowMap && (
-          <sprite ref={haloRef} scale={[645, 645, 1]}>
+          <sprite ref={haloRef} scale={[300, 300, 1]}>
             <spriteMaterial
               ref={haloMatRef}
               map={glowMap}
@@ -2438,7 +2439,11 @@ function TextureProvider({ onLaunchExternal, appState, hubFirstFrame }) {
         (soloBillboards || []).map((s) => [Number(s.billboardNumber), s])
       );
       const overrides = dropPausedOverrides(manifestToOverrides(billboardManifest, soloMap), stoppedBillboards);
-      return GOD_TOWER_SPOTS.map((_, i) => applyOverridesToTowerPanels(panelsForTower(i), i, overrides));
+      // Omega house default (Merlin, Dec 28 2026): every board with
+      // no placed/paid ad wears the Omega flag video; a placed ad
+      // overrides only its designated board (overrides above).
+      return GOD_TOWER_SPOTS.map((_, i) => applyOmegaHouseDefault(
+        applyOverridesToTowerPanels(panelsForTower(i), i, overrides), i, billboardNumberFor));
     },
     [billboardManifest, stoppedBillboards, soloBillboards]
   );
