@@ -49,7 +49,7 @@ import { damageDragonSentinel } from '@/lib/sentinels/dragon-sentinels';
 import { creatureVitalsFor, damageCreature, respawnCreature, tickCreature } from '@/lib/combat/creature-vitals';
 import { applyElementalEffect } from '@/lib/combat/elemental-effects';
 import { engageOnly, disengage } from '@/lib/combat/demogorgon-sentry';
-import { applyGazePetrify, gazeTargetsInCone } from '@/lib/combat/medusa-gaze';
+import { GAZE_MAX_STATUES, GAZE_RANGE_M, applyGazePetrify, gazeTargetsInCone } from '@/lib/combat/medusa-gaze';
 import { texturePath } from '@/lib/textures/catalog';
 import { toggleViewMode } from '@/lib/world/camera-law';
 import { FLAME_CUTSCENE_FAILSAFE_MS } from '@/lib/skyscraper/eternal-flame-cutscene';
@@ -554,15 +554,20 @@ export default function OmegaTower() {
                         liveHeading: live && Number.isFinite(live.heading) ? live.heading : null,
                     };
                 });
-                // Target lock wins the pick inside gaze range,
-                // else the nearest living foe in the 50 m cone.
+                // Up to five statues one hit (Merlin, Dec 28):
+                // the locked target counts first inside the
+                // 300 m gaze range, then the nearest living
+                // foes in the cone fill the rest.
                 const lockedId = profile.targetLock && profile.targetLock.id;
                 const locked = lockedId
                     ? foes.find((f) => f.id === lockedId && f.hp > 0 && !f.petrified
-                        && Math.hypot(f.x - es.x, f.z - es.z) <= 50)
+                        && Math.hypot(f.x - es.x, f.z - es.z) <= GAZE_RANGE_M)
                     : null;
-                const targets = locked ? [locked]
-                    : gazeTargetsInCone(es.x, es.z, es.heading, foes, 1);
+                const cone = gazeTargetsInCone(
+                    es.x, es.z, es.heading,
+                    locked ? foes.filter((f) => f.id !== locked.id) : foes,
+                    GAZE_MAX_STATUES - (locked ? 1 : 0));
+                const targets = locked ? [locked, ...cone] : cone;
                 strikeStepRef.current += 1;
                 combatVisualRef.current = { ...combatVisualRef.current, on: true, weaponClass: 'medusa', strikeAt: Date.now(), limb: 'right-hand', strikeHand: 'main', strikeStep: strikeStepRef.current };
                 if (!targets.length) {
@@ -583,7 +588,9 @@ export default function OmegaTower() {
                 for (const id of result.petrifiedIds) {
                     recordSoulArrival({ kind: 'demogorgon', name: 'Demogorgon', origin: 'skyscraper', diedAt: Date.now() });
                 }
-                setComboHud('🐍 Turned to stone — the statue stands lifeless where it fell.');
+                setComboHud(result.petrifiedIds.length > 1
+                    ? `🐍 ${result.petrifiedIds.length} turned to stone — the statues stand lifeless where they fell.`
+                    : '🐍 Turned to stone — the statue stands lifeless where it fell.');
                 const t0 = targets[0];
                 pushFx({ from: [es.x, es.y + 1.45, es.z], to: [t0.x, (t0.livePos[1] || es.y) + 1.4, t0.z], boom: false, color: '#7ee787' });
                 return { hit: true, damage: 0, killed: true, petrified: true, petrifiedIds: result.petrifiedIds };

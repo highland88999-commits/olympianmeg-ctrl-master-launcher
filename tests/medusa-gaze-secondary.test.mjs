@@ -15,7 +15,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import {
-  GAZE_ARC_HALF_RAD, GAZE_LIMIT_STORAGE_KEY, GAZE_MAX_USES,
+  GAZE_ARC_HALF_RAD, GAZE_LIMIT_STORAGE_KEY, GAZE_MAX_STATUES,
+  GAZE_MAX_USES,
   GAZE_RANGE_M, GAZE_WINDOW_MS, applyGazePetrify, canPetrify,
   formatGazeCooldown, gazeLimitSnapshot, gazeTargetsInCone,
   isStoneStatue, parseGazeUses, petrifyCreature,
@@ -37,8 +38,9 @@ const demo = (over = {}) => ({
 });
 
 describe('gaze numbers mirror the lair law', () => {
-  it('50 m, ±0.42 rad cone; 10 uses per rolling 10 minutes', () => {
-    assert.equal(GAZE_RANGE_M, 50);
+  it('300 m (same as chain), ±0.42 rad cone, 5 statues; 10 uses/10 min', () => {
+    assert.equal(GAZE_RANGE_M, 300);
+    assert.equal(GAZE_MAX_STATUES, 5);
     assert.equal(GAZE_ARC_HALF_RAD, 0.42);
     assert.equal(GAZE_MAX_USES, 10);
     assert.equal(GAZE_WINDOW_MS, 10 * MIN);
@@ -148,19 +150,32 @@ describe('petrify: stone statue, lifeless, no health bar', () => {
     assert.equal(canPetrify(first.list[1]), true, 'the other Demogorgon still lives');
   });
 
-  it('cone: nearest living foe in 50 m / ±24°, statues never soak it', () => {
+  it('cone: living foes in 300 m / ±24°, statues never soak it', () => {
     // Holder at origin facing -z (yaw 0 -> forward (0,-1)).
     const foes = [
-      { ...demo({ id: 'far' }), x: 0, z: -40 },
+      { ...demo({ id: 'far' }), x: 0, z: -299 },
       { ...demo({ id: 'near' }), x: 0, z: -10 },
       { ...demo({ id: 'behind' }), x: 0, z: 10 },
-      { ...demo({ id: 'out-of-range' }), x: 0, z: -51 },
+      { ...demo({ id: 'out-of-range' }), x: 0, z: -301 },
       { ...demo({ id: 'wide' }), x: -10, z: -10 },
       { ...demo({ id: 'statue', petrified: true, hp: 0, dead: true }), x: 0, z: -5 },
     ];
     assert.deepEqual(gazeTargetsInCone(0, 0, 0, foes, 1).map((f) => f.id), ['near']);
     assert.deepEqual(gazeTargetsInCone(0, 0, 0, foes, 5).map((f) => f.id), ['near', 'far']);
     assert.deepEqual(gazeTargetsInCone(0, 0, 0, foes, 0), []);
+  });
+
+  it('one gaze, up to five statues: default 5, ceiling 5, nearest first', () => {
+    const crowd = Array.from({ length: 8 }, (_, i) => (
+      { ...demo({ id: `foe-${i}` }), x: 0, z: -(10 + i * 30) }));
+    const five = ['foe-0', 'foe-1', 'foe-2', 'foe-3', 'foe-4'];
+    assert.deepEqual(gazeTargetsInCone(0, 0, 0, crowd).map((f) => f.id), five,
+      'no limit named: five statues one hit');
+    assert.deepEqual(gazeTargetsInCone(0, 0, 0, crowd, 99).map((f) => f.id), five,
+      'never more than five');
+    const hit = applyGazePetrify(crowd, five, { nowMs: 7 });
+    assert.deepEqual(hit.petrifiedIds, five);
+    assert.equal(hit.list.filter((c) => c.petrified).length, 5);
   });
 });
 
@@ -172,7 +187,13 @@ describe('wiring: host keys on the gaze, hook enforces the limit', () => {
       'gaze branch runs before the 0-damage generic strike');
     const branch = pageSrc.slice(gazeAt, genericAt);
     assert.ok(branch.includes('applyGazePetrify('));
-    assert.ok(branch.includes('gazeTargetsInCone(es.x, es.z, es.heading'));
+    assert.ok(branch.includes('gazeTargetsInCone('));
+    assert.ok(branch.includes('<= GAZE_RANGE_M'),
+      'locked target checked against the 300 m gaze range, no bare 50');
+    assert.ok(!branch.includes('<= 50'), 'no stale 50 m locked check');
+    assert.ok(branch.includes('GAZE_MAX_STATUES - (locked ? 1 : 0)'),
+      'locked counts first, cone fills to five statues');
+    assert.ok(branch.includes('locked ? [locked, ...cone] : cone'));
     assert.ok(branch.includes("recordSoulArrival({ kind: 'demogorgon'"),
       'soul to the Land of the Dead');
     assert.ok(!branch.includes('setTimeout'), 'no respawn timer for a statue');

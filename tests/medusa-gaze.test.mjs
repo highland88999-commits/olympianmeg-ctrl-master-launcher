@@ -3,7 +3,7 @@
 // the walker stands in Medusa's gaze, the walker turns to stone —
 // their statue stands where they fell (solid, 1.4 m) and they wake
 // in the Lake of Fire in Hell. The gaze is the SAME cone as the
-// head's (50 m, ±24°); only the direction differs (she faces,
+// head's (300 m since Dec 28, ±24°); only the direction differs (she faces,
 // not the holder). The head path is NOT touched by this round.
 // Run: node --test tests/medusa-gaze.test.mjs   (from the repo root)
 
@@ -44,16 +44,15 @@ function norm(a) {
 }
 
 describe('the gaze numbers', () => {
-  it('is the head gaze cone: 50 m, ±24° — the chain.js "15 m" note was stale', () => {
-    // Nov 15 ~04:19: "Expand the radius to 50 meters for medusas
-    // gaze". The chain.js note ("the Medusa gaze is 15 m ±24°")
-    // was written before that expansion.
-    assert.equal(PETRIFY_RANGE_M, 50);
+  it('is the head gaze cone: 300 m, ±24° — same reach as the chain', () => {
+    // Merlin, Dec 28: gaze range same as chain (300 m; Nov 15
+    // it was 50 m). The chain.js note points at this law.
+    assert.equal(PETRIFY_RANGE_M, 300);
     assert.equal(PETRIFY_ARC_HALF_RAD, 0.42);
     assert.ok(Math.abs(PETRIFY_ARC_COS - Math.cos(0.42)) < 1e-12);
     assert.ok(!chainSrc.includes('the Medusa gaze is 15 m'), 'no stale 15 m gaze note survives');
     assert.ok(chainSrc.includes('PETRIFY_RANGE_M'), 'the chain note points at the gaze law');
-    assert.equal(CHAIN_RANGE_M, 300, 'chain reaches 300 m (Dec 22), past the 50 m gaze');
+    assert.equal(CHAIN_RANGE_M, PETRIFY_RANGE_M, 'gaze and chain both reach 300 m');
   });
 
   it('wakes the victim in the Lake of Fire in Hell', () => {
@@ -80,11 +79,11 @@ describe("Medusa's facing, from her live patrol position alone", () => {
 });
 
 describe('walkerInMedusaGaze', () => {
-  it('petrifies dead ahead inside 50 m, not behind, not past 50 m', () => {
+  it('petrifies dead ahead inside 300 m, not behind, not past 300 m', () => {
     const m = patrolPos(0); // facing +z (yaw π)
     assert.equal(walkerInMedusaGaze(m.x, m.z + 10, m.x, m.z), true);
-    assert.equal(walkerInMedusaGaze(m.x, m.z + 50, m.x, m.z), true);
-    assert.equal(walkerInMedusaGaze(m.x, m.z + 51, m.x, m.z), false);
+    assert.equal(walkerInMedusaGaze(m.x, m.z + 300, m.x, m.z), true);
+    assert.equal(walkerInMedusaGaze(m.x, m.z + 301, m.x, m.z), false);
     assert.equal(walkerInMedusaGaze(m.x, m.z - 10, m.x, m.z), false);
     assert.equal(walkerInMedusaGaze(m.x + 10, m.z, m.x, m.z), false);
   });

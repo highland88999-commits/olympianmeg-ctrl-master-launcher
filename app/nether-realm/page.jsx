@@ -559,7 +559,7 @@ export default function NetherRealmPage() {
       }
       // Medusa's gaze (Merlin, Dec 5 ~05:08): while she lives,
       // the walker standing in her gaze turns to stone — in
-      // front of her, inside 50 m (walkerInMedusaGaze). One fall
+      // front of her, inside 300 m (walkerInMedusaGaze). One fall
       // per entry: the guard sets when the fall starts and clears
       // when the walker steps out of the cone. Dead Medusa has
       // no head to gaze with; guests are not petrified (see

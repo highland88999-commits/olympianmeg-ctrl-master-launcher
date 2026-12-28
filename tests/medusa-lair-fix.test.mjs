@@ -1,6 +1,7 @@
 // tests/medusa-lair-fix.test.mjs
 // MEDUSA'S LAIR FIX (Merlin, Nov 15 ~04:19, from his first phone
-// run): the gaze radius grows 15 m → 50 m, the fight controls
+// run): the gaze radius grows 15 m → 50 m (Dec 28: → 300 m,
+// same as the chain), the fight controls
 // become circles that never overlap anything, and the lair's
 // giant title stops filling the screen at close range.
 // Run: node tests/medusa-lair-fix.test.mjs   (from the repo root)
@@ -23,18 +24,21 @@ import {
 const pageSrc = readFileSync(new URL('../app/nether-realm/page.jsx', import.meta.url), 'utf8');
 const sceneSrc = readFileSync(new URL('../app/nether-realm/world3d.js', import.meta.url), 'utf8');
 
-test('the gaze reaches 50 m — the cone is unchanged', () => {
-  assert.equal(PETRIFY_RANGE_M, 50);
+test('the gaze reaches 300 m — the cone is unchanged', () => {
+  assert.equal(PETRIFY_RANGE_M, 300);
   assert.equal(PETRIFY_ARC_HALF_RAD, 0.42);
-  // A foe at 49 m is in the gaze now; at 51 m it is not.
+  // A foe at 299 m is in the gaze now; at 301 m it is not.
   assert.deepEqual(
-    foesInPetrifyCone(0, 0, 0, [{ id: 'edge-49', x: 0, z: -49 }], 1).map((f) => f.id),
-    ['edge-49'],
+    foesInPetrifyCone(0, 0, 0, [{ id: 'edge-299', x: 0, z: -299 }], 1).map((f) => f.id),
+    ['edge-299'],
   );
   assert.deepEqual(
-    foesInPetrifyCone(0, 0, 0, [{ id: 'edge-51', x: 0, z: -51 }], 1),
+    foesInPetrifyCone(0, 0, 0, [{ id: 'edge-301', x: 0, z: -301 }], 1),
     [],
   );
+  // Five statues one hit is the ceiling, even if asked for more.
+  const crowd = Array.from({ length: 7 }, (_, i) => ({ id: `c${i}`, x: 0, z: -(10 + i) }));
+  assert.equal(foesInPetrifyCone(0, 0, 0, crowd, 99).length, 5);
   // 45° off-axis is still past the ±24° cone, even in range.
   assert.deepEqual(
     foesInPetrifyCone(0, 0, 0, [{ id: 'wide', x: 30, z: -30 }], 1),
@@ -42,7 +46,7 @@ test('the gaze reaches 50 m — the cone is unchanged', () => {
   );
 });
 
-test('the no-foe toast reads the range from the constant (50 m)', () => {
+test('the no-foe toast reads the range from the constant (300 m)', () => {
   assert.ok(
     pageSrc.includes('get within ${PETRIFY_RANGE_M} m and face them.'),
     'toast must interpolate PETRIFY_RANGE_M',

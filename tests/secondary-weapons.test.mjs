@@ -65,12 +65,12 @@ describe('secondary weapons: chain + Medusa head', () => {
     assert.equal(activeSecondaryEntry(healed).uid, chain.uid);
     assert.equal(equippedWeaponEntry(healed), null);
   });
-  it('profiles: chain 300m, gaze 50m petrify cone, both secondary/no ammo/no generic damage', () => {
+  it('profiles: chain 300m, gaze 300m petrify cone, both secondary/no ammo/no generic damage', () => {
     const { chain, head } = pack();
     const c = backpackWeaponProfile(chain, {});
     assert.deepEqual([c.chain, c.secondary, c.range, c.spendsAmmo, c.damage], [true, true, 300, false, 0]);
     const m = backpackWeaponProfile(head, {});
-    assert.deepEqual([m.medusa, m.secondary, m.range, m.cone, m.spendsAmmo, m.damage], [true, true, 50, 0.42, false, 0]);
+    assert.deepEqual([m.medusa, m.secondary, m.range, m.cone, m.spendsAmmo, m.damage], [true, true, 300, 0.42, false, 0]);
   });
   it('secondary orb slot overlaps nothing at phone sizes', () => {
     for (const [w, h] of [[390, 844], [320, 568], [844, 390], [768, 1024]]) {

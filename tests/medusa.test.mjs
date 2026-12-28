@@ -135,7 +135,7 @@ describe('the petrify gaze', () => {
   ];
 
   it('takes foes in the cone, nearest first, capped at the limit', () => {
-    assert.equal(PETRIFY_RANGE_M, 50);
+    assert.equal(PETRIFY_RANGE_M, 300);
     const one = foesInPetrifyCone(0, 0, 0, foes, 1);
     assert.deepEqual(one.map((f) => f.id), ['near']);
     const two = foesInPetrifyCone(0, 0, 0, foes, 2);
@@ -145,7 +145,10 @@ describe('the petrify gaze', () => {
   });
 
   it('refuses foes out of range, behind, or past the cone edge', () => {
-    const out = foesInPetrifyCone(0, 0, 0, [{ id: 'too-far', x: 0, z: -51 }], 1);
+    const out = foesInPetrifyCone(0, 0, 0, [{ id: 'too-far', x: 0, z: -301 }], 1);
+    assert.deepEqual(
+      foesInPetrifyCone(0, 0, 0, [{ id: 'edge-300', x: 0, z: -300 }], 1).map((f) => f.id),
+      ['edge-300'], '300 m dead ahead is in the gaze');
     assert.deepEqual(out, []);
     const back = foesInPetrifyCone(0, 0, 0, [{ id: 'back', x: 0, z: 10 }], 1);
     assert.deepEqual(back, []);
