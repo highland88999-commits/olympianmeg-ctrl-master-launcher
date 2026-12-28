@@ -423,15 +423,17 @@ for (const [name, route, spawn, total] of [['Guadeloupe', '/guadeloupe', 'Basse-
   const vi = americas.countries.find((x) => x.iso2 === 'VI');
   ok(vi.admin1.find((a) => a.slug === 'saint-croix').spawn === 'Christiansted',
     'Saint Croix spawn Christiansted named');
-  // Americas remaining after this batch, named not hidden:
+  // Americas remainder built in the Americas-close batch
+  // (americas-close-europe1): GL/FK/MS/BL/PM + Saba/Sint
+  // Eustatius now carry ENTER routes, Americas complete.
   for (const iso of ['GL', 'FK', 'MS', 'BL', 'PM']) {
     const c = americas.countries.find((x) => x.iso2 === iso);
-    ok(c.admin1.every((a) => !a.route), `${iso} still remaining, named`);
+    ok(c.admin1.every((a) => a.route && a.spawn), `${iso} built, Americas closed`);
   }
   const nl = europe.countries.find((x) => x.iso2 === 'NL');
-  ok(!nl.admin1.find((a) => a.slug === 'saba').route
-    && !nl.admin1.find((a) => a.slug === 'st-eustatius').route,
-    'Saba/Sint Eustatius remaining with Europe/NL, named');
+  ok(nl.admin1.find((a) => a.slug === 'saba').route === '/saba'
+    && nl.admin1.find((a) => a.slug === 'st-eustatius').route === '/st-eustatius',
+    'Saba/Sint Eustatius built with Americas close');
 }
 for (const [iso, lat, lon, route] of [["PR", 18.46633, -66.10572, "/puerto-rico"], ["VI", 18.3419, -64.9307, "/saint-thomas-u-s-virgin-islands"], ["VG", 18.42693, -64.62079, "/british-virgin-islands"], ["SX", 18.026, -63.04582, "/sint-maarten"], ["KN", 17.2955, -62.72499, "/saint-george-basseterre"], ["AG", 17.12096, -61.84329, "/saint-john-antigua-and-barbuda"], ["DM", 15.30174, -61.38808, "/saint-george-dominica"], ["LC", 13.9957, -61.00614, "/castries"], ["BB", 13.10732, -59.62021, "/saint-michael"], ["TT", 10.66668, -61.51889, "/port-of-spain"], ["AW", 12.52398, -70.02703, "/aruba"], ["CW", 12.12246, -68.88641, "/curacao"], ["KY", 19.2866, -81.37436, "/cayman-islands"], ["TC", 21.46122, -71.14188, "/grand-turk"], ["MF", 18.06819, -63.08302, "/st-martin"]]) {
   const c = americas.countries.find((x) => x.iso2 === iso);
