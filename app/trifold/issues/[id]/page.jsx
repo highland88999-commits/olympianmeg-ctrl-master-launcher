@@ -22,6 +22,7 @@ import {
   TRIFOLD_LENSES,
 } from '@/lib/trifold/constants';
 import { trifoldWrapStyle, storyWrapStyle } from '@/lib/trifold/wraps';
+import TrialSignup, { trifoldEntitlement } from '@/components/trifold/TrialSignup';
 
 const PREVIEW_SECONDS = 7;
 const LEGACY_CHARS_PER_PAGE = 1200;
@@ -38,27 +39,6 @@ function FictionBadge() {
 }
 
 function TrialPanel({ onDismiss, compact }) {
-  const [email, setEmail] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  async function start(e) {
-    e.preventDefault();
-    setError('');
-    setBusy(true);
-    try {
-      const res = await fetch('/api/trifold/checkout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email }),
-      });
-      const data = await res.json();
-      if (!data.ok) throw new Error(data.error || 'Could not start checkout.');
-      window.location.href = data.url;
-    } catch (err) {
-      setError(err.message);
-      setBusy(false);
-    }
-  }
   return (
     <div style={{ border: '1px solid #d4af3766', borderRadius: 14, padding: compact ? '1.2rem' : '2rem', backgroundColor:'#0d0a04', ...trifoldWrapStyle('trial-plate'), textAlign: 'center', margin: '1.5rem 0' }}>
       <h3 style={{ margin: '0 0 0.5rem' }}>Keep reading {TRIFOLD_NAME}</h3>
@@ -68,15 +48,7 @@ function TrialPanel({ onDismiss, compact }) {
       <p style={{ color: '#6b7190', fontSize: '0.82rem', margin: '0 0 1rem' }}>
         Plain terms: {TRIFOLD_TRIAL_DAYS} days free, no charge during the trial, one-click cancel.
       </p>
-      <form onSubmit={start} style={{ display: 'flex', gap: '0.6rem', justifyContent: 'center', flexWrap: 'wrap' }}>
-        <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" aria-label="Email for free trial"
-          style={{ padding: '0.7rem 1rem', borderRadius: 10, border: '1px solid #2a3352', background: '#0b0e1a', color: '#e8e6df', minWidth: 220 }} />
-        <button type="submit" disabled={busy}
-          style={{ padding: '0.7rem 1.4rem', borderRadius: 10, border: 'none', background: 'linear-gradient(135deg,#f6e27a,#b8860b)', color: '#140f02', fontWeight: 700, cursor: busy ? 'wait' : 'pointer' }}>
-          {busy ? 'Starting…' : 'Start free trial'}
-        </button>
-      </form>
-      {error && <p style={{ color: '#fda4af', margin: '0.6rem 0 0' }}>{error}</p>}
+      <TrialSignup compact={compact} />
       <button onClick={onDismiss} style={{ background: 'none', border: 'none', color: '#6b7190', marginTop: '1rem', cursor: 'pointer', textDecoration: 'underline', fontSize: '0.88rem' }}>
         Not now
       </button>
@@ -209,6 +181,7 @@ export default function IssueViewer({ params }) {
   const [secondsLeft, setSecondsLeft] = useState(PREVIEW_SECONDS);
   const [locked, setLocked] = useState(false);
   const [dismissed, setDismissed] = useState(false);
+  const [entitled, setEntitled] = useState(null); // null = checking account
   const timer = useRef(null);
 
   useEffect(() => {
@@ -218,7 +191,16 @@ export default function IssueViewer({ params }) {
       .catch(() => setMissing(true));
   }, [id]);
 
+  // Account entitlement (server-verified): subscribed accounts never
+  // see the preview countdown or paywall (Merlin, 2026-12-27).
   useEffect(() => {
+    let alive = true;
+    trifoldEntitlement().then((s) => { if (alive) setEntitled(Boolean(s.entitled)); });
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
+    if (entitled !== false) return; // entitled or still checking: no countdown
     timer.current = setInterval(() => {
       setSecondsLeft((s) => {
         if (s <= 1) {
@@ -230,7 +212,7 @@ export default function IssueViewer({ params }) {
       });
     }, 1000);
     return () => clearInterval(timer.current);
-  }, []);
+  }, [entitled]);
 
   const sequences = useMemo(() => (edition ? buildPageSequences(edition) : null), [edition]);
   const pages = sequences ? sequences[lens] : [];
@@ -285,7 +267,7 @@ export default function IssueViewer({ params }) {
       </p>
 
       {/* Preview honesty: always-visible countdown */}
-      {!locked && (
+      {entitled === false && !locked && (
         <div style={{ display: 'inline-block', fontSize: '0.8rem', color: '#0b0e1a', background: '#fbbf24', fontWeight: 700, borderRadius: 20, padding: '0.3rem 0.8rem', marginBottom: '1rem' }}>
           Free preview · {secondsLeft}s
         </div>
