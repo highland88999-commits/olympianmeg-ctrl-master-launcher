@@ -518,8 +518,8 @@ for (const [iso, n] of [['IS', 9], ['IE', 34], ['NO', 21], ['SE', 21],
   ok(!ua.admin1.some((a) => a.slug === 'crimea' || a.slug === 'sevastopol'),
     'Crimea/Sevastopol not in UA layer (RU batch, named)');
   const ru = europe.countries.find((x) => x.iso2 === 'RU');
-  ok(ru.admin1.some((a) => a.slug === 'crimea' && !a.route),
-    'Crimea in RU layer unbuilt, deferred named');
+  ok(ru.admin1.some((a) => a.slug === 'crimea' && a.route === '/crimea'),
+    'Crimea in RU layer built in Russia batch, deferred rows plotted');
   const by = europe.countries.find((x) => x.iso2 === 'BY');
   ok(by.admin1.length === 7, 'Belarus 7 units exact');
   ok(by.admin1.find((a) => a.slug === 'city-of-minsk').spawn === 'Minsk'
