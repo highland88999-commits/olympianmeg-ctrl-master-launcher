@@ -47,7 +47,7 @@ import { hallPortals } from '@/lib/skyscraper/tower-halls';
 import { companionFormationTarget, companionRenderLengthM, companionKeepOutM, babyModelPath, canonicalCompanionSpecies } from '@/lib/earth2/breeding';
 import { EARTH2_MODEL_BY_SLUG } from '@/lib/earth2/models';
 import { tunnelCapture, tunnelCaptureAllowed, tunnelFrame, tunnelStep } from '@/lib/skyscraper/tunnel';
-import { tunnelDeckGroundY, collisionAppliesAtY, walkGroundY } from '@/lib/skyscraper/ramp';
+import { tunnelDeckGroundY, collisionAppliesAtY, walkGroundY, tunnelEscapePoint, stepStuckDetector, tunnelCameraClamp } from '@/lib/skyscraper/ramp';
 import { plazaGroundYAt, plazaPlotGroundY } from '@/lib/skyscraper/plaza-ground';
 import { stepPlantedY } from '@/lib/world/ground-plant';
 import { elevatorRideMs, elevatorArrivalPose, pullFactor, PULL_TIMEOUT_MS } from '@/lib/skyscraper/elevator';
@@ -602,6 +602,7 @@ export default function NexusEngine({
     const headingRef = useRef(0);
     const walkAnchorRef = useRef({ anchorHeading: null, anchorRel: null });
     const walkVelRef = useRef({ x: 0, z: 0 });
+    const tunnelStuckRef = useRef({ t: 0, x: 0, z: 0 });
     const walkModeRef = useRef('idle');
     // Stable camera: persistent user-owned yaw/pitch (never
     // recentered on foot), ADS blend, body-opacity throttle.
@@ -1945,6 +1946,29 @@ export default function NexusEngine({
                 
                 if (!isGhostMode && !inMilesRoom) applySkyscraperCollision({ position: playerPos.current });
 
+                // Tunnel freeze never-trap (Merlin Dec 28: "it
+                // wants to, but then it freezes"): pushing the
+                // stick on/near a deck for >1.2 s while barely
+                // moving places him on the deck centreline at
+                // the nearest mouth instead of freezing in the
+                // shell. Real movement resets the detector.
+                {
+                    const stuck = stepStuckDetector(tunnelStuckRef.current, {
+                        inputMag: Math.hypot(joy.x || 0, joy.y || 0),
+                        x: playerPos.current.x, z: playerPos.current.z,
+                        dt, nearTunnel: onDeck,
+                    });
+                    tunnelStuckRef.current = stuck.state;
+                    if (stuck.escape) {
+                        const esc = tunnelEscapePoint(
+                            playerPos.current.x, playerPos.current.y, playerPos.current.z);
+                        if (esc) {
+                            playerPos.current.set(esc.x, esc.y, esc.z);
+                            walkVelRef.current.x = 0; walkVelRef.current.z = 0;
+                        }
+                    }
+                }
+
                 // Walk-on tower entry: stepping onto the
                 // ASCENSION ring on the city floor (0, -4.5)
                 // enters Floor 1 — entry was tap-only before,
@@ -2304,6 +2328,15 @@ export default function NexusEngine({
                 }
             }
             if (viewMode !== 'first' && camera.position.y < camFloorY) camera.position.y = camFloorY;
+            // Tunnel camera clamp (Dec 28 freeze footage: view
+            // split half sky / half tube interior): on deck,
+            // keep the orbit camera inside the shell.
+            if (currentFloor === 0 && viewMode !== 'first') {
+                const clamped = tunnelCameraClamp(
+                    [camera.position.x, camera.position.y, camera.position.z],
+                    [playerPos.current.x, playerPos.current.y, playerPos.current.z]);
+                if (clamped) camera.position.set(clamped[0], clamped[1], clamped[2]);
+            }
             lookTarget.set(pose.look.x, pose.look.y, pose.look.z);
             // Body opacity (throttled; late-loading GLB picked
             // up within 250 ms). Backpack group excluded — it
