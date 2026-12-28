@@ -66,6 +66,7 @@ import { BILLBOARDS_BLANK } from '@/lib/billboards-blank';
 import { registerGlowMaterial } from '@/lib/glow-distance';
 import { isOmegaHouseCreative, OMEGA_HOUSE_CREATIVE_URL } from '@/lib/billboards/omega-house';
 import { omegaFlagCoverCrop } from '@/lib/skyscraper/omega-flag';
+import FrameBorderWrap from '@/app/skyscraper/components/FrameBorderWrap'; // Dec 28 all-frames blue border
 
 // Tower panel faces: a slot's real image creative paints cover-fit on
 // a 1264×2733 canvas — the same 12.64:27.33 aspect as the single tall
@@ -729,7 +730,6 @@ function TowerAdPanel({ slot, stakeTex, color, onLaunchExternal, badgeNumber, ba
   // One shared border texture per god color (module cache) — 10 canvases
   // for the whole ring, not 40. Null when iOS reclaims the 2D context;
   // the material below falls back to the flat god color.
-  const borderTex = getBorderTexture(color);
   // Rotation: the face and the tap all follow the CURRENT
   // entry — tapping a rotating billboard always opens the face you
   // are looking at, never a stale one.
@@ -915,23 +915,13 @@ function TowerAdPanel({ slot, stakeTex, color, onLaunchExternal, badgeNumber, ba
         )}
       </mesh>
 
-      {/* Textured border: the full 12.84×27.47 box face, 0.08 above the
-          backing box face (was coplanar at 0.1), 0.08 below the ad face
-          (was 0.01), polygonOffset as a belt on top so the rim never
-          fights the creative on any GPU. The 12.64×27.33 face sits 0.1
-          inside it on all sides: creative edge to border inner edge. */}
-      <mesh position={[0, 0, 0.16]}>
-        <planeGeometry args={[12.84, PANEL_BACKING_H]} />
-        <meshStandardMaterial
-          map={borderTex || undefined}
-          color={borderTex ? '#ffffff' : color}
-          metalness={0.6}
-          roughness={0.35}
-          polygonOffset
-          polygonOffsetFactor={2}
-          polygonOffsetUnits={2}
-        />
-      </mesh>
+      {/* Blue border wrap (Merlin Dec 28 2026, all frames):
+          his blue graphic is the panel border rim, centre
+          axis out, flush with the creative edge — replaces
+          the god-colour textured border plane. Rim width
+          stays the old 0.1 local units. */}
+      <FrameBorderWrap width={FACE_PLANE_W} height={FACE_PLANE_H}
+        border={0.1} z={0.16} />
 
     </group>
   );

@@ -13,6 +13,7 @@ import {
 import { isRealmFloor, sectionLayout, realmTitle, realmDescription } from '@/lib/skyscraper/realm-floors';
 import { isUnderConstruction } from '@/lib/skyscraper/tower-directory';
 import AdPanel from './AdPanel';
+import FrameBorderWrap from './FrameBorderWrap'; // Dec 28 all-frames blue border
 import { BETTY_SLOT, MUSE_SLOT } from '@/lib/partners';
 import { FLOOR_BAND_PANEL, floorBandSurfaceId } from '@/lib/billboards/ad-surfaces';
 
@@ -153,6 +154,11 @@ export default function TowerHall({ floorNum, onFlameActivate = null, flameRiseT
                 <planeGeometry args={[44, 7]} />
                 <meshBasicMaterial map={centre} transparent opacity={0.55} />
             </mesh>
+            {/* Blue border wrap frame (Merlin Dec 28 2026, all
+                frames) around the signage banner. */}
+            <group position={[0, 10.4, -29.35]}>
+                <FrameBorderWrap width={44} height={7} border={0.5} z={0.02} />
+            </group>
             <Text font="/fonts/DejaVuSans.ttf" position={[0, 12.2, -29]} fontSize={2.15} color={t.accent}
                 anchorX="center" textAlign="center" maxWidth={42} outlineWidth={0.08} outlineColor="#000000">
                 {floorNum === 100 ? "MILES' PLANET" : realm ? (realmTitle(floorNum) || t.name).toUpperCase() : `FLOOR ${floorNum} · ${t.name.toUpperCase()}`}

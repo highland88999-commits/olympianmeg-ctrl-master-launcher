@@ -7,7 +7,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   FRAME_BORDER_FILE, FRAME_BORDER_WIDTH, FRAME_BORDER_GROUND_RUN,
-  frameBorderPathS, frameBorderSegments, frameBorderOuter,
+  frameBorderPathS, frameBorderSegments, frameBorderOuter, frameBorderWidthFor,
 } from '../lib/skyscraper/frame-border-wrap.js';
 const ROOT = new URL('..', import.meta.url).pathname;
 const read = (p) => readFileSync(join(ROOT, p), 'utf8');
@@ -72,5 +72,31 @@ describe('frame border wrap (Merlin Dec 28 2026)', () => {
     const wrap = read('app/skyscraper/components/FrameBorderWrap.jsx');
     assert.match(wrap, /MirroredRepeatWrapping/);
     assert.match(wrap, /IGNORE_FrameBorderWrap/);
+  });
+  it('all-frames sweep: border scales, never swallows the face', () => {
+    assert.equal(frameBorderWidthFor(34.1, 20), 0.7);
+    assert.equal(frameBorderWidthFor(2, 1), 0.08);
+    assert.ok(frameBorderWidthFor(16, 9) < 9 / 2);
+    const segs = frameBorderSegments(16, 9, { border: 0.25 });
+    for (const side of segs.filter((x) => x.kind === 'side')) {
+      assert.ok(Math.abs(Math.abs(side.x) - side.w / 2 - 8) < 1e-9);
+    }
+  });
+  it('all-frames sweep wired: panels, windows, portals, hub', () => {
+    const hosts = [
+      'app/skyscraper/components/AdPanel.jsx',
+      'app/skyscraper/components/CityViewWindow.jsx',
+      'app/skyscraper/components/Elevator.jsx',
+      'app/skyscraper/components/TowerHall.jsx',
+      'components/GodTower.jsx',
+      'components/FrameBorderWrap.jsx',
+    ];
+    for (const h of hosts) assert.match(read(h), /FrameBorderWrap/, h);
+    const ext = read('app/skyscraper/components/Exterior.jsx');
+    // Billboard, Hermes display, Hermes mouth, Miles, Vortex.
+    assert.ok((ext.match(/<FrameBorderWrap/g) || []).length >= 5);
+    const wrap = read('app/skyscraper/components/FrameBorderWrap.jsx');
+    assert.match(wrap, /geometryCache/); // 96 hub panels share
+    assert.match(wrap, /border = undefined/);
   });
 });

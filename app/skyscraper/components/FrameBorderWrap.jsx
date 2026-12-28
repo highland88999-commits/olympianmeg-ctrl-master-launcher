@@ -93,15 +93,27 @@ function segmentGeometry(seg) {
     return geo;
 }
 
+// Segment geometries cached by frame size: the hub wears
+// this on 96 identical panels, ad panels repeat too — one
+// geometry set per size, shared by every instance.
+const geometryCache = new Map();
+function cachedSegments(width, height, opts) {
+    const key = [width, height, opts.bottom, opts.groundDrop, opts.groundRun, opts.border].join('|');
+    if (!geometryCache.has(key)) {
+        geometryCache.set(key, frameBorderSegments(width, height, opts)
+            .map((seg) => ({ seg, geo: segmentGeometry(seg) })));
+    }
+    return geometryCache.get(key);
+}
+
 export default function FrameBorderWrap({
     width, height, bottom = true, groundDrop = 0, groundRun = 0,
-    z = 0.02, onPointerDown = null,
+    border = undefined, z = 0.02, onPointerDown = null,
 }) {
     const { material } = sharedBorder();
     const segments = useMemo(
-        () => frameBorderSegments(width, height, { bottom, groundDrop, groundRun })
-            .map((seg) => ({ seg, geo: segmentGeometry(seg) })),
-        [width, height, bottom, groundDrop, groundRun],
+        () => cachedSegments(width, height, { bottom, groundDrop, groundRun, border }),
+        [width, height, bottom, groundDrop, groundRun, border],
     );
     useFrame((state) => {
         material.uniforms.uTime.value = state.clock.elapsedTime;

@@ -11,6 +11,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import * as THREE from 'three';
 import { surfaceCreativeFromManifest, recordImpression, AD_IMPRESSIONS_KEY } from '@/lib/billboards/ad-surfaces';
+import FrameBorderWrap from './FrameBorderWrap'; // Dec 28 all-frames blue border
+import { frameBorderWidthFor } from '@/lib/skyscraper/frame-border-wrap';
 
 let manifestPromise = null;
 function loadManifest() {
@@ -76,7 +78,6 @@ export default function AdPanel({
     const [creative, setCreative] = useState(null);
     const [creativeTex, setCreativeTex] = useState(null);
     const houseTex = useMemo(() => houseTexture(houseLabel, houseSub, width / height), [houseLabel, houseSub, width, height]);
-    const edgeGeo = useMemo(() => new THREE.EdgesGeometry(new THREE.PlaneGeometry(width, height)), [width, height]);
 
     useEffect(() => {
         let live = true;
@@ -178,14 +179,17 @@ export default function AdPanel({
                 <planeGeometry args={[width, height]} />
                 <meshBasicMaterial map={backTex || tex} toneMapped={false} />
             </mesh>
-            {/* cyan outline — the panel edge Merlin marked */}
-            <lineSegments geometry={edgeGeo} position={[0, 0, 0.02]}>
-                <lineBasicMaterial color={outline} transparent opacity={0.95} />
-            </lineSegments>
-            <mesh position={[0, 0, -0.06]}>
-                <planeGeometry args={[width + 0.3, height + 0.3]} />
-                <meshBasicMaterial color={outline} transparent opacity={0.16} />
-            </mesh>
+            {/* Blue border wrap (Merlin Dec 28 2026, all
+                frames): his blue graphic frames the panel
+                front and back, centre axis out, flush with
+                the creative edge. Replaces the cyan outline
+                + glow plane. */}
+            <FrameBorderWrap width={width} height={height}
+                border={frameBorderWidthFor(width, height)} z={0.02} />
+            <group position={[0, 0, -0.06]} rotation={[0, Math.PI, 0]}>
+                <FrameBorderWrap width={width} height={height}
+                    border={frameBorderWidthFor(width, height)} z={0.02} />
+            </group>
         </group>
     );
 }

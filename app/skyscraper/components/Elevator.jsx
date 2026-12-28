@@ -5,6 +5,7 @@ import { useRef } from 'react';
 import { useFrame, useLoader } from '@react-three/fiber';
 import { useMemo } from 'react';
 import { texturePath } from '@/lib/textures/catalog';
+import FrameBorderWrap from './FrameBorderWrap'; // Dec 28 all-frames blue border
 
 export default function Elevator({ currentFloor, animState, setAnimState, isMobile, doorOpenRef }) {
     const doorL = useRef(); const doorR = useRef(); const rearL = useRef(); const rearR = useRef();
@@ -98,6 +99,15 @@ export default function Elevator({ currentFloor, animState, setAnimState, isMobi
                 {/* Rear doors: arrival exits north, facing the portal */}
                 <mesh ref={rearL} position={[-1.6, 2.2, -6.02]}><boxGeometry args={[3.2, 4.4, 0.18]} /><meshStandardMaterial map={doorTex} emissiveMap={doorTex} color="#9fd8e8" metalness={0.7} roughness={0.2} emissive="#00f0ff" emissiveIntensity={0.55} transparent opacity={0.78} /></mesh>
                 <mesh ref={rearR} position={[1.6, 2.2, -6.02]}><boxGeometry args={[3.2, 4.4, 0.18]} /><meshStandardMaterial map={doorTex} emissiveMap={doorTex} color="#9fd8e8" metalness={0.7} roughness={0.2} emissive="#00f0ff" emissiveIntensity={0.55} transparent opacity={0.78} /></mesh>
+                {/* Blue border wrap door frames (Merlin Dec 28
+                    2026, all frames): front + rear, centre axis
+                    out, threshold clear. */}
+                <group position={[0, 2.2, 6.12]}>
+                    <FrameBorderWrap width={6.4} height={4.4} border={0.3} bottom={false} z={0.02} />
+                </group>
+                <group position={[0, 2.2, -6.12]} rotation={[0, Math.PI, 0]}>
+                    <FrameBorderWrap width={6.4} height={4.4} border={0.3} bottom={false} z={0.02} />
+                </group>
             </>)}
             {/* Call Button - Flashes green instantly upon clicking */}
             <mesh ref={buttonRef} position={[3, 1.2, 6.05]} onClick={triggerElevator}>

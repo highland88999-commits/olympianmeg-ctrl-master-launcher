@@ -54,6 +54,7 @@ import { useMilesVaultSurfaceTexture } from '@/lib/miles-vault/surface.js';
 import DiscoveryRings from './DiscoveryRings';
 import TridentNode from './TridentNode'; // Dec 28 trident -> Atlantis 2
 import LightningDoor from './LightningDoor'; // Dec 28 lightning front door videos
+import FrameBorderWrap from './FrameBorderWrap'; // Dec 28 all-frames blue border
 import { TRIDENT_PLOT, TRIDENT_MAP_NAME } from '@/lib/skyscraper/trident-cutscene';
 
 // Merlin Dec 28 2026: "Make sure these are all wrapped" — one
@@ -408,10 +409,11 @@ const BillboardNode = memo(({ onActivate, videoTex }) => {
                     <planeGeometry args={[16, 9]} />
                     <meshBasicMaterial map={videoTex} transparent opacity={0.9} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} />
                 </mesh>
-                <mesh position={[0, 8, 0]} dispose={null}>
-                    <planeGeometry args={[16.5, 9.5]} />
-                    <meshBasicMaterial color="#00e5ff" wireframe />
-                </mesh>
+                {/* Blue border wrap frame (Merlin Dec 28 2026,
+                    all frames) replaces the wireframe plane. */}
+                <group position={[0, 8, 0]}>
+                    <FrameBorderWrap width={16} height={9} border={0.25} z={0.02} />
+                </group>
                 <mesh position={[0, 2, 0]} material={poleMat} dispose={null}>
                     <cylinderGeometry args={[0.5, 0.5, 4]} />
                 </mesh>
@@ -861,6 +863,17 @@ const HermesMallPortal = memo(() => {
             <mesh position={[0, geo.displayY, -0.17]} rotation={[0, Math.PI, 0]} material={displayMat} dispose={null}>
                 <planeGeometry args={[geo.displayW, geo.displayH]} />
             </mesh>
+            {/* Blue border wrap frames (Merlin Dec 28 2026, all
+                frames): display + portal mouth, centre axis
+                out; mouth border runs down into the ground,
+                threshold clear. */}
+            <group position={[0, geo.displayY, 0.19]}>
+                <FrameBorderWrap width={geo.displayW} height={geo.displayH} border={0.35} z={0.02} />
+            </group>
+            <group position={[0, geo.membraneY, 0.76]}>
+                <FrameBorderWrap width={geo.membraneW} height={geo.membraneH}
+                    border={0.35} bottom={false} groundRun={3} z={0.02} />
+            </group>
             {/* The pass-through membrane. */}
             <mesh name="PORTAL_Hermes" position={[0, geo.membraneY, 0]} material={membraneMat} dispose={null}>
                 <planeGeometry args={[geo.membraneW, geo.membraneH]} />
@@ -926,8 +939,11 @@ const MilesPortalNode = memo(() => {
             <mesh key={videoTex ? 'video' : 'plain'} name="PORTAL_Miles" position={[0, 6, 0]} onPointerDown={(e) => { e.stopPropagation(); window.location.assign(PLAZA_PORTALS.miles.route); }} dispose={null}>
                 <boxGeometry args={[10, 14, 0.5]} />
                 {videoTex ? <meshBasicMaterial map={videoTex} toneMapped={false} /> : <meshStandardMaterial color="#14343a" emissive="#3a8a92" emissiveIntensity={0.6} metalness={1} roughness={0} />}
-                <lineSegments dispose={null}><edgesGeometry args={[new THREE.BoxGeometry(10, 14, 0.5)]} /><lineBasicMaterial color="#0088ff" /></lineSegments>
             </mesh>
+            {/* Blue border wrap frame (Merlin Dec 28 2026). */}
+            <group position={[0, 6, 0.27]}>
+                <FrameBorderWrap width={10} height={14} border={0.35} z={0.02} />
+            </group>
             <Sparkles count={80} position={[0, 6, 0]} scale={[12, 16, 4]} color="#0088ff" size={4} speed={2} />
         </group>
     );
@@ -1367,6 +1383,10 @@ export default function Exterior({
                         <boxGeometry args={[15, 20, 2]} />
                         <meshStandardMaterial color="#00ffff" wireframe />
                     </mesh>
+                    {/* Blue border wrap frame (Merlin Dec 28 2026). */}
+                    <group position={[0, 0, 1.02]}>
+                        <FrameBorderWrap width={15} height={20} border={0.5} z={0.02} />
+                    </group>
                     <Sparkles count={80} scale={[16, 22, 4]} color="#00ffff" size={5} speed={1.5} />
                 </group>
             </Plot>
