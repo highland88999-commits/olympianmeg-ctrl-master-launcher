@@ -49,12 +49,15 @@ const MARKER_ID_LABEL = {
   'building-tyrell-hq': '● TYRELL HQ',
   'building-bradbury': '● THE BRADBURY',
   'building-wallace-tower': '● WALLACE TOWER',
+  'umbrella-teal-city': '☂ UMBRELLA CORP',
+  'umbrella-gold-city': '☂ UMBRELLA CORP',
+  'umbrella-orange-city': '☂ UMBRELLA CORP',
 };
 function markerKindLabel(marker) {
   return MARKER_ID_LABEL[marker.id] || MARKER_KIND_LABEL[marker.kind] || '⬢ CITY';
 }
 function markerGlyph(marker) {
-  return marker.kind === 'building' ? '●' : '⬢';
+  return marker.kind === 'umbrella' ? '☂' : marker.kind === 'building' ? '●' : '⬢';
 }
 
 export default function BladeRunnerCompass({
@@ -105,8 +108,9 @@ export default function BladeRunnerCompass({
       {/* Heading readout, left. */}
       <div style={{
         position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)',
-        color: ACCENT, fontWeight: 700, whiteSpace: 'nowrap', zIndex: 2,
-        textShadow: '0 1px 4px #000',
+        color: ACCENT, fontWeight: 700, whiteSpace: 'nowrap', zIndex: 4,
+        textShadow: '0 1px 4px #000', background: 'rgba(13,20,32,0.92)',
+        padding: '2px 6px', borderRadius: 999,
       }}>
         {headingText}
       </div>
@@ -136,6 +140,7 @@ export default function BladeRunnerCompass({
       {stripMarkers.map((m) => {
         const color = brCompassMarkerColor(m);
         const isBuilding = m.kind === 'building';
+        const isUmbrella = m.kind === 'umbrella';
         const isGuided = guided && guided.id === m.id;
         const isSelected = selectedMarker && selectedMarker.id === m.id;
         return (
@@ -148,7 +153,8 @@ export default function BladeRunnerCompass({
             title={`${m.label} — ${m.distance} ${m.point}`}
             style={{
               // Edge clamp: the whole label stays on the strip.
-              position: 'absolute', left: `${clampCompassXFrac(m.xFrac) * 100}%`, top: 26,
+              // labelXFrac: deconflicted position — labels never overlap.
+              position: 'absolute', left: `${clampCompassXFrac(m.labelXFrac ?? m.xFrac, 0.15) * 100}%`, top: 26,
               transform: 'translateX(-50%)', zIndex: 3,
               width: 22, height: 22, padding: 0, cursor: 'pointer',
               background: 'transparent', border: 'none',
@@ -157,8 +163,10 @@ export default function BladeRunnerCompass({
             <span aria-hidden="true" style={{
               display: 'block', width: 12, height: 12, margin: '2px auto 0',
               background: color,
-              transform: isBuilding ? 'none' : 'rotate(45deg)',
-              borderRadius: isBuilding ? '50%' : 0,
+              transform: isBuilding || isUmbrella ? 'none' : 'rotate(45deg)',
+              // Umbrella: red square pin (its mark's read), buildings
+              // round, cities diamonds — three shapes, never confused.
+              borderRadius: isBuilding ? '50%' : isUmbrella ? 2 : 0,
               border: isSelected ? '2px solid #fff' : `1px solid ${color}`,
               boxShadow: isGuided ? `0 0 10px 2px ${color}` : `0 0 6px ${color}`,
             }} />
@@ -176,7 +184,7 @@ export default function BladeRunnerCompass({
         <div style={{
           position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
           color: brCompassMarkerColor(guided),
-          fontWeight: 700, whiteSpace: 'nowrap', zIndex: 2, display: 'flex', gap: 8, alignItems: 'center',
+          fontWeight: 700, whiteSpace: 'nowrap', zIndex: 4, display: 'flex', gap: 8, alignItems: 'center', background: 'rgba(13,20,32,0.92)', padding: '2px 6px', borderRadius: 999,
         }}>
           <span>→ {guided.label.length > 14 ? `${guided.label.slice(0, 12)}…` : guided.label} · {guided.distance} {guided.point}</span>
           <button

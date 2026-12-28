@@ -186,7 +186,7 @@ test('wiring: the chase camera is pushed out of building volumes', () => {
 
 test('wiring: OrbRig passes the city fabric to orbStep', () => {
   assert.ok(orbCraftSrc.includes('}, dt, buildings);'), 'orbStep gets buildings in OrbRig');
-  assert.ok(sceneSrc.includes('buildings={allBuildings}'), 'the scene passes allBuildings into OrbRig');
+  assert.ok(sceneSrc.includes('buildings={collisionBuildings}'), 'Dec 28: scene passes collisionBuildings (fabric + megastructures) into OrbRig');
 });
 
 test('wiring: the walk branch uses the 3D collision (roofs round)', () => {

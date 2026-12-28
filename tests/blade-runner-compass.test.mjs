@@ -35,7 +35,7 @@ test('bladeRunnerCompassTargets: three cities, in CITIES order, at their centres
   const targets = bladeRunnerCompassTargets();
   // Dec 7, 2026 — roofs round: the three cities first, then the big 3
   // buildings (Tyrell HQ, the Bradbury, Wallace Tower).
-  assert.equal(targets.length, 6, 'three cities + three buildings');
+  assert.equal(targets.length, 9, 'three cities + three buildings + Umbrella in every city (Dec 28)');
   targets.slice(0, 3).forEach((t, i) => {
     const city = CITIES[i];
     assert.equal(t.id, `city-${city.key}`);
@@ -44,8 +44,9 @@ test('bladeRunnerCompassTargets: three cities, in CITIES order, at their centres
     assert.equal(t.x, city.cx);
     assert.equal(t.z, city.cz);
   });
-  assert.deepEqual(targets.map((t) => t.name), ['TEAL', 'GOLD', 'ORANGE', 'TYRELL', 'BRADBURY', 'WALLACE']);
-  assert.deepEqual(targets.slice(3).map((t) => t.kind), ['building', 'building', 'building']);
+  assert.deepEqual(targets.map((t) => t.name), ['TEAL', 'GOLD', 'ORANGE', 'TYRELL', 'BRADBURY', 'WALLACE', 'UMBRELLA', 'UMBRELLA', 'UMBRELLA']);
+  assert.deepEqual(targets.slice(3, 6).map((t) => t.kind), ['building', 'building', 'building']);
+  assert.deepEqual(targets.slice(6).map((t) => t.kind), ['umbrella', 'umbrella', 'umbrella']);
 });
 
 test('bladeRunnerCompassTargets: one colour per city, all distinct', () => {

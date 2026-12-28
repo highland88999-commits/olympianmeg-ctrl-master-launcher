@@ -176,6 +176,28 @@ function WrapMaterial({ surfaceId, ...rest }) {
 // Local frame: +z points out of the portal face (toward the city
 // centre). Footprint 28x28, height 90 (DERIVED_NUMBERS): podium 0-9,
 // tower 9-84, crown 84-90 with the rooftop on top.
+// UMBRELLA CORP name sign (Merlin, Dec 28 2026: findable in every
+// city/district): one shared canvas plate, mounted on ALL FOUR
+// tower faces below — before this the signage/mark faced only the
+// portal face (toward the city centre), so from any other street
+// the tower read as a plain red-lit block.
+let umbrellaSignTex = null;
+function umbrellaSignTexture() {
+  if (umbrellaSignTex) return umbrellaSignTex;
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#0a0a12'; g.fillRect(0, 0, 1024, 128);
+  g.strokeStyle = UMBRELLA_RED; g.lineWidth = 6; g.strokeRect(6, 6, 1012, 116);
+  g.fillStyle = UMBRELLA_RED;
+  g.font = 'bold 72px sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('☂ UMBRELLA CORP', 512, 68);
+  umbrellaSignTex = new THREE.CanvasTexture(c);
+  umbrellaSignTex.colorSpace = THREE.SRGBColorSpace;
+  return umbrellaSignTex;
+}
+
 function UmbrellaBuilding({ site, reduced }) {
   const city = CITIES.find((c) => c.key === site.city) || CITIES[0];
   const neon = city.neon[0];
@@ -239,6 +261,24 @@ function UmbrellaBuilding({ site, reduced }) {
         <circleGeometry args={[2.2, 24]} />
         <WrapMaterial surfaceId="brz-building-umbrella-mark" />
       </mesh>
+      {/* Name sign + mark on ALL FOUR faces (Dec 28): readable from
+          every street/district, not only the portal face. Tower
+          shaft half-width 12, so plates sit 12.16 proud, clear of
+          the window bands (12.08) — no overlap. */}
+      {[0, Math.PI / 2, Math.PI, -Math.PI / 2].map((a) => (
+        <group key={`sign-${a}`}>
+          <mesh position={[Math.sin(a) * 12.16, 80, Math.cos(a) * 12.16]} rotation-y={a}>
+            <planeGeometry args={[20, 2.5]} />
+            <meshBasicMaterial map={umbrellaSignTexture()} transparent toneMapped={false} />
+          </mesh>
+          {a !== 0 && (
+            <mesh position={[Math.sin(a) * 12.16, 68, Math.cos(a) * 12.16]} rotation-y={a}>
+              <circleGeometry args={[5.2, 32]} />
+              <WrapMaterial surfaceId="brz-building-umbrella-mark" />
+            </mesh>
+          )}
+        </group>
+      ))}
       {/* portal surround, spawn door and the dark behind it */}
       <mesh position={[0, 4.5, 14.36]}>
         <planeGeometry args={[13, 9]} />

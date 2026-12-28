@@ -3655,7 +3655,26 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       if (insideId) {
         // INSIDE: the walker moves in the building local frame; the yaw
         // is local too (the camera rotation adds the shell rot back).
-        const layout = layoutsRef.current[insideId] || (layoutsRef.current[insideId] = interiorLayout(insideId));
+        let layout = layoutsRef.current[insideId];
+        if (!layout) {
+          try { layout = interiorLayout(insideId); } catch { layout = null; }
+          if (layout) layoutsRef.current[insideId] = layout;
+        }
+        // Crash guard (Dec 28): a layout/shell that fails to resolve
+        // ejects the walker to the street entry spot instead of
+        // throwing inside useFrame and taking the whole canvas down.
+        if (!layout || !layout.shell) {
+          const spot = interiorRef.current.entrySpot;
+          interiorRef.current.buildingId = null;
+          if (spot) {
+            playerRef.current.x = spot.x; playerRef.current.z = spot.z;
+            playerRef.current.y = spot.y ?? 0; playerRef.current.vy = 0;
+            playerRef.current.yaw = spot.exitYaw ?? playerRef.current.yaw;
+          }
+          camera.position.set(playerRef.current.x, (playerRef.current.y ?? 0) + EYE_HEIGHT, playerRef.current.z);
+          camera.rotation.set(lookPitchRef.current, playerRef.current.yaw, 0, 'YXZ');
+          viewYaw = playerRef.current.yaw;
+        } else {
         const shell = layout.shell;
         const prevLocal = { x: playerRef.current.x, z: playerRef.current.z };
         const dynamic = updateInteriorLifts(insideId, layout, playerRef.current, clampedDt, liftStateRef);
@@ -3673,7 +3692,7 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
         const exit = exitPortalFor(insideId);
         const rawNext = { x: prevLocal.x + dx, z: prevLocal.z + dz };
         const shellHalf = shell.kind === 'tiers' ? shell.tiers[0].w / 2 : shell.w / 2;
-        if (exitPortalCrossing(prevLocal, rawNext, exit, shellHalf) === 'exit') {
+        if (exitPortalCrossing(prevLocal, rawNext, exit, shellHalf) === 'exit' && interiorRef.current.entrySpot) {
           const spot = interiorRef.current.entrySpot;
           playerRef.current.x = spot.x;
           playerRef.current.z = spot.z;
@@ -3691,6 +3710,7 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
           camera.position.set(w.x, (playerRef.current.y ?? 0) + EYE_HEIGHT, w.z);
           camera.rotation.set(lookPitchRef.current, playerRef.current.yaw + shell.rot, 0, 'YXZ');
           viewYaw = playerRef.current.yaw + shell.rot;
+        }
         }
       } else {
         // STREET: the raw step is tested against the portal planes
@@ -3719,7 +3739,8 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
         // resolve is never entered (the walker stays on the
         // street) instead of crashing the canvas.
         if (entered && !layoutsRef.current[entered.id]) {
-          const layout = interiorLayout(entered.id);
+          let layout = null;
+          try { layout = interiorLayout(entered.id); } catch { layout = null; }
           if (layout && measureInteriorShell(entered.id)) layoutsRef.current[entered.id] = layout;
           else entered = null;
         }
@@ -4069,7 +4090,7 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       <Trains world={world} trainRef={trainRef} />
       <SpinnerCraft spinnerRef={spinnerRef} onBoardTaxi={onBoardTaxi} />
       <OrbModel orbRef={orbRef} />
-      <OrbRig inputRef={inputRef} modeRef={modeRef} orbRef={orbRef} playerRef={playerRef} onOrbLand={onOrbLand} buildings={allBuildings} />
+      <OrbRig inputRef={inputRef} modeRef={modeRef} orbRef={orbRef} playerRef={playerRef} onOrbLand={onOrbLand} buildings={collisionBuildings} />
       <Rain playerRef={playerRef} />
       <StationPads reduced={reduced} />
       {/* ZOMBIES: Umbrella buildings + horde + horn drops. Inside the

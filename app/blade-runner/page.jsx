@@ -1528,7 +1528,7 @@ export default function BladeRunnerPage() {
         onContextMenu={(e) => { if (combatRef.current.on) e.preventDefault(); }}
       >
         <Canvas
-          dpr={[1, 2]}
+          dpr={[1, 1.5]} /* Dec 28 crash fix: full 2x DPR at peak scene memory killed phone tabs; 1.5 keeps the read */
           gl={{ antialias: false, powerPreference: 'high-performance' }}
           camera={{ fov: 60, near: 0.1, far: 4000, position: [start.x, 2.4, start.z] }}
           onCreated={sceneGuard.onCreated}
