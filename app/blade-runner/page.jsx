@@ -2045,7 +2045,7 @@ export default function BladeRunnerPage() {
           accent={ACCENT}
           size={76}
           onClick={() => setFloorPickerOpen((v) => !v)}
-          style={{ position: 'absolute', right: 24, bottom: 262, zIndex: 41 }}
+          style={{ position: 'absolute', right: 112, bottom: 262, zIndex: 41 }} /* clear of the right-side REALM stack (footage Dec 28) */
         >
           <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⇅</span>
           <span style={{ fontSize: 10 }}>FLOOR</span>

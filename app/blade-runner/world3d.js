@@ -2720,9 +2720,42 @@ function namePlateTexture(label, color) {
   return tex;
 }
 
+// UMBRELLA LOGO (Merlin Dec 28 2026, graphic approved in chat):
+// just one red/white umbrella logo, no handle, no words, on black.
+// One shared load; every instance (lift-car floor disc sized to the
+// car diameter, front-door portal, exit portal — all 3 Umbrella
+// buildings) maps the same texture.
+export const UMBRELLA_LOGO_PATH = '/textures/blade-runner/zombies/umbrella-logo-black.webp';
+let umbrellaLogoTex = null;
+function umbrellaLogoTexture() {
+  if (!umbrellaLogoTex) {
+    umbrellaLogoTex = new THREE.Texture();
+    umbrellaLogoTex.colorSpace = THREE.SRGBColorSpace;
+    new THREE.ImageLoader().load(UMBRELLA_LOGO_PATH, (image) => {
+      umbrellaLogoTex.image = image;
+      umbrellaLogoTex.needsUpdate = true;
+    }, undefined, () => { /* black disc stands if the image fails */ });
+  }
+  return umbrellaLogoTex;
+}
+export function isUmbrellaBuilding(buildingId) {
+  return typeof buildingId === 'string' && buildingId.startsWith('umbrella-');
+}
+// One logo on a black circular surface. radius = half the surface
+// diameter it must fit (lift car: min(car.w, car.d) / 2).
+function UmbrellaLogoDisc({ radius, position, rotation }) {
+  const tex = useMemo(() => umbrellaLogoTexture(), []);
+  return (
+    <mesh position={position} rotation={rotation}>
+      <circleGeometry args={[radius, 48]} />
+      <meshBasicMaterial map={tex} color="#ffffff" toneMapped={false} side={THREE.DoubleSide} />
+    </mesh>
+  );
+}
+
 // The neon frame + name plate + glow face, in the portal's own frame:
 // local +x runs along the face, local +z points OUT of the frame's front.
-function PortalFrame({ x, z, ry, label, color, y = 0 }) {
+function PortalFrame({ x, z, ry, label, color, y = 0, umbrellaLogo = false }) {
   const plateTex = useMemo(() => namePlateTexture(label, color), [label, color]);
   // Render cutoff: frames unmount when their city is cut — dispose the
   // name-plate texture (R3F never disposes textures).
@@ -2740,6 +2773,11 @@ function PortalFrame({ x, z, ry, label, color, y = 0 }) {
       <mesh position={[0, 0.05, 0.05]}><boxGeometry args={[3.2, 0.12, 0.12]} /><meshBasicMaterial color={color} toneMapped={false} /></mesh>
       <mesh position={[-1.55, 2, 0.05]}><boxGeometry args={[0.12, 4, 0.12]} /><meshBasicMaterial color={color} toneMapped={false} /></mesh>
       <mesh position={[1.55, 2, 0.05]}><boxGeometry args={[0.12, 4, 0.12]} /><meshBasicMaterial color={color} toneMapped={false} /></mesh>
+      {/* Umbrella front-door / exit portal: one logo disc, diameter
+          fits the 3 m portal width, centred in the frame. */}
+      {umbrellaLogo && (
+        <UmbrellaLogoDisc radius={1.35} position={[0, 2, 0.08]} />
+      )}
       {/* name plate above the frame */}
       <mesh position={[0, 4.7, 0.05]}>
         <planeGeometry args={[4.4, 0.82]} />
@@ -2763,6 +2801,7 @@ function InteriorPortalFrame({ buildingId, roof = false }) {
       ry={portal.ry}
       label={portal.name}
       color={INTERIOR_PORTAL_NEON[buildingId] || (buildingId.startsWith('ruin-') ? RUIN_PORTAL_NEON : '#00e5ff')}
+      umbrellaLogo={isUmbrellaBuilding(buildingId)}
     />
   );
 }
@@ -3247,6 +3286,15 @@ function InteriorScene({ buildingId, playerRef, interiorRef, liftStateRef, vault
                 <boxGeometry args={[lift.car.w, 0.2, lift.car.d]} />
                 <meshStandardMaterial color="#2a2f38" roughness={0.6} metalness={0.4} />
               </mesh>
+              {/* Umbrella lift floor: one logo on black, diameter
+                  fits the car (min side), flat on the platform. */}
+              {isUmbrellaBuilding(buildingId) && (
+                <UmbrellaLogoDisc
+                  radius={Math.min(lift.car.w, lift.car.d) / 2}
+                  position={[0, 0.012, 0]}
+                  rotation={[-Math.PI / 2, 0, 0]}
+                />
+              )}
               {lift.glass ? (
                 <>
                   <mesh position={[0, lift.car.h / 2, -lift.car.d / 2 + 0.05]}><boxGeometry args={[lift.car.w, lift.car.h, 0.08]} /><meshStandardMaterial color="#9fc8d8" transparent opacity={0.25} roughness={0.1} metalness={0.2} /></mesh>
@@ -3307,7 +3355,7 @@ function InteriorScene({ buildingId, playerRef, interiorRef, liftStateRef, vault
       {/* Exit portal: on the interior wall opposite the entry, signed
           with the street name, facing into the room. */}
       {exit && (
-        <PortalFrame x={exit.localX} z={exit.localZ} ry={exit.ry} label={exit.streetName} color={color} />
+        <PortalFrame x={exit.localX} z={exit.localZ} ry={exit.ry} label={exit.streetName} color={color} umbrellaLogo={isUmbrellaBuilding(buildingId)} />
       )}
       {/* The Memory Vault's living furniture — cabinets, orbs, maker
           forming orb, terminal screen — only in Ana Stelline's lab. */}
