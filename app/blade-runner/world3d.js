@@ -124,6 +124,18 @@ import {
   spinnerBeaconAngle,
   spinnerStep,
 } from '@/lib/blade-runner/spinner';
+// AIR TAXI (Merlin, Dec 28 2026): tap the parked spinner to board,
+// PASSENGER (autopilot ride) or DRIVER (the flight above). Pure
+// logic in lib/blade-runner/air-taxi.js; the body wears the
+// circuit-koi wrap blended with a low emissive glow.
+import {
+  AIR_TAXI_BODY_COLOR,
+  AIR_TAXI_WRAP_EMISSIVE_INTENSITY,
+  AIR_TAXI_WRAP_REPEAT_X,
+  AIR_TAXI_WRAP_REPEAT_Y,
+  AIR_TAXI_WRAP_TEXTURE_ID,
+  taxiRideStep,
+} from '@/lib/blade-runner/air-taxi';
 import { OrbModel, OrbRig } from './OrbCraft';
 // ZOMBIES mode: Umbrella Corp building sites (one per city) + the
 // mode's 3D seat (building, zombie figures, horn drops, tracer).
@@ -2124,7 +2136,7 @@ function Trains({ world, trainRef }) {
   );
 }
 
-function SpinnerCraft({ spinnerRef }) {
+function SpinnerCraft({ spinnerRef, onBoardTaxi }) {
   const groupRef = useRef(null);
   const beaconRef = useRef(null);
   const lightRef = useRef(null);
@@ -2159,6 +2171,22 @@ function SpinnerCraft({ spinnerRef }) {
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
   }, []);
+  // AIR TAXI BODY WRAP (Merlin, Dec 28 2026): the circuit koi
+  // blended over the whole body — map darkened by the metal
+  // colour, the same art as a low emissive so the circuit traces
+  // glow without blinding, edges mirrored. Plain fallback: no
+  // catalog file or a failed load leaves the bare grey-blue body.
+  const [taxiWrapOk, setTaxiWrapOk] = useState(true);
+  const taxiTex = useMemo(() => {
+    const path = texturePath(AIR_TAXI_WRAP_TEXTURE_ID);
+    if (!path) return null;
+    const t = new THREE.TextureLoader().load(path, undefined, undefined, () => setTaxiWrapOk(false));
+    t.wrapS = THREE.MirroredRepeatWrapping;
+    t.wrapT = THREE.MirroredRepeatWrapping;
+    t.repeat.set(AIR_TAXI_WRAP_REPEAT_X, AIR_TAXI_WRAP_REPEAT_Y);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }, []);
   const beamOuterMat = useMemo(
     () => makeBlueLightMaterial(THREE, beamLoader, BLUE_LIGHT_REPEAT_X_OUTER, BLUE_LIGHT_OPACITY_OUTER),
     [beamLoader],
@@ -2189,10 +2217,39 @@ function SpinnerCraft({ spinnerRef }) {
   });
   return (
     <group ref={groupRef}>
-      {/* Wedge lifting body, car-sized, grey-blue metallic. */}
+      {/* AIR TAXI BOARDING (Merlin, Dec 28 2026): tap the taxi to
+          board her — an invisible generous hit sphere so a phone
+          tap lands. A drag that starts on her still looks around:
+          only a near-still tap (small pointer delta) boards. The
+          page decides if boarding is allowed right now. */}
+      <mesh
+        onClick={(e) => {
+          if (e.delta > 6) return;
+          e.stopPropagation();
+          if (onBoardTaxi) onBoardTaxi();
+        }}
+      >
+        <sphereGeometry args={[3.4, 10, 8]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+      {/* Wedge lifting body, car-sized, wearing the circuit-koi
+          wrap blended with a low emissive glow (plain grey-blue
+          metal if the wrap file is missing). */}
       <mesh>
         <boxGeometry args={[2.2, 0.7, 4.6]} />
-        <meshStandardMaterial color="#5a6a7a" roughness={0.35} metalness={0.7} />
+        {taxiTex && taxiWrapOk ? (
+          <meshStandardMaterial
+            color="#9fb2c4"
+            map={taxiTex}
+            emissive="#ffffff"
+            emissiveMap={taxiTex}
+            emissiveIntensity={AIR_TAXI_WRAP_EMISSIVE_INTENSITY}
+            roughness={0.35}
+            metalness={0.55}
+          />
+        ) : (
+          <meshStandardMaterial color={AIR_TAXI_BODY_COLOR} roughness={0.35} metalness={0.7} />
+        )}
       </mesh>
       {/* Merlin's car wrap: the coiled dragon on the top deck. */}
       <mesh position={[0, CAR_WRAP_OFFSET, 0]} rotation={[-Math.PI / 2, 0, 0]}>
@@ -3397,7 +3454,7 @@ function ProjectionLights({ world }) {
 
 // --- the scene --------------------------------------------------------------
 
-export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinnerRef, orbRef, onOrbLand, onRegion, onHud, reduced, rigFrameRef, cameraRef, interiorRef, interiorFadeRef, mountedInteriorsRef, projectionRef, cutoffRef, vaultOrbs, vaultForming, vaultSlottedId, zombiesRef, combatRef, horseRef, dropQueueRef }) {
+export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinnerRef, orbRef, onOrbLand, onRegion, onHud, reduced, rigFrameRef, cameraRef, interiorRef, interiorFadeRef, mountedInteriorsRef, projectionRef, cutoffRef, vaultOrbs, vaultForming, vaultSlottedId, zombiesRef, combatRef, horseRef, dropQueueRef, taxiRef, onBoardTaxi }) {
   const umbrella = useMemo(() => umbrellaSites(), []);
   // ZOMBIES: the seeded buildings overlapping each Umbrella site are
   // suppressed — visually (the city fabric never instances them) and
@@ -3430,6 +3487,11 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
   const gl = useThree((s) => s.gl);
   const regionRef = useRef('');
   const trainLookRef = useRef(0);
+  // AIR TAXI PASSENGER look-around: the drag swings the chase
+  // camera around the taxi without steering her (the autopilot
+  // flies). Holds where left, like every look in this world;
+  // eases back to centre in the DRIVER seat.
+  const taxiLookRef = useRef(0);
   // Look pitch (Merlin, Dec 6 ~20:52 — look UP too): the vertical
   // drag's accumulated pitch, shared by walk / train / fly, clamped
   // to the hub's ±84° (lookPitchStep) and held where left — the same
@@ -3793,24 +3855,42 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       playerRef.current.x = p.x;
       playerRef.current.z = p.z;
     } else if (mode === 'fly') {
-      // Finger-follows (Dec 7): a right drag turns the spinner right,
-      // so the yaw rate is NEGATIVE — spinnerStep adds yawRate to the
-      // yaw, and the three.js rig's yaw+ is look-left.
-      const yawRate = -(input.lookDx || 0) * 0.0022;
+      // AIR TAXI PASSENGER (Merlin, Dec 28 2026): when a passenger
+      // ride is live the autopilot flies the SAME spinnerStep and
+      // the drag only looks around; the stick and RISE/SINK stand
+      // down. DRIVER (no ride) is the original flight, untouched.
+      const ride = taxiRef && taxiRef.current ? taxiRef.current.ride : null;
       lookPitchRef.current = lookPitchStep(lookPitchRef.current, input.lookDy || 0);
+      let next;
+      if (ride) {
+        taxiLookRef.current -= (input.lookDx || 0) * 0.0035;
+        taxiLookRef.current = Math.max(-2.6, Math.min(2.6, taxiLookRef.current));
+        const stepped = taxiRideStep(
+          spinnerRef.current, ride, clampedDt,
+          collisionBuildings, (x, z, y) => roofHeightAt(x, z, allBuildings, y),
+        );
+        next = stepped.spinner;
+        if (taxiRef.current) taxiRef.current.ride = stepped.ride;
+      } else {
+        taxiLookRef.current *= Math.max(0, 1 - clampedDt * 3);
+        // Finger-follows (Dec 7): a right drag turns the spinner right,
+        // so the yaw rate is NEGATIVE — spinnerStep adds yawRate to the
+        // yaw, and the three.js rig's yaw+ is look-left.
+        const yawRate = -(input.lookDx || 0) * 0.0022;
+        next = spinnerStep(spinnerRef.current, {
+          fwd: input.fwd || 0,
+          strafe: input.strafe || 0,
+          up: !!input.up,
+          down: !!input.down,
+          yawRate: yawRate / Math.max(clampedDt, 1e-3),
+          liftOff: spinnerRef.current.mode === 'grounded',
+          land: !!input.land,
+        }, clampedDt, collisionBuildings, (x, z, y) => roofHeightAt(x, z, allBuildings, y));
+      }
       input.lookDx = 0;
       input.lookDy = 0;
-      const next = spinnerStep(spinnerRef.current, {
-        fwd: input.fwd || 0,
-        strafe: input.strafe || 0,
-        up: !!input.up,
-        down: !!input.down,
-        yawRate: yawRate / Math.max(clampedDt, 1e-3),
-        liftOff: spinnerRef.current.mode === 'grounded',
-        land: !!input.land,
-      }, clampedDt, collisionBuildings, (x, z, y) => roofHeightAt(x, z, allBuildings, y));
       spinnerRef.current = next;
-      viewYaw = next.yaw;
+      viewYaw = next.yaw + (ride ? taxiLookRef.current : 0);
       input.land = false;
       // Landed: hand the walker back out — on the street, or on the
       // roof the spinner just landed on (the walker's feet stay at
@@ -3829,8 +3909,11 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       // (bodyR 0.5) at the camera's own height, so the camera never
       // goes inside a wall.
       const camY = next.y + 3.2;
+      // Passenger look-around swings the chase point around her;
+      // driver look offset has eased to ~0, so this is the old cam.
+      const camYaw = next.yaw + taxiLookRef.current;
       const cam = collideBuildings3D(
-        next.x + Math.sin(next.yaw) * 9, camY, next.z + Math.cos(next.yaw) * 9,
+        next.x + Math.sin(camYaw) * 9, camY, next.z + Math.cos(camYaw) * 9,
         collisionBuildings, 0.5,
       );
       camera.position.set(cam.x, camY, cam.z);
@@ -3984,7 +4067,7 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
       <UserLight />
       <ProjectionLights world={world} />
       <Trains world={world} trainRef={trainRef} />
-      <SpinnerCraft spinnerRef={spinnerRef} />
+      <SpinnerCraft spinnerRef={spinnerRef} onBoardTaxi={onBoardTaxi} />
       <OrbModel orbRef={orbRef} />
       <OrbRig inputRef={inputRef} modeRef={modeRef} orbRef={orbRef} playerRef={playerRef} onOrbLand={onOrbLand} buildings={allBuildings} />
       <Rain playerRef={playerRef} />

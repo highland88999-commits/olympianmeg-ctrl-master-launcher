@@ -78,12 +78,14 @@ test('wiring: panels in plaza/hall/backpack, elevator semi-transparent wrap', ()
   assert.ok((elevator.match(/MirroredRepeatWrapping/g) || []).length >= 6);
   assert.ok((elevator.match(/transparent opacity=/g) || []).length >= 8);
   const manifest = JSON.parse(read('public/billboards/manifest.json'));
-  // Lobby side-wall monitors carry our existing Christmas
-  // Coca-Cola house banner (Merlin Dec 21) — house creative,
-  // honestly labelled, not a sold placement.
+  // Lobby side-wall monitors carry the Omega flag video
+  // (Merlin Dec 28, replacing the Christmas Coca-Cola banner
+  // on these two faces) — house creative, honestly labelled,
+  // not a sold placement.
   for (const id of ['lobby-panel-left', 'lobby-panel-right']) {
     const c = surfaceCreativeFromManifest(manifest, id);
-    assert.equal(c.creativeUrl, '/textures/hub/tower/christmas-coca-cola-banner.jpg', id);
+    assert.equal(c.creativeUrl, '/media/skyscraper/omega-flag.mp4', id);
+    assert.equal(c.creativeType, 'video', id);
     assert.equal(c.house, true, id);
     assert.equal(c.company, 'Olympus', id);
   }

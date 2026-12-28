@@ -50,7 +50,7 @@ describe('photo sign wraps (Merlin Dec 27 2026)', () => {
       'photo-post:wrap-1-nebula', 'photo-orb:wrap-2-blue',
       'photo-sign-plate:wrap-3-blue', 'photo-sign-words:yellow-sun',
     ]);
-    const src = read('app/skyscraper/components/PlazaChristmasTree.jsx');
+    const src = read('app/skyscraper/components/PlazaEarth.jsx');
     assert.match(src, /load\(PHOTO_POLE_WRAP_ID, PHOTO_POLE_WRAP_FILE\)/);
     assert.match(src, /load\(PHOTO_GLOBE_WRAP_ID, PHOTO_GLOBE_WRAP_FILE\)/);
     assert.match(src, /load\(PHOTO_WORD_WRAP_ID, PHOTO_WORD_WRAP_FILE\)/);
@@ -101,7 +101,7 @@ describe('photo sign wraps (Merlin Dec 27 2026)', () => {
   it('graphics flow downward like the Fortress beam (Merlin Dec 27 19:58)', () => {
     assert.equal(PHOTO_WRAP_FLOW_DIRECTION, 'down');
     assert.equal(PHOTO_WRAP_FLOW_SPEED, 0.12);
-    const src = read('app/skyscraper/components/PlazaChristmasTree.jsx');
+    const src = read('app/skyscraper/components/PlazaEarth.jsx');
     // Pole, globe, plate scroll downward at beam rate.
     for (const part of ['post', 'orb', 'plate']) {
       assert.match(src, new RegExp(

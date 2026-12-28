@@ -5,6 +5,7 @@ import { useFrame, useLoader } from '@react-three/fiber';
 import { Sparkles, Text } from '@react-three/drei';
 import { hubRouteForHearth } from '@/lib/skyscraper/tower-directory';
 import { texturePath } from '@/lib/textures/catalog';
+import EternalFlameBase from './EternalFlameBase';
 
 // Twin flame (Merlin approved): ground hearth at spawn and crown
 // hearth Floor 99 share this design. Hub portal lives INSIDE the
@@ -67,14 +68,10 @@ export default function EternalFlame({ position, scale = 1, label = 'HUB', heart
     };
     return (
         <group position={position} scale={scale}>
-            <mesh position={[0, 2, 0]}>
-                <cylinderGeometry args={[3, 4, 4, 8]} />
-                <meshStandardMaterial color="#0a0a0a" metalness={0.9} roughness={0.1} />
-            </mesh>
-            <mesh position={[0, 4.5, 0]}>
-                <cylinderGeometry args={[2.5, 3, 1, 8]} />
-                <meshStandardMaterial color="#111111" metalness={0.8} roughness={0.4} />
-            </mesh>
+            {/* Dec 28 2026: base/plinth wears the flame graphic
+                wrap flowing downward (EternalFlameBase); the
+                flame itself below is untouched. */}
+            <EternalFlameBase />
             <Sparkles position={[0, 8, 0]} count={150} scale={[4, 8, 4]} size={8} speed={3} color="#ffaa00" opacity={0.8} />
             <Sparkles position={[0, 9, 0]} count={100} scale={[2, 6, 2]} size={5} speed={4} color="#ff3300" opacity={0.9} />
             {/* Cutscene: orb + gyro rings RISE out of the flame */}

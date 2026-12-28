@@ -55,6 +55,16 @@ import {
 // swaps in async where the inventory names it, procedural pattern
 // underneath so nothing is ever bare. Symbol lines wear dashed
 // wrap patterns (dash/gap per layer).
+// Extra-layer line/mover points arrive as [lat, lon] pairs from
+// the factory, but bespoke adapters / future data may carry
+// { lat, lon } objects — destructuring those threw "object is
+// not iterable" and killed the whole world (Dec 28 2026,
+// /olancho: 981 factory regions carried the object shape).
+// Read either shape; never crash on a point.
+function latLonPair(p) {
+  return Array.isArray(p) ? p : [p && p.lat, p && p.lon];
+}
+
 function seededRnd(seedText) {
   let seed = 41;
   for (const ch of seedText) seed = (seed * 31 + ch.charCodeAt(0)) % 2147483647;
@@ -1121,7 +1131,7 @@ export default function TrueSizeTerrainScene({
         group.add(mesh);
       }
       for (const ln of layer.lines || []) {
-        const pts = ln.points.map(([la, lo]) => {
+        const pts = (ln.points || []).map((pt) => { const [la, lo] = latLonPair(pt);
           const m = latLonToMetres(la, lo, origin);
           return [m.x, Math.max(-400, elevAtM(m.x, m.z)) + (ln.lift || 8), m.z];
         });
@@ -1149,7 +1159,7 @@ export default function TrueSizeTerrainScene({
       }
       for (const mv of layer.movers || []) {
         if (mv.kind === 'traffic' || mv.kind === 'pedestrian') {
-          const pts = mv.points.map(([la, lo]) => {
+          const pts = (mv.points || []).map((pt) => { const [la, lo] = latLonPair(pt);
             const m = latLonToMetres(la, lo, origin);
             return { x: m.x, z: m.z, y: Math.max(0, elevAtM(m.x, m.z)) + (mv.lift || 1) };
           });
@@ -1168,7 +1178,7 @@ export default function TrueSizeTerrainScene({
           });
           continue;
         }
-        const pts = mv.points.map(([la, lo]) => {
+        const pts = (mv.points || []).map((pt) => { const [la, lo] = latLonPair(pt);
           const m = latLonToMetres(la, lo, origin);
           return { x: m.x, z: m.z, y: Math.max(0, elevAtM(m.x, m.z)) + (mv.lift || 6) };
         });

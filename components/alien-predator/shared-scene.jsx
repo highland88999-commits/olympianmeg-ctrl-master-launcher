@@ -16,9 +16,9 @@ import { swordPose } from '@/lib/combat/sword-forms';
 import { applyProjectileWrap } from '@/lib/combat/projectile-wraps';
 import { syncContactHoleMeshes, globalContactHoles } from '@/lib/combat/contact-holes';
 import {
-  saberBladeMetres, saberBodyById, saberCrystalById, saberDesignOrDefault,
-  saberGripById, saberIgnitionEase,
+  saberDesignOrDefault, saberIgnitionEase, SABER_WRAP_COMPONENTS,
 } from '@/lib/saber-forge/saber-forge';
+import { buildSaber3D } from '@/lib/saber-forge/saber-3d';
 
 const TEX_CACHE = new Map();
 
@@ -758,23 +758,18 @@ export function CombatEffects({ gameRef }) {
 // lowered guard — arm bent, blade diagonal — never a T-pose.
 // Reads the equipped entry off the game each frame, so equipping
 // a different saber mid-run swaps the blade in hand.
-const SABER_EMITTER_IDS = ['halo-ring', 'flared-bell', 'crown-teeth', 'needle-guard'];
-const SABER_POMMEL_IDS = ['flat-cap', 'spike', 'loop-ring', 'crystal-orb'];
-
+//
+// Dec 28 2026: the hilt+blade is the shared buildSaber3D object
+// (lib/saber-forge/saber-3d.js) — the same real 3D saber as the
+// forge bench, so EVERY part's graphic wrap (blade included,
+// mirrored in every edge) now shows in hand too. Before this the
+// viewmodel was hand-built meshes that ignored wraps entirely.
 export function SaberViewmodel({ gameRef }) {
   const rootRef = useRef(null);
   const armRef = useRef(null);
-  const bladeRef = useRef(null);
-  const glowMatRef = useRef(null);
-  const sheathMatRef = useRef(null);
-  const lightRef = useRef(null);
-  const bodyMatRef = useRef(null);
-  const gripMatRef = useRef(null);
-  const crystalMatRef = useRef(null);
-  const emitterRefs = useRef({});
-  const pommelRefs = useRef({});
-  const bandRefs = useRef([]);
   const seenRef = useRef({ uid: null, igniteAt: 0 });
+  const [saber] = useState(() => buildSaber3D(null));
+  useEffect(() => () => saber.dispose(), [saber]);
 
   useFrame((state) => {
     const root = rootRef.current;
@@ -799,46 +794,9 @@ export function SaberViewmodel({ gameRef }) {
       seenRef.current = { uid, igniteAt: t };
     }
     const ignite = saberIgnitionEase((t - seenRef.current.igniteAt) / 0.3);
-    const metres = saberBladeMetres(design);
-    const body = saberBodyById(design.body);
-    const grip = saberGripById(design.grip);
-    const crystal = saberCrystalById(design.crystal);
-    if (bodyMatRef.current && body) bodyMatRef.current.color.set(body.colour);
-    if (gripMatRef.current && grip) gripMatRef.current.color.set(grip.colour);
-    if (crystalMatRef.current && crystal) {
-      crystalMatRef.current.color.set(crystal.colour);
-      crystalMatRef.current.emissive.set(crystal.colour);
-    }
-    for (const id of SABER_EMITTER_IDS) {
-      const g = emitterRefs.current[id];
-      if (g) g.visible = design.emitter === id;
-    }
-    for (const id of SABER_POMMEL_IDS) {
-      const g = pommelRefs.current[id];
-      if (g) g.visible = design.pommel === id;
-    }
-    bandRefs.current.forEach((band, i) => {
-      if (band) band.visible = !!grip && i < grip.bands;
-    });
-    // Blade: length + ignition + hum flicker.
     const hum = 0.5 + 0.5 * Math.sin(t * 9.2) * Math.sin(t * 2.7);
-    if (bladeRef.current) {
-      bladeRef.current.scale.set(1, Math.max(0.001, ignite * metres), 1);
-      bladeRef.current.position.x = Math.sin(t * 47) * 0.0012 * ignite;
-    }
-    if (glowMatRef.current) {
-      glowMatRef.current.color.set(design.bladeColour);
-      glowMatRef.current.opacity = (0.3 + hum * 0.22) * ignite;
-    }
-    if (sheathMatRef.current) {
-      sheathMatRef.current.color.set(design.bladeColour);
-      sheathMatRef.current.opacity = 0.85 * ignite;
-    }
-    if (lightRef.current) {
-      lightRef.current.color.set(design.bladeColour);
-      // Glow law: a lit floor that breathes up to max.
-      lightRef.current.intensity = (2.4 + hum * 2.2) * ignite;
-    }
+    saber.setDesign(design);
+    saber.setBlade(ignite, hum);
     // Arm pose: idle guard sway; a stamped swing sweeps across.
     const arm = armRef.current;
     if (arm) {
@@ -862,18 +820,20 @@ export function SaberViewmodel({ gameRef }) {
         -0.12 + pose.arm.ry,
         0.52 + pose.arm.rz,
       );
-      if (lightRef.current && pose.phase > 0)
-        lightRef.current.intensity += pose.phase * 5;
+      if (saber.light && pose.phase > 0)
+        saber.light.intensity += pose.phase * 5;
     }
     if (typeof window !== 'undefined') {
       window.__saberViewmodel = {
         visible: true, uid, colour: design.bladeColour,
         crystal: design.crystal, bladeLength: design.bladeLength, ignite,
+        render: '3d',
+        wrappedParts: SABER_WRAP_COMPONENTS.filter(
+          (c) => design.wraps && design.wraps[c]),
       };
     }
   });
 
-  const metal = { color: '#3a4150', roughness: 0.35, metalness: 0.85 };
   return (
     <group ref={rootRef} visible={false}>
       <group ref={armRef} position={[0.34, -0.34, -0.66]} rotation={[0.32, -0.12, 0.52]}>
@@ -886,114 +846,9 @@ export function SaberViewmodel({ gameRef }) {
           <sphereGeometry args={[0.055, 14, 12]} />
           <meshStandardMaterial color="#c8a888" roughness={0.65} />
         </mesh>
-        {/* Hilt, grip at the fist, blade up +Y. */}
-        <group position={[0, -0.02, 0]}>
-          <mesh position={[0, 0.02, 0]}>
-            <cylinderGeometry args={[0.021, 0.023, 0.13, 14]} />
-            <meshStandardMaterial ref={gripMatRef} color="#15181f" roughness={0.8} metalness={0.2} />
-          </mesh>
-          {[0, 1, 2, 3, 4].map((i) => (
-            <mesh key={i} ref={(m) => { bandRefs.current[i] = m; }}
-              position={[0, -0.03 + i * 0.026, 0]} rotation={[Math.PI / 2, 0, 0]}>
-              <torusGeometry args={[0.023, 0.004, 8, 20]} />
-              <meshStandardMaterial color="#8a94a2" roughness={0.4} metalness={0.8} />
-            </mesh>
-          ))}
-          <mesh position={[0, 0.125, 0]}>
-            <cylinderGeometry args={[0.024, 0.022, 0.09, 14]} />
-            <meshStandardMaterial ref={bodyMatRef} color="#23262e" roughness={0.35} metalness={0.8} />
-          </mesh>
-          <mesh position={[0, 0.125, 0.023]}>
-            <sphereGeometry args={[0.013, 12, 10]} />
-            <meshStandardMaterial ref={crystalMatRef} color="#67e8f9"
-              emissive="#67e8f9" emissiveIntensity={1.6} roughness={0.2} />
-          </mesh>
-          {/* Emitter variants (one visible, per design). */}
-          <group ref={(g) => { emitterRefs.current['halo-ring'] = g; }}>
-            <mesh position={[0, 0.178, 0]}>
-              <cylinderGeometry args={[0.026, 0.024, 0.025, 14]} />
-              <meshStandardMaterial {...metal} />
-            </mesh>
-            <mesh position={[0, 0.196, 0]} rotation={[Math.PI / 2, 0, 0]}>
-              <torusGeometry args={[0.03, 0.006, 8, 24]} />
-              <meshStandardMaterial color="#c9a227" roughness={0.35} metalness={0.85} />
-            </mesh>
-          </group>
-          <group ref={(g) => { emitterRefs.current['flared-bell'] = g; }} visible={false}>
-            <mesh position={[0, 0.19, 0]}>
-              <cylinderGeometry args={[0.042, 0.024, 0.045, 16, 1, true]} />
-              <meshStandardMaterial {...metal} side={THREE.DoubleSide} />
-            </mesh>
-          </group>
-          <group ref={(g) => { emitterRefs.current['crown-teeth'] = g; }} visible={false}>
-            {[0, 1, 2, 3].map((i) => (
-              <mesh key={i}
-                position={[Math.cos(i * Math.PI / 2) * 0.026, 0.2, Math.sin(i * Math.PI / 2) * 0.026]}>
-                <coneGeometry args={[0.009, 0.055, 8]} />
-                <meshStandardMaterial {...metal} />
-              </mesh>
-            ))}
-          </group>
-          <group ref={(g) => { emitterRefs.current['needle-guard'] = g; }} visible={false}>
-            <mesh position={[0, 0.18, 0]}>
-              <cylinderGeometry args={[0.025, 0.023, 0.03, 14]} />
-              <meshStandardMaterial {...metal} />
-            </mesh>
-            <mesh position={[0.038, 0.21, 0]}>
-              <coneGeometry args={[0.008, 0.11, 8]} />
-              <meshStandardMaterial color="#9aa7b4" roughness={0.3} metalness={0.9} />
-            </mesh>
-          </group>
-          {/* Pommel variants. */}
-          <group ref={(g) => { pommelRefs.current['flat-cap'] = g; }}>
-            <mesh position={[0, -0.052, 0]}>
-              <cylinderGeometry args={[0.027, 0.027, 0.02, 14]} />
-              <meshStandardMaterial color="#c9a227" roughness={0.35} metalness={0.85} />
-            </mesh>
-          </group>
-          <group ref={(g) => { pommelRefs.current.spike = g; }} visible={false}>
-            <mesh position={[0, -0.075, 0]} rotation={[Math.PI, 0, 0]}>
-              <coneGeometry args={[0.02, 0.06, 12]} />
-              <meshStandardMaterial color="#9aa7b4" roughness={0.3} metalness={0.9} />
-            </mesh>
-          </group>
-          <group ref={(g) => { pommelRefs.current['loop-ring'] = g; }} visible={false}>
-            <mesh position={[0, -0.085, 0]}>
-              <torusGeometry args={[0.028, 0.006, 8, 24]} />
-              <meshStandardMaterial color="#c9a227" roughness={0.35} metalness={0.85} />
-            </mesh>
-          </group>
-          <group ref={(g) => { pommelRefs.current['crystal-orb'] = g; }} visible={false}>
-            <mesh position={[0, -0.078, 0]}>
-              <sphereGeometry args={[0.026, 14, 12]} />
-              <meshStandardMaterial color="#67e8f9" emissive="#67e8f9"
-                emissiveIntensity={1.1} roughness={0.2} />
-            </mesh>
-          </group>
-          {/* Blade: unit height, scaled by length x ignition. */}
-          <group ref={bladeRef} position={[0, 0.2, 0]}>
-            <mesh position={[0, 0.5, 0]}>
-              <cylinderGeometry args={[0.034, 0.034, 1, 12, 1, true]} />
-              <meshBasicMaterial ref={glowMatRef} color="#67e8f9" transparent opacity={0.4}
-                depthWrite={false} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} />
-            </mesh>
-            <mesh position={[0, 0.5, 0]}>
-              <cylinderGeometry args={[0.016, 0.016, 1, 12]} />
-              <meshBasicMaterial ref={sheathMatRef} color="#67e8f9" transparent opacity={0.85}
-                depthWrite={false} blending={THREE.AdditiveBlending} />
-            </mesh>
-            <mesh position={[0, 0.5, 0]}>
-              <cylinderGeometry args={[0.008, 0.008, 1, 10]} />
-              <meshBasicMaterial color="#ffffff" toneMapped={false} />
-            </mesh>
-            <mesh position={[0, 1, 0]}>
-              <sphereGeometry args={[0.012, 10, 8]} />
-              <meshBasicMaterial color="#ffffff" toneMapped={false} />
-            </mesh>
-          </group>
-          <pointLight ref={lightRef} position={[0, 0.55, 0.05]} intensity={3}
-            distance={7} color="#67e8f9" />
-        </group>
+        {/* The forged saber itself: one real 3D object, every part
+            wrappable, grip at the fist, blade up +Y. */}
+        <primitive object={saber.group} position={[0, -0.02, 0]} />
       </group>
     </group>
   );

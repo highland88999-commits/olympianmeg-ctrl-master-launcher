@@ -11,8 +11,10 @@
 // (picked, or rerolled random) whose flags wrap their tiles. Supabase PvP + AI/agent seats/both, lobby timer,
 // spectator link/code copy/share, official rules, approved
 // card graphics, and the "Don't do this" end overlay before
-// rematch/end. Until the Risk SQL is green-lit and run, cloud
-// calls say so honestly and local vs AI carries the game.
+// rematch/end. The Risk SQL ran and was verified Dec 27
+// 2026: cloud PvP hosting/joining/spectating is live (sign
+// in to host or join), and local vs AI/agent seats play the
+// full game signed out.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { CANADA, CANADA_PROVINCES, USA, USA_STATES } from '@/lib/master-world/world';
@@ -58,9 +60,9 @@ const usaCountry = {
 canadaCountry.outlines = CANADA_PROVINCES.map((p) => p.outline);
 usaCountry.outlines = USA_STATES.flatMap((s) => s.outlines.slice(0, 1));
 
-const orb = (label, active, onClick, size = 62, disabled = false) => (
-  <button type="button" key={label} onClick={onClick} disabled={disabled}
-    aria-pressed={active} aria-label={label}
+const orb = (label, active, onClick, size = 62, disabled = false, ariaLabel) => (
+  <button type="button" key={ariaLabel || label} onClick={onClick} disabled={disabled}
+    aria-pressed={active} aria-label={ariaLabel || label}
     style={{
       width: size, height: size, borderRadius: '50%', flex: '0 0 auto',
       border: `2px solid ${active ? GOLD : '#e2e8f0'}`,
@@ -99,6 +101,12 @@ export default function RiskMode() {
   const [copied, setCopied] = useState('');
   const [videoDone, setVideoDone] = useState(false);
   const [showRules, setShowRules] = useState(false);
+  // Game-screen panels dock in the layout flow and minimize
+  // to a plain circle orb — they never cover the board
+  // (Merlin, Dec 28 2026: board legibility beats panels).
+  const [panels, setPanels] = useState(
+    { players: true, info: true, play: true, log: false });
+  const [viewReset, setViewReset] = useState(0);
   const rngRef = useRef(mulberry32(Date.now() % 2147483647));
   const gameRef = useRef(null);
   gameRef.current = game;
@@ -429,7 +437,8 @@ export default function RiskMode() {
     return (
       <main style={{
         minHeight: '100dvh', background: '#050507', color: '#f8fafc',
-        fontFamily: 'system-ui, sans-serif', padding: '18px 14px 40px',
+        fontFamily: 'system-ui, sans-serif',
+        padding: 'calc(var(--olympus-stats-bottom, 124px) + 14px) 14px 40px',
         boxSizing: 'border-box',
       }}>
         <div style={{ maxWidth: 880, margin: '0 auto', display: 'grid', gap: 14 }}>
@@ -625,9 +634,10 @@ export default function RiskMode() {
               </div>
             ) : (
               <p style={{ color: '#94a3b8', fontSize: 12.5, marginBottom: 0 }}>
-                Cloud PvP needs the Risk Mode SQL run in Supabase (Merlin&apos;s green
-                light). Until then hosting/joining says so plainly and local vs AI /
-                agent seats play the full game.
+                Cloud PvP is live: HOST CLOUD opens a lobby, share the join link
+                for players or the spectator link for watchers — every turn lands
+                in real time. Sign in to host or join; local vs AI / agent seats
+                play the full game signed out.
               </p>
             )}
           </section>
@@ -661,22 +671,38 @@ export default function RiskMode() {
   }
 
   const selectedT = board?.territories.find((t) => t.id === selected);
+  const togglePanel = (key) => setPanels((prev) => ({ ...prev, [key]: !prev[key] }));
+  // Minimize orb for a docked panel: MIN while open, the
+  // panel's name while minimized. Plain circle, in flow.
+  const dockOrb = (key, label) => orb(
+    panels[key] ? 'MIN' : label, panels[key], () => togglePanel(key), 46, false,
+    `${panels[key] ? 'Minimize' : 'Expand'} ${label.toLowerCase()} panel`);
   return (
     <main style={{
       height: '100dvh', display: 'flex', flexDirection: 'column',
       background: '#050507', color: '#f8fafc', fontFamily: 'system-ui, sans-serif',
-      overflow: 'hidden',
+      overflow: 'hidden', boxSizing: 'border-box',
+      // Reserve the fixed STATS orb/panel's space (its live
+      // bottom edge, published by VitalsHud) so it never sits
+      // on the player rows (Merlin, Dec 28 2026 footage).
+      paddingTop: 'calc(var(--olympus-stats-bottom, 124px) + 6px)',
     }}>
       <header style={{
-        padding: '10px 84px 6px', textAlign: 'center', flex: '0 0 auto',
+        padding: '2px 14px 6px', textAlign: 'center', flex: '0 0 auto',
       }}>
         <strong style={{ letterSpacing: 3 }}>RISK <span style={{ color: GOLD }}>MODE</span></strong>
         <div style={{ fontSize: 12.5, color: '#cbd5e1' }}>
           {game.scopeLabel} · {board?.note}
           {cloud ? ` · lobby ${cloud.code}${cloud.spectate ? ' · spectating' : ''}` : ' · local'}
         </div>
-        <div style={{ display: 'flex', gap: 6, justifyContent: 'center', flexWrap: 'wrap', marginTop: 6 }}>
-          {game.players.map((p) => (
+        <div style={{ display: 'flex', gap: 6, justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
+          {dockOrb('players', 'PLAYERS')}
+          {!panels.players ? (
+            <span style={{ fontSize: 12.5, color: '#cbd5e1' }}>
+              {turnPlayer?.name} · {game.phase}
+            </span>
+          ) : null}
+          {panels.players ? game.players.map((p) => (
             <span key={p.id} style={{
               display: 'inline-flex', gap: 6, alignItems: 'center',
               border: `2px solid ${game.turn === p.id ? GOLD : '#334155'}`,
@@ -687,49 +713,76 @@ export default function RiskMode() {
               {p.name} · {p.flagCountry} · {ownedBy(game, p.id).length} tiles
               {p.alive ? '' : ' · out'}
             </span>
-          ))}
+          )) : null}
         </div>
       </header>
 
-      <div style={{ flex: '1 1 auto', minHeight: 0, position: 'relative' }}>
-        {board ? (
-          <RiskBoard3D territories={board.territories} state={game}
-            selected={selected} targets={targets} onPick={onPick} />
-        ) : null}
-        <div style={{
-          position: 'absolute', left: 10, top: 10, ...panel,
-          padding: '8px 12px', maxWidth: 'min(340px, 72vw)', fontSize: 13,
-        }}>
+      <section aria-label="Turn info" style={{
+        ...panel, flex: '0 0 auto', margin: '0 10px 6px',
+        padding: '6px 10px', fontSize: 13,
+        maxHeight: '20dvh', overflowY: 'auto',
+      }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          {dockOrb('info', 'INFO')}
+          {orb('FIT MAP', false, () => {
+            setSelected(null); setViewReset((n) => n + 1);
+          }, 46, false, 'Fit the whole board in view')}
           <strong style={{ color: GOLD }}>
             {game.phase === 'ended' ? 'Game over'
               : `${turnPlayer?.name} · ${game.phase}`}
           </strong>
-          <div style={{ color: '#e2e8f0' }}>
-            {game.phase === 'reinforce'
-              ? `${game.reinforcements} armies to place${myTurn ? ' — tap your tile' : ''}. Next trade pays ${tradeValue(game.tradeCount)}.`
-              : game.phase === 'attack'
-                ? (myTurn ? 'Tap your tile, then a touching enemy tile. Or fortify / end.' : 'Watching the attack…')
-                : game.phase === 'fortify' ? 'Fortified. End the turn when ready.'
-                  : winner ? `${winner.name} (${winner.flagCountry}) holds the whole map.` : ''}
-          </div>
-          {selectedT ? (
-            <div style={{ color: '#cbd5e1', marginTop: 4 }}>
-              {selectedT.name} · {game.players.find((p) => p.id === game.owners[selectedT.id])?.name}
-              {' '}· {game.troops[selectedT.id]} soldiers · {selectedT.group}
-              {' '}· touches {game.adjacency[selectedT.id]
-                .map((id) => board.territories.find((t) => t.id === id)?.name)
-                .filter(Boolean).join(', ')}
-            </div>
-          ) : null}
-          {notice ? <div style={{ color: '#fca5a5', marginTop: 4 }}>{notice}</div> : null}
+          {!panels.info && notice
+            ? <span style={{ color: '#fca5a5' }}>{notice}</span> : null}
         </div>
+        {panels.info ? (
+          <>
+            <div style={{ color: '#e2e8f0', marginTop: 4 }}>
+              {game.phase === 'reinforce'
+                ? `${game.reinforcements} armies to place${myTurn ? ' — tap your tile' : ''}. Next trade pays ${tradeValue(game.tradeCount)}.`
+                : game.phase === 'attack'
+                  ? (myTurn ? 'Tap your tile, then a touching enemy tile. Or fortify / end.' : 'Watching the attack…')
+                  : game.phase === 'fortify' ? 'Fortified. End the turn when ready.'
+                    : winner ? `${winner.name} (${winner.flagCountry}) holds the whole map.` : ''}
+            </div>
+            {selectedT ? (
+              <div style={{ color: '#cbd5e1', marginTop: 4 }}>
+                {selectedT.name} · {game.players.find((pl) => pl.id === game.owners[selectedT.id])?.name}
+                {' '}· {game.troops[selectedT.id]} soldiers · {selectedT.group}
+                {' '}· touches {game.adjacency[selectedT.id]
+                  .map((id) => board.territories.find((t) => t.id === id)?.name)
+                  .filter(Boolean).join(', ')}
+              </div>
+            ) : null}
+            {notice ? <div style={{ color: '#fca5a5', marginTop: 4 }}>{notice}</div> : null}
+          </>
+        ) : null}
+      </section>
+
+      <div style={{ flex: '1 1 auto', minHeight: 0, position: 'relative' }}>
+        {board ? (
+          <RiskBoard3D territories={board.territories} state={game}
+            selected={selected} targets={targets} onPick={onPick}
+            viewReset={viewReset} />
+        ) : null}
       </div>
 
       <section style={{
         flex: '0 0 auto', ...panel, borderRadius: 0, borderLeft: 'none',
         borderRight: 'none', borderBottom: 'none',
-        maxHeight: '38dvh', overflowY: 'auto',
+        maxHeight: '38dvh', overflowY: 'auto', paddingTop: 8, paddingBottom: 8,
       }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: panels.play || panels.log ? 8 : 0 }}>
+          {dockOrb('play', 'PLAY')}
+          {dockOrb('log', 'LOG')}
+          {!panels.play && myTurn && game.phase !== 'ended'
+            ? orb('END TURN', false, () => act(endTurn(game, game.turn), 'end'), 54)
+            : null}
+          <span style={{ fontSize: 12.5, color: '#94a3b8' }}>
+            {hand.length ? `${turnPlayer?.name} holds ${hand.length} card${hand.length === 1 ? '' : 's'}` : 'No cards yet'}
+          </span>
+        </div>
+        {panels.play ? (
+        <>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
           {game.phase === 'reinforce' && myTurn ? (
             <>
@@ -823,15 +876,19 @@ export default function RiskMode() {
             </div>
           </div>
         ) : null}
+        </>
+        ) : null}
 
-        <div style={{
-          marginTop: 10, fontSize: 12.5, color: '#cbd5e1',
-          display: 'grid', gap: 2, maxHeight: 92, overflowY: 'auto',
-        }}>
-          {[...game.log].reverse().slice(0, 8).map((line, i) => (
-            <div key={`${i}-${line}`}>{line}</div>
-          ))}
-        </div>
+        {panels.log ? (
+          <div style={{
+            marginTop: 10, fontSize: 12.5, color: '#cbd5e1',
+            display: 'grid', gap: 2, maxHeight: 92, overflowY: 'auto',
+          }}>
+            {[...game.log].reverse().slice(0, 8).map((line, i) => (
+              <div key={`${i}-${line}`}>{line}</div>
+            ))}
+          </div>
+        ) : null}
       </section>
 
       {game.phase === 'ended' && winner ? (

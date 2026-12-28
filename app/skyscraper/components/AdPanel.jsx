@@ -66,6 +66,12 @@ export default function AdPanel({
     // destinations — Betty one side, Muse the other. Click rides
     // the portal transport, then lands on the advertiser link.
     frontAd = null, backAd = null,
+    // OMEGA-FLAG (Merlin Dec 28): a texture loaded ONCE by the
+    // parent and shared across faces (the two lobby monitors).
+    // When set it is the creative on both sides and the manifest
+    // creative is never fetched/loaded by this panel — one video
+    // load total, however many copies wear it.
+    sharedTex = null,
 }) {
     const [creative, setCreative] = useState(null);
     const [creativeTex, setCreativeTex] = useState(null);
@@ -74,6 +80,9 @@ export default function AdPanel({
 
     useEffect(() => {
         let live = true;
+        // OMEGA-FLAG Dec 28: manifest still read for the tap
+        // link/company (shared cached fetch, not a media load);
+        // the creative texture load below is what sharedTex skips.
         loadManifest().then((m) => {
             if (live) setCreative(surfaceCreativeFromManifest(m, surfaceId));
         });
@@ -82,7 +91,7 @@ export default function AdPanel({
     }, [surfaceId]);
 
     useEffect(() => {
-        if (!creative || !enabled) { setCreativeTex(null); return undefined; }
+        if (sharedTex || !creative || !enabled) { setCreativeTex(null); return undefined; }
         let disposed = false;
         let video = null;
         if (creative.creativeType === 'video') {
@@ -99,9 +108,9 @@ export default function AdPanel({
         loader.load(creative.creativeUrl, (tex) => {
             tex.colorSpace = THREE.SRGBColorSpace;
             tex.anisotropy = 4;
-            // Cover-crop, never stretch: the portrait Coca-Cola
-            // banner on a landscape lobby panel crops top/bottom
-            // instead of smearing (Merlin Dec 21).
+            // Cover-crop, never stretch: a portrait banner on a
+            // landscape lobby panel crops top/bottom instead of
+            // smearing (Merlin Dec 21).
             const img = tex.image;
             if (img && img.width && img.height) {
                 const imgAspect = img.width / img.height;
@@ -117,9 +126,9 @@ export default function AdPanel({
             if (!disposed) setCreativeTex(tex); else tex.dispose();
         }, undefined, () => { if (!disposed) setCreativeTex(null); });
         return () => { disposed = true; };
-    }, [creative, enabled, width, height]);
+    }, [creative, enabled, width, height, sharedTex]);
 
-    const tex = enabled && creativeTex ? creativeTex : houseTex;
+    const tex = sharedTex || (enabled && creativeTex ? creativeTex : houseTex);
     // Front/back Hermes creative textures (video or canvas card).
     const [frontTex, setFrontTex] = useState(null);
     const [backTex, setBackTex] = useState(null);

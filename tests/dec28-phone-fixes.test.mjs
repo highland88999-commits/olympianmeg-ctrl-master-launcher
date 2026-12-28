@@ -53,7 +53,7 @@ describe('Dec 28 phone footage fixes', () => {
   });
 
   it('PHOTO pole/globe materials remount when wraps land', () => {
-    const src = read('app/skyscraper/components/PlazaChristmasTree.jsx');
+    const src = read('app/skyscraper/components/PlazaEarth.jsx');
     assert.ok(src.includes("key={photoWrap ? 'post-wrapped' : 'post-plain'}"));
     assert.ok(src.includes("key={photoWrap ? 'orb-wrapped' : 'orb-plain'}"));
     // Nebula pole, blue globe, yellow-sun word, downward flow stay.
@@ -69,7 +69,7 @@ describe('Dec 28 phone footage fixes', () => {
     assert.ok(ext.includes('cylinderGeometry args={[3.5, baseRadius, bodyHeight, 48]}'));
     assert.ok(ext.includes('cylinderGeometry args={[platformRadius, platformRadius * 1.06, 2, 48]}'));
     assert.ok(!ext.includes('edgesCone'), 'thin cone legs gone');
-    assert.equal((ext.match(/wrapTex=\{towerWrapTex\}/g) || []).length, 4,
-      'all four towers still wear the one light-loop load');
+    assert.equal((ext.match(/wrapTex=\{towerWrapTex\}/g) || []).length, 6,
+      '4 towers + 2 tunnels share the one light-loop load (Dec 28)');
   });
 });

@@ -32,6 +32,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import {
   Play, Pause, SkipBack, SkipForward, Shuffle, Dices, ChevronDown,
   Minus, ExternalLink, Music2, ListMusic,
@@ -155,15 +156,33 @@ function SourceToggle() {
 // shows instead. Full tracks (Premium / Apple Music / your own files)
 // need no box at all.
 function PlayerBox() {
-  const { engineEmbed, engineNote, spotify } = useRadio();
+  const { engineEmbed, engineNote, spotify, setExpanded } = useRadio();
   const freeEmbed = engineEmbed && (engineEmbed.kind === 'youtube' || engineEmbed.kind === 'soundcloud');
+  // The Spotify preview card shows ONLY while the embed candidate is
+  // the transport playing. It used to render unconditionally, so it
+  // sat stuck over the My Music list showing a stale preview track
+  // while something else (or nothing) played. The host stays mounted
+  // in the hidden slot so the controller survives.
+  const spotifyEmbedActive = Boolean(engineEmbed && engineEmbed.kind === 'spotify-embed');
   const note = engineNote
     || (spotify.premium
       ? 'Full tracks play through your Spotify Premium.'
       : 'Playing 30-second previews. For full tracks, open the album in the Spotify app — full playback needs Spotify Premium.');
   return (
     <div className="px-3 pt-2">
-      <div className={freeEmbed ? 'hidden' : 'overflow-hidden rounded-xl border border-white/10'} aria-hidden="true">
+      <div className={spotifyEmbedActive ? 'overflow-hidden rounded-xl border border-white/10' : 'hidden'} aria-hidden={!spotifyEmbedActive}>
+        <div className="flex items-center justify-between px-2 py-1">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-white/60">Spotify preview</span>
+          <button
+            type="button"
+            onClick={() => setExpanded(false)}
+            aria-label="Hide Spotify preview card"
+            title="Hide preview card"
+            className={iconBtn}
+          >
+            ✕
+          </button>
+        </div>
         <SpotifyEmbed />
       </div>
       {freeEmbed && engineEmbed.kind === 'youtube' && (
@@ -376,7 +395,13 @@ export default function RadioBar() {
       window.removeEventListener('olympus:seasonal-overlay', onOverlay);
     };
   }, []);
-  const parked = minimized || ((gameSources.size > 0 || overlayUp) && !expanded);
+  const pathname = usePathname();
+  // /music has its own player (row + bottom bar + icon from one
+  // engine state): the radio bar parks there — invisible, embed host
+  // kept alive in the 1px slot — instead of presenting a second,
+  // disagreeing bottom bar and preview card over the library.
+  const onMusicPage = pathname === '/music';
+  const parked = onMusicPage || minimized || ((gameSources.size > 0 || overlayUp) && !expanded);
 
   // The Concourse rehoused the radio's hub presence: its Radio tile
   // fires `olympus:concourse-open` — un-minimize and open the library.

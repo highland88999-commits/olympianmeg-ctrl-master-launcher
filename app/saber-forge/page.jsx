@@ -15,7 +15,8 @@
 // Merlin's call, proposed in the round report, never invented
 // here. Original design language; no franchise names/assets.
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import * as THREE from 'three';
 import Link from 'next/link';
 import { useBackpack, updateBackpack } from '@/lib/backpack/store';
 import { equippedWeaponEntry, setActiveWeapon } from '@/lib/backpack/backpack';
@@ -34,163 +35,162 @@ import {
   forgeSaberIntoRecord,
   forgedSabers,
   saberBladeMetres,
-  saberBodyById,
   saberCrystalById,
   saberDesignOf,
-  saberGripById,
   sanitizeSaberDesign,
   SABER_WRAP_COMPONENTS,
 } from '@/lib/saber-forge/saber-forge';
+import { buildSaber3D } from '@/lib/saber-forge/saber-3d';
 
 const INK = '#e8f4ff';
 const DIM = 'rgba(232,244,255,0.72)';
 
-/** Layered preview: the saber as built, blade lit or dark.
- *  Every part choice changes the drawing — emitter shape, body
- *  finish, grip wrap, pommel, crystal window, blade colour and
- *  length. The glow breathes (light animates, house wrap rule)
- *  and ignition extends the blade from the emitter. */
+/** The saber as a REAL 3D OBJECT (Merlin, Dec 28 2026: "sabers
+ *  must be 3D objects not flat") — the same buildSaber3D group
+ *  that rides in your hand in the hunt worlds, lit on the bench:
+ *  ambient floor + key light + the blade's own point light, a
+ *  slow turntable, and drag to orbit it yourself. Every part
+ *  (blade included) wears its graphic wrap mirrored in every
+ *  edge; ignition extends the blade, the hum-glow breathes. */
 function SaberPreview({ design, lit }) {
-  const body = saberBodyById(design.body);
-  const grip = saberGripById(design.grip);
+  const canvasRef = useRef(null);
+  const stateRef = useRef(null);
+  const designRef = useRef(design);
+  const litRef = useRef(lit);
+  const [failed, setFailed] = useState(false);
+  designRef.current = design;
+  litRef.current = lit;
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return undefined;
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+    } catch {
+      setFailed(true);
+      return undefined;
+    }
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 50);
+    camera.position.set(0, 0.02, 2.4);
+    // Nothing fully dark: ambient floor, a warm key, a cool rim.
+    scene.add(new THREE.AmbientLight('#cfe4ff', 0.85));
+    const key = new THREE.DirectionalLight('#fff1d6', 2.4);
+    key.position.set(1.6, 2.2, 2.6);
+    scene.add(key);
+    const rim = new THREE.DirectionalLight('#7cc4ff', 1.1);
+    rim.position.set(-2, 0.6, -1.8);
+    scene.add(rim);
+    const saber = buildSaber3D(designRef.current);
+    const rig = new THREE.Group();
+    rig.add(saber.group);
+    scene.add(rig);
+    const reduced = window.matchMedia
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const st = {
+      renderer, scene, camera, saber, rig,
+      yaw: 0.5, pitch: 0.1, dragging: false, lastX: 0, lastY: 0,
+      lastTouchAt: 0, ignite: litRef.current ? 1 : 0, raf: 0, lastT: performance.now(),
+    };
+    stateRef.current = st;
+
+    const resize = () => {
+      const w = canvas.clientWidth || 320;
+      const h = canvas.clientHeight || 300;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    };
+    resize();
+    window.addEventListener('resize', resize);
+
+    const frame = (now) => {
+      st.raf = requestAnimationFrame(frame);
+      const dt = Math.min(0.05, (now - st.lastT) / 1000);
+      st.lastT = now;
+      const d = designRef.current;
+      saber.setDesign(d);
+      // Centre the whole saber (pommel to blade tip) in frame.
+      const top = 0.2 + saberBladeMetres(d);
+      const centre = (top - 0.12) / 2;
+      saber.group.position.y = -centre;
+      camera.position.z = Math.max(1.1, ((top + 0.12) / 2) / Math.tan((35 * Math.PI) / 360) * 1.08);
+      // Ignition eases out / in; the hum breathes floor -> max.
+      const target = litRef.current ? 1 : 0;
+      st.ignite += (target - st.ignite) * Math.min(1, dt * 7);
+      const t = now / 1000;
+      const hum = 0.5 + 0.5 * Math.sin(t * 9.2) * Math.sin(t * 2.7);
+      saber.setBlade(st.ignite, hum);
+      if (!st.dragging && !reduced && now - st.lastTouchAt > 2200) st.yaw += dt * 0.45;
+      rig.rotation.set(st.pitch, st.yaw, 0.06);
+      renderer.render(scene, camera);
+    };
+    st.raf = requestAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(st.raf);
+      window.removeEventListener('resize', resize);
+      saber.dispose();
+      renderer.dispose();
+      stateRef.current = null;
+    };
+  }, []);
+
+  const onPointerDown = (e) => {
+    const st = stateRef.current;
+    if (!st) return;
+    st.dragging = true; st.lastX = e.clientX; st.lastY = e.clientY;
+    st.lastTouchAt = performance.now();
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const onPointerMove = (e) => {
+    const st = stateRef.current;
+    if (!st || !st.dragging) return;
+    st.yaw += (e.clientX - st.lastX) * 0.012;
+    st.pitch = Math.max(-0.65, Math.min(0.65, st.pitch + (e.clientY - st.lastY) * 0.008));
+    st.lastX = e.clientX; st.lastY = e.clientY;
+    st.lastTouchAt = performance.now();
+  };
+  const onPointerUp = () => {
+    const st = stateRef.current;
+    if (!st) return;
+    st.dragging = false;
+    st.lastTouchAt = performance.now();
+  };
+
   const crystal = saberCrystalById(design.crystal);
-  const bladePx = Math.round(saberBladeMetres(design) * 132);
-  const bladeTop = 176 - bladePx;
-  const bands = grip ? grip.bands : 0;
+  if (failed) {
+    return (
+      <p data-testid="saber-forge-preview" data-render="webgl-unavailable"
+        style={{ textAlign: 'center', color: DIM, fontSize: 14, padding: '60px 12px' }}>
+        The 3D bench could not light on this device — your parts below still forge.
+      </p>
+    );
+  }
   return (
-    <svg
-      data-testid="saber-forge-preview"
-      data-lit={lit ? 'true' : 'false'}
-      data-blade-colour={design.bladeColour}
-      viewBox="0 0 200 330"
-      role="img"
-      aria-label={`Lightsaber preview: ${crystal ? crystal.name : 'crystal'}, ${design.bladeLength} blade, ${lit ? 'ignited' : 'dark'}`}
-      style={{ display: 'block', height: 300, width: 'auto', maxWidth: '100%', margin: '0 auto' }}
-    >
-      <defs>
-        <filter id="saber-blade-blur" x="-80%" y="-20%" width="260%" height="140%">
-          <feGaussianBlur stdDeviation="7" />
-        </filter>
-        {/* Per-component graphic wraps, MIRRORED in every edge: the
-            tile is the graphic + its mirror on both axes, so it
-            repeats seamlessly (house wrap rule). */}
-        {SABER_WRAP_COMPONENTS.map((c) => {
-          const w = design.wraps && design.wraps[c];
-          if (!w) return null;
-          return (
-            <pattern key={c} id={`saber-wrap-${c}`} width="44" height="44"
-              patternUnits="userSpaceOnUse">
-              <image href={w.src} x="0" y="0" width="22" height="22" preserveAspectRatio="xMidYMid slice" />
-              <image href={w.src} x="22" y="0" width="22" height="22" preserveAspectRatio="xMidYMid slice"
-                transform="translate(66 0) scale(-1 1)" />
-              <image href={w.src} x="0" y="22" width="22" height="22" preserveAspectRatio="xMidYMid slice"
-                transform="translate(0 66) scale(1 -1)" />
-              <image href={w.src} x="22" y="22" width="22" height="22" preserveAspectRatio="xMidYMid slice"
-                transform="translate(66 66) scale(-1 -1)" />
-            </pattern>
-          );
-        })}
-      </defs>
-      <style>{`
-        @keyframes saberHumPulse { 0%,100% { opacity: 0.55; } 50% { opacity: 0.95; } }
-        .saber-hum { animation: saberHumPulse 1.6s ease-in-out infinite; }
-        @media (prefers-reduced-motion: reduce) { .saber-hum { animation: none; } }
-      `}</style>
-      {/* Blade: glow sheath + white core, extends on ignition. */}
-      <g
+    <div>
+      <canvas
+        ref={canvasRef}
+        data-testid="saber-forge-preview"
+        data-render="3d"
+        data-lit={lit ? 'true' : 'false'}
+        data-blade-colour={design.bladeColour}
+        role="img"
+        aria-label={`3D lightsaber preview: ${crystal ? crystal.name : 'crystal'}, ${design.bladeLength} blade, ${lit ? 'ignited' : 'dark'}. Drag to turn it.`}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
         style={{
-          transform: `scaleY(${lit ? 1 : 0.02})`,
-          transformOrigin: '100px 176px',
-          transition: 'transform 300ms cubic-bezier(0.2, 0.9, 0.3, 1)',
+          display: 'block', width: '100%', height: 300,
+          touchAction: 'none', cursor: 'grab',
         }}
-      >
-        <rect className="saber-hum" x="91" y={bladeTop} width="18" height={bladePx}
-          rx="9" fill={design.bladeColour} filter="url(#saber-blade-blur)" />
-        <rect x="95" y={bladeTop} width="10" height={bladePx} rx="5"
-          fill={design.bladeColour} opacity="0.85" />
-        <rect x="97.5" y={bladeTop} width="5" height={bladePx} rx="2.5" fill="#ffffff" />
-        <circle cx="100" cy={bladeTop + 3} r="4" fill="#ffffff" />
-      </g>
-      {/* Emitter variants. */}
-      {design.emitter === 'halo-ring' && (
-        <g>
-          <rect x="88" y="176" width="24" height="12" rx="3" fill="#3a4150" />
-          <ellipse cx="100" cy="176" rx="17" ry="5" fill="none" stroke="#c9a227" strokeWidth="4" />
-        </g>
-      )}
-      {design.emitter === 'flared-bell' && (
-        <path d="M84 176 L116 176 L108 194 L92 194 Z" fill="#3a4150" stroke="#c9a227" strokeWidth="2" />
-      )}
-      {design.emitter === 'crown-teeth' && (
-        <g fill="#3a4150" stroke="#c9a227" strokeWidth="1.5">
-          <rect x="88" y="184" width="24" height="10" rx="2" />
-          <path d="M88 184 L92 168 L96 184 Z" />
-          <path d="M96 184 L100 166 L104 184 Z" />
-          <path d="M104 184 L108 168 L112 184 Z" />
-        </g>
-      )}
-      {design.emitter === 'needle-guard' && (
-        <g>
-          <rect x="90" y="176" width="20" height="14" rx="3" fill="#3a4150" />
-          <path d="M114 196 L120 158 L124 196 Z" fill="#9aa7b4" />
-        </g>
-      )}
-      {/* Body with the crystal window. */}
-      <rect x="89" y="194" width="22" height="40" rx="4" fill={body ? body.colour : '#23262e'}
-        stroke="rgba(255,255,255,0.35)" strokeWidth="1.5" />
-      <circle cx="100" cy="214" r="7" fill={crystal ? crystal.colour : '#67e8f9'}
-        stroke="#ffffff" strokeWidth="1.5" />
-      {lit && <circle className="saber-hum" cx="100" cy="214" r="12"
-        fill={design.bladeColour} opacity="0.35" filter="url(#saber-blade-blur)" />}
-      {/* Grip wrap + bands. */}
-      <rect x="90" y="234" width="20" height="52" rx="4" fill={grip ? grip.colour : '#15181f'}
-        stroke="rgba(255,255,255,0.28)" strokeWidth="1.5" />
-      {Array.from({ length: bands }, (_, i) => (
-        <rect key={i} x="90" y={240 + i * (44 / Math.max(1, bands))} width="20" height="4"
-          fill="rgba(255,255,255,0.4)" />
-      ))}
-      {/* Pommel variants. */}
-      {design.pommel === 'flat-cap' && (
-        <rect x="88" y="286" width="24" height="10" rx="3" fill="#3a4150" stroke="#c9a227" strokeWidth="1.5" />
-      )}
-      {design.pommel === 'spike' && (
-        <path d="M90 286 L110 286 L100 312 Z" fill="#9aa7b4" />
-      )}
-      {design.pommel === 'loop-ring' && (
-        <g>
-          <rect x="90" y="286" width="20" height="8" rx="3" fill="#3a4150" />
-          <circle cx="100" cy="306" r="11" fill="none" stroke="#c9a227" strokeWidth="4" />
-        </g>
-      )}
-      {design.pommel === 'crystal-orb' && (
-        <g>
-          <rect x="90" y="286" width="20" height="8" rx="3" fill="#3a4150" />
-          <circle cx="100" cy="306" r="11" fill={crystal ? crystal.colour : '#67e8f9'}
-            stroke="#ffffff" strokeWidth="1.5" />
-        </g>
-      )}
-      {/* Graphic wraps over each component (live preview). */}
-      {design.wraps?.emitter && (
-        <rect x="84" y="168" width="32" height="26" rx="4" fill="url(#saber-wrap-emitter)"
-          opacity="0.92" stroke="rgba(255,255,255,0.4)" />
-      )}
-      {design.wraps?.body && (
-        <rect x="89" y="194" width="22" height="40" rx="4" fill="url(#saber-wrap-body)"
-          opacity="0.92" stroke="rgba(255,255,255,0.4)" />
-      )}
-      {design.wraps?.crystal && (
-        <circle cx="100" cy="214" r="7" fill="url(#saber-wrap-crystal)"
-          stroke="#ffffff" strokeWidth="1.5" />
-      )}
-      {design.wraps?.grip && (
-        <rect x="90" y="234" width="20" height="52" rx="4" fill="url(#saber-wrap-grip)"
-          opacity="0.92" stroke="rgba(255,255,255,0.4)" />
-      )}
-      {design.wraps?.pommel && (
-        <rect x="88" y="286" width="24" height="14" rx="3" fill="url(#saber-wrap-pommel)"
-          opacity="0.92" stroke="rgba(255,255,255,0.4)" />
-      )}
-    </svg>
+      />
+      <p style={{ textAlign: 'center', margin: 0, fontSize: 11.5, color: DIM }}>
+        Drag to turn your saber — it is a real 3D object, wraps and all.
+      </p>
+    </div>
   );
 }
 
@@ -247,13 +247,14 @@ function Swatch({ selected, colour, onClick, label, testId }) {
 }
 
 const WRAP_LABELS = {
-  emitter: 'Emitter', body: 'Body', grip: 'Grip',
+  blade: 'Blade', emitter: 'Emitter', body: 'Body', grip: 'Grip',
   pommel: 'Pommel', crystal: 'Crystal window',
 };
 
-/** Per-component graphic picker: ANY Olympus graphic (the full
+/** Per-part graphic picker: ANY Olympus graphic (the full
  *  texture catalog, paged from /api/museum/graphics — the museum
- *  pattern) on ANY hilt component, mirrored, previewed live. */
+ *  pattern) on ANY part, blade included, mirrored, previewed live
+ *  on the 3D saber above. */
 function WrapPicker({ design, pick, accent }) {
   const [component, setComponent] = useState('body');
   const [query, setQuery] = useState('');
@@ -289,11 +290,11 @@ function WrapPicker({ design, pick, accent }) {
   return (
     <div data-testid="saber-wrap-picker">
       <p style={{ margin: '0 0 10px', fontSize: 13.5, color: DIM, lineHeight: 1.55 }}>
-        Every hilt component can wear any of Olympus&apos;s graphics
+        Every part — blade, hilt and crystal alike — can wear any of Olympus&apos;s graphics
         {total ? ` (${total.toLocaleString()} in the catalog)` : ''} — mirrored
         seamlessly, previewed live above, saved with the saber in your backpack.
       </p>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }} role="group" aria-label="Hilt component to wrap">
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }} role="group" aria-label="Saber part to wrap">
         {SABER_WRAP_COMPONENTS.map((c) => (
           <button key={c} type="button" data-testid={`wrap-component-${c}`}
             aria-pressed={component === c} onClick={() => setComponent(c)}

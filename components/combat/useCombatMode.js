@@ -55,6 +55,10 @@ import {
   getAttunementSummary, useElementalAttunement,
 } from '@/lib/combat/elemental-attunement-store';
 import { stampWizardElementalAttack } from '@/lib/characters/wizard-elemental';
+import {
+  GAZE_LIMIT_STORAGE_KEY, gazeLimitSnapshot, parseGazeUses,
+  serializeGazeUses, trySpendGazeUse,
+} from '@/lib/combat/medusa-gaze';
 
 // Elemental attunement (Merlin, Dec 22 2026): every fire profile
 // carries the attunement summary + aura, so hosts can read it.
@@ -91,6 +95,27 @@ function stampWizard(fireProfile) {
     : fireProfile;
 }
 
+// GAZE RATE LIMIT (Merlin, Dec 28 2026): 10 uses per rolling
+// 10 minutes, enforced HERE in the universal hook so every
+// realm's GAZE orb obeys it, persisted device-local so a
+// reload or realm hop never refills it. Firing is a use, hit
+// or miss. The CHAIN secondary is not limited. Law + numbers:
+// lib/combat/medusa-gaze.js.
+function loadGazeUses(ref) {
+  if (ref.current.gazeUses == null) {
+    let raw = null;
+    try { raw = window.localStorage.getItem(GAZE_LIMIT_STORAGE_KEY); } catch { /* private mode: session-only limit */ }
+    ref.current.gazeUses = parseGazeUses(raw, Date.now());
+  }
+  return ref.current.gazeUses;
+}
+function saveGazeUses(ref) {
+  try {
+    window.localStorage.setItem(
+      GAZE_LIMIT_STORAGE_KEY, serializeGazeUses(ref.current.gazeUses, Date.now()));
+  } catch { /* private mode: the in-memory window still holds */ }
+}
+
 export function useCombatMode({ realm = 'combat', onFire, onSecondaryFire, onJump, canFire, targetElement = null, getLockFrame = null } = {}) {
   const backpackRecord = useBackpack();
   useVitals(); // re-render when permanent ATTACK upgrades land
@@ -104,6 +129,9 @@ export function useCombatMode({ realm = 'combat', onFire, onSecondaryFire, onJum
     label: secondaryEntry.kind === 'flaming-chain' ? 'CHAIN' : 'GAZE',
     name: secondaryEntry.name,
     kind: secondaryEntry.kind,
+    // GAZE only: { remaining, limit, retryInMs, ready, label }
+    // for the orb face — '7/10', or the '9:32' cooldown at zero.
+    gaze: null, // filled below, after combatRef exists (TDZ)
   } : null;
   // SWAP cycle: weapons + the Flaming Chain (equippable held
   // weapon, Merlin Dec 27) — one held at a time.
@@ -165,9 +193,15 @@ export function useCombatMode({ realm = 'combat', onFire, onSecondaryFire, onJum
     lockState: { targetId: null, seenIds: [] },
     lockInfo: null,
     lockMissAt: 0,
+    gazeUses: null, // rolling 10-per-10-min window, lazy-loaded
     fireDownAt: 0,
     airborne: false,
   });
+
+  // GAZE snapshot for the orb face (see secondary above).
+  if (secondary && secondary.kind === 'medusa-head') {
+    secondary.gaze = gazeLimitSnapshot(loadGazeUses(combatRef), Date.now());
+  }
 
   // Target-lock frame: host option wins, else the realm's
   // registered provider (lib/combat/target-lock.js bridge).
@@ -250,7 +284,13 @@ export function useCombatMode({ realm = 'combat', onFire, onSecondaryFire, onJum
         })),
       };
     }
+    const liveSecondary = activeSecondaryEntry(getBackpackRecord());
+    const gazeSnap = liveSecondary && liveSecondary.kind === 'medusa-head'
+      ? gazeLimitSnapshot(loadGazeUses(combatRef), now) : null;
     const snap = {
+      gaze: gazeSnap
+        ? { remaining: gazeSnap.remaining, retrySec: Math.ceil(gazeSnap.retryInMs / 1000) }
+        : null,
       aiming: !!c.aim.aiming,
       mag: c.magazine.mag,
       reloading: isReloading(c.magazine, now),
@@ -441,6 +481,16 @@ let result = null;
     if (!liveSecondary) return false;
     const prof = { ...combatProfile(liveSecondary), secondary: true };
     const isChain = liveSecondary.kind === 'flaming-chain';
+    if (!isChain) {
+      // GAZE rate limit (Merlin Dec 28): 10 uses / rolling
+      // 10 min. Refused = no broadcast, no host call, no use
+      // spent — the orb face already shows the cooldown.
+      const spend = trySpendGazeUse(loadGazeUses(combatRef), Date.now());
+      c.gazeUses = spend.uses;
+      if (!spend.ok) { syncHud(); return false; }
+      saveGazeUses(combatRef);
+      prof.gazeRemaining = spend.snapshot.remaining;
+    }
     try {
       window.dispatchEvent(new CustomEvent(isChain ? 'olympus:chain-fire' : 'olympus:medusa-gaze', {
         detail: { realm: realmRef.current, secondary: true },

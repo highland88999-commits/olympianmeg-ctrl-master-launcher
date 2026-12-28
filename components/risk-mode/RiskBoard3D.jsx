@@ -3,8 +3,9 @@
 // components/risk-mode/RiskBoard3D.jsx — the 3D divided-map
 // board. Every territory is an extruded tile wearing its
 // holding side's flag wrap (the random country side's actual
-// flag over the black-marble/gold flag-wrap-minus-omega
-// graphic, wrapped around the tile sides). Armies stand on the
+// flag under a transparent blue star wrap, over the
+// black-marble/gold flag-wrap-minus-omega graphic, wrapped
+// around the tile sides). Armies stand on the
 // tile as 3D soldiers with a troop-number badge. Dice are the
 // approved black wrap with gold Omega + numbers. Airstrike
 // trades fly missiles (not infantry), Nuke trades raise the
@@ -14,6 +15,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
+import { fitDistance } from '@/lib/risk-mode/board';
 
 const WRAP_SRC = '/risk-mode/flag-wrap-minus-omega.webp';
 
@@ -26,9 +28,38 @@ function loadImage(src) {
     img.src = src;
   });
 }
+// Transparent blue star wrap (Merlin, Dec 28 2026): a field
+// of see-through blue stars laid OVER the country flag — the
+// flag stays visible beneath, the stars are the wrap.
+function blueStarWrap(ctx, width, height) {
+  ctx.fillStyle = 'rgba(29,78,216,0.12)';
+  ctx.fillRect(0, 0, width, height);
+  const star = (cx, cy, r) => {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const rad = i % 2 === 0 ? r : r * 0.45;
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      const x = cx + Math.cos(a) * rad; const y = cy + Math.sin(a) * rad;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(37,99,235,0.34)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(191,219,254,0.75)'; ctx.lineWidth = 2.5; ctx.stroke();
+  };
+  let row = 0;
+  for (let y = 42; y < height + 40; y += 82, row++) {
+    for (let x = (row % 2 ? 88 : 42); x < width + 40; x += 92) {
+      star(x, y, 27);
+    }
+  }
+}
+
 // One side's flag wrap texture: actual flag cover-fitted, the
+// transparent blue star wrap over it, the
 // flag-wrap-minus-omega marble/gold frame over its edges, and
-// the seat colour as a wash so sides read at a glance.
+// a light seat-colour wash so sides read at a glance. A side
+// whose flag image fails still gets its seat colour + country
+// name — never a blank or white tile.
 async function flagWrapTexture(player) {
   const [flag, wrap] = await Promise.all([
     loadImage(player.flag), loadImage(WRAP_SRC),
@@ -36,13 +67,19 @@ async function flagWrapTexture(player) {
   const c = document.createElement('canvas');
   c.width = 512; c.height = 384;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#111827'; ctx.fillRect(0, 0, 512, 384);
+  ctx.fillStyle = player.color || '#111827'; ctx.fillRect(0, 0, 512, 384);
   if (flag) {
     const scale = Math.max(512 / flag.naturalWidth, 384 / flag.naturalHeight);
     const w = flag.naturalWidth * scale; const h = flag.naturalHeight * scale;
     ctx.drawImage(flag, (512 - w) / 2, (384 - h) / 2, w, h);
+  } else if (player.flagCountry) {
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 54px system-ui';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(player.flagCountry.toUpperCase(), 256, 192);
   }
-  ctx.fillStyle = `${player.color}38`; ctx.fillRect(0, 0, 512, 384);
+  ctx.fillStyle = `${player.color}26`; ctx.fillRect(0, 0, 512, 384);
+  blueStarWrap(ctx, 512, 384);
   if (wrap) {
     ctx.drawImage(wrap, 0, 0, 512, 44);
     ctx.save(); ctx.translate(0, 384); ctx.scale(1, -1);
@@ -55,23 +92,38 @@ async function flagWrapTexture(player) {
   tex.anisotropy = 4;
   return tex;
 }
+// Territory label + army count, sized to read on a phone
+// (Merlin, Dec 28 2026 footage: labels tiny/unreadable):
+// big outlined name on a near-opaque dark backing, big troop
+// number in the seat-colour disc.
 function badgeTexture(name, troops, color) {
   const c = document.createElement('canvas');
-  c.width = 320; c.height = 150;
+  c.width = 512; c.height = 200;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = 'rgba(5,5,8,0.82)';
-  ctx.beginPath(); ctx.roundRect(6, 6, 308, 138, 34); ctx.fill();
-  ctx.strokeStyle = '#d4af37'; ctx.lineWidth = 5; ctx.stroke();
+  ctx.fillStyle = 'rgba(3,6,12,0.90)';
+  ctx.beginPath(); ctx.roundRect(6, 6, 500, 188, 40); ctx.fill();
+  ctx.strokeStyle = '#d4af37'; ctx.lineWidth = 7; ctx.stroke();
   ctx.fillStyle = color;
-  ctx.beginPath(); ctx.arc(52, 58, 34, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.font = '900 44px system-ui';
+  ctx.beginPath(); ctx.arc(76, 100, 56, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 5; ctx.stroke();
+  ctx.fillStyle = '#fff'; ctx.font = '900 68px system-ui';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(String(troops), 52, 60);
-  ctx.fillStyle = '#f8fafc'; ctx.font = '700 30px system-ui';
-  const label = name.length > 18 ? `${name.slice(0, 17)}…` : name;
-  ctx.fillText(label, 190, 58);
-  ctx.fillStyle = '#d4af37'; ctx.font = '700 22px system-ui';
-  ctx.fillText(troops === 1 ? '1 soldier' : `${troops} soldiers`, 190, 108);
+  ctx.fillText(String(troops), 76, 104);
+  let label = name;
+  let fontPx = 58;
+  ctx.font = `900 ${fontPx}px system-ui`;
+  while (ctx.measureText(label).width > 350 && fontPx > 34) {
+    fontPx -= 4; ctx.font = `900 ${fontPx}px system-ui`;
+  }
+  while (label.length > 4 && ctx.measureText(label).width > 350) {
+    label = `${label.slice(0, -2)}…`;
+  }
+  ctx.lineWidth = 8; ctx.strokeStyle = 'rgba(0,0,0,0.9)';
+  ctx.strokeText(label, 318, 78);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(label, 318, 78);
+  ctx.fillStyle = '#fbbf24'; ctx.font = '800 38px system-ui';
+  ctx.fillText(troops === 1 ? '1 soldier' : `${troops} soldiers`, 318, 142);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -194,7 +246,7 @@ function Soldier({ position, color, scale = 1, rotationY = 0 }) {
   );
 }
 
-function Tile({ t, project, owner, troops, selected, target, texture, onPick }) {
+function Tile({ t, project, owner, troops, selected, target, texture, onPick, badgeBase, nearest }) {
   const geo = useMemo(() => tileGeometry(t, project), [t, project]);
   const [cx, cy] = project(t.lat, t.lon);
   const badge = useMemo(
@@ -203,31 +255,39 @@ function Tile({ t, project, owner, troops, selected, target, texture, onPick }) 
   useEffect(() => () => { geo?.dispose(); badge.dispose(); }, [geo, badge]);
   if (!geo || !owner) return null;
   const shown = Math.min(troops, 5);
-  // Badge fits the tile: small divided pieces get small badges.
-  const xs = (t.outlines || []).flatMap((o) => o.map(([, lon]) => lon));
-  const badgeScale = Math.max(2.3, Math.min(5.0,
-    (Math.max(...xs) - Math.min(...xs)) * 0.55));
+  // Board legibility first (Merlin, Dec 28 2026): the label
+  // is sized from the BOARD, not the tile, so small divided
+  // pieces (PEI, the Atlantic provinces) still read on a
+  // phone. Crowded labels lift to different heights instead
+  // of shrinking back to unreadable.
+  const badgeScale = Math.max(5.0, Math.min(badgeBase, nearest * 1.5));
+  const lift = Math.max(0, Math.min(2.8, (badgeScale - nearest) * 0.55));
+  const soldierScale = Math.max(0.5, Math.min(0.85, badgeScale / 10));
   const offsets = [[0, 0], [-0.55, 0.3], [0.55, 0.3], [-0.4, -0.45], [0.4, -0.45]];
   return (
     <group>
       <mesh geometry={geo} rotation={[-Math.PI / 2, 0, 0]}
         position={[0, selected ? 0.3 : 0, 0]}
         onClick={(e) => { e.stopPropagation(); onPick(t.id); }}>
-        <meshStandardMaterial attach="material-0" map={texture || undefined}
-          color={texture ? '#ffffff' : owner.color}
-          emissive={selected ? '#d4af37' : target ? '#7f1d1d' : '#000000'}
-          emissiveIntensity={selected ? 0.45 : target ? 0.55 : 0}
-          roughness={0.6} />
+        {/* Flag lid is unlit true-colour: the old standard
+            material under ambient+directional+point light
+            (~3x exposure) blew the flags out to white on
+            Merlin's phone (Dec 28 2026 footage). */}
+        <meshBasicMaterial attach="material-0" map={texture || undefined}
+          toneMapped={false}
+          color={texture
+            ? (selected ? '#ffe08a' : target ? '#ff9d9d' : '#ffffff')
+            : owner.color} />
         <meshStandardMaterial attach="material-1" map={texture || undefined}
-          color={texture ? '#d8d8d8' : owner.color} roughness={0.75} />
+          color={texture ? '#8f8f8f' : owner.color} roughness={0.8} />
       </mesh>
       {Array.from({ length: shown }, (_, i) => (
-        <Soldier key={i} color={owner.color} scale={0.62}
+        <Soldier key={i} color={owner.color} scale={soldierScale}
           rotationY={(i * 1.3) % Math.PI}
           position={[cx + offsets[i][0], 0.48 + (selected ? 0.3 : 0), -cy + offsets[i][1]]} />
       ))}
-      <sprite position={[cx, 2.05 + (selected ? 0.3 : 0), -cy]}
-        scale={[badgeScale, badgeScale * 0.47, 1]}>
+      <sprite position={[cx, 2.3 + lift + (selected ? 0.3 : 0), -cy]}
+        scale={[badgeScale, badgeScale * 0.39, 1]}>
         <spriteMaterial map={badge} transparent depthWrite={false} />
       </sprite>
     </group>
@@ -356,18 +416,24 @@ function Dice({ roll }) {
 }
 
 // The game adjusts the map clicked: framing eases to the
-// picked territory, back to the whole divided board on clear.
-function CameraRig({ focus, boardSpan }) {
+// picked territory, back to the divided board on clear/FIT.
+function CameraRig({ focus, width, height, viewReset }) {
   const controls = useThree((s) => s.controls);
   const camera = useThree((s) => s.camera);
+  const size = useThree((s) => s.size);
+  const aspect = size.width / Math.max(1, size.height);
   const until = useRef(0);
-  useEffect(() => { until.current = Date.now() + 1400; }, [focus]);
+  useEffect(() => { until.current = Date.now() + 1400; },
+    [focus, aspect, viewReset]);
   useFrame(() => {
     if (!controls || Date.now() > until.current) return;
     const target = focus
       ? new THREE.Vector3(focus[0], 0, -focus[1])
       : new THREE.Vector3(0, 0, 0);
-    const dist = focus ? 30 : Math.max(46, boardSpan * 0.95);
+    const boardDist = fitDistance(width, height, aspect);
+    const dist = focus
+      ? Math.max(20, Math.min(46, boardDist * 0.5))
+      : boardDist;
     const desired = target.clone().add(new THREE.Vector3(0, dist * 0.82, dist * 0.62));
     controls.target.lerp(target, 0.08);
     camera.position.lerp(desired, 0.08);
@@ -376,7 +442,7 @@ function CameraRig({ focus, boardSpan }) {
   return null;
 }
 
-export default function RiskBoard3D({ territories, state, selected, targets, onPick }) {
+export default function RiskBoard3D({ territories, state, selected, targets, onPick, viewReset }) {
   const { project, width, height } = useProjection(territories);
   const [textures, setTextures] = useState({});
   useEffect(() => {
@@ -388,21 +454,35 @@ export default function RiskBoard3D({ territories, state, selected, targets, onP
   const focusT = territories.find((t) => t.id === selected);
   const focus = focusT ? project(focusT.lat, focusT.lon) : null;
   const boardSpan = Math.max(width, height);
+  // Label size from board + territory count: Canada's 13
+  // tiles get big labels, a 60-territory world smaller ones.
+  const badgeBase = Math.max(4.2, Math.min(9.6,
+    (boardSpan / Math.sqrt(Math.max(1, territories.length))) * 0.5));
+  const centres = territories.map((t) => project(t.lat, t.lon));
+  const nearestFor = (i) => {
+    let best = Infinity;
+    centres.forEach(([x, y], j) => {
+      if (j === i) return;
+      const d = Math.hypot(x - centres[i][0], y - centres[i][1]);
+      if (d < best) best = d;
+    });
+    return best === Infinity ? badgeBase : best;
+  };
   return (
-    <Canvas camera={{ position: [0, 42, 34], fov: 46, near: 0.1, far: 400 }}
+    <Canvas camera={{ position: [0, 58, 44], fov: 46, near: 0.1, far: 600 }}
       dpr={[1, 1.8]} style={{ background: '#050507' }}>
       <color attach="background" args={['#050507']} />
-      <fog attach="fog" args={['#050507', 90, 190]} />
-      <ambientLight intensity={0.85} />
-      <directionalLight position={[24, 42, 18]} intensity={1.9} color="#fff7e0" />
-      <pointLight position={[0, 18, 0]} intensity={220} distance={120} color="#d4af37" />
+      <fog attach="fog" args={['#050507', 160, 380]} />
+      <ambientLight intensity={0.6} />
+      <directionalLight position={[24, 42, 18]} intensity={1.15} color="#fff7e0" />
+      <pointLight position={[0, 18, 0]} intensity={70} distance={120} color="#d4af37" />
       {/* Black-marble sea table under the divided map. */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.32, 0]}
         onClick={() => onPick(null)}>
         <planeGeometry args={[width + 22, height + 22]} />
         <meshStandardMaterial color="#0b1220" roughness={0.85} metalness={0.15} />
       </mesh>
-      {territories.map((t) => {
+      {territories.map((t, i) => {
         const owner = state.players.find((p) => p.id === state.owners[t.id]);
         return (
           <Tile key={t.id} t={t} project={project} owner={owner}
@@ -410,14 +490,15 @@ export default function RiskBoard3D({ territories, state, selected, targets, onP
             selected={selected === t.id}
             target={!!targets?.has(t.id)}
             texture={owner ? textures[owner.id] : null}
-            onPick={onPick} />
+            onPick={onPick} badgeBase={badgeBase} nearest={nearestFor(i)} />
         );
       })}
       <BattleFx event={state.lastEvent} territories={territories} project={project} />
       <Dice roll={state.lastRoll} />
       <OrbitControls makeDefault enableDamping dampingFactor={0.12}
-        maxPolarAngle={Math.PI / 2.15} minDistance={12} maxDistance={130} />
-      <CameraRig focus={focus} boardSpan={boardSpan} />
+        enablePan screenSpacePanning
+        maxPolarAngle={Math.PI / 2.15} minDistance={8} maxDistance={260} />
+      <CameraRig focus={focus} width={width} height={height} viewReset={viewReset} />
     </Canvas>
   );
 }

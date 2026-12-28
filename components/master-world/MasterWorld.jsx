@@ -44,6 +44,11 @@
 // Every continent is now built country by country.
 // Plain circle orbs toggle Free Roam
 // (default: drag pan + wheel/pinch zoom, taps pick nothing)
+// BOARD LEGIBILITY (Dec 28): labels declutter by priority
+// (never overlapping, readable), bottom panel minimizable
+// and height-capped so it never covers the board or orbs,
+// transparent blue star wrap over every flag fill with the
+// flag visible beneath (lib/master-world/legibility.js).
 // and Navigation (framing locked, tap a province to pick it
 // and ENTER its true-size world) — both genuinely work.
 import { useEffect, useRef, useState, useCallback } from 'react';
@@ -56,6 +61,10 @@ import {
   loadBookmarks, addBookmark, removeBookmark,
   loadOverlayPrefs, saveOverlayPrefs,
 } from '@/lib/master-world/bookmarks';
+import {
+  declutterLabels, labelFontPx, masterWorldLayout,
+  BLUE_STAR_WRAP, starPoints, starWrapCentres,
+} from '@/lib/master-world/legibility';
 import {
   CONTINENTS, CANADA, CANADA_OUTLINE, CANADA_PROVINCES, provinceAt,
   continentAt, canadaAt, searchMasterWorld,
@@ -243,7 +252,13 @@ export default function MasterWorld() {
   const [bmIdx, setBmIdx] = useState(0);
   const [bmNote, setBmNote] = useState(null);
   const [overlayMinimized, setOverlayMinimized] = useState(false);
-  const prefsRef = useRef({ minimized: false, tab: 'saved', travelMode: null });
+  // Board legibility (Merlin Dec 28): the bottom info panel
+  // minimizes away to one INFO orb and never covers the board;
+  // vp drives masterWorldLayout so controls cannot overlap or
+  // clip at phone portrait.
+  const [panelMinimized, setPanelMinimized] = useState(false);
+  const [vp, setVp] = useState({ w: 390, h: 844 });
+  const prefsRef = useRef({ minimized: false, tab: 'saved', travelMode: null, panelMinimized: false });
   const prefsTouchedRef = useRef(false); // a tap before prefs land wins over the load
   const bmSwipeRef = useRef(null);
   const pointersRef = useRef(new Map());
@@ -332,6 +347,22 @@ export default function MasterWorld() {
           (y1 - y0) / img.naturalHeight);
         const dw = img.naturalWidth * scale, dh = img.naturalHeight * scale;
         ctx.drawImage(img, (x0 + x1 - dw) / 2, (y0 + y1 - dh) / 2, dw, dh);
+      }
+      // Transparent blue star wrap (Merlin Dec 28): translucent
+      // blue wash + star field clipped inside the shape, over
+      // the flag image so the one actual flag stays visible
+      // beneath it; border wrap and labels draw after, on top.
+      // Small shapes get the wash only (no star clutter).
+      ctx.fillStyle = BLUE_STAR_WRAP.wash;
+      ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+      ctx.fillStyle = BLUE_STAR_WRAP.star;
+      for (const [sx, sy] of starWrapCentres({ x0, y0, x1, y1 })) {
+        ctx.beginPath();
+        starPoints(sx, sy, BLUE_STAR_WRAP.starRadius)
+          .forEach(([px, py], i) => {
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          });
+        ctx.closePath(); ctx.fill();
       }
       if (highlight) {
         ctx.fillStyle = 'rgba(255,255,255,0.16)';
@@ -429,79 +460,122 @@ export default function MasterWorld() {
       }
     }
 
+    // Labels, decluttered (Merlin Dec 28): every name used to
+    // draw unconditionally, so provinces/regions sat on top of
+    // each other unreadable. Candidates carry a priority
+    // (bigger place wins, selected always wins); a name draws
+    // only if its whole box is on screen, clear of the
+    // header/search and the bottom panel, and touching no kept
+    // label. Zoom spreads centres apart and hidden names
+    // return. Font scales gently with zoom, readable floor.
     ctx.textAlign = 'center';
-    if (mode === 'world') {
-      ctx.font = '700 13px system-ui, sans-serif';
-      for (const c of CONTINENTS) {
-        const lats = c.outline.map((o) => o[0]), lons = c.outline.map((o) => o[1]);
-        const clat = (Math.min(...lats) + Math.max(...lats)) / 2;
-        const clon = (Math.min(...lons) + Math.max(...lons)) / 2;
-        ctx.fillStyle = '#e2e8f0';
-        ctx.fillText(c.name.toUpperCase(), X(clon), Y(clat));
-        ctx.font = '600 9px system-ui, sans-serif';
-        ctx.fillStyle = 'rgba(186,230,253,0.9)';
-        ctx.fillText(c.id === 'antarctica'
-          ? 'not a country — Treaty continent, tap Antarctica for research stations'
-          : 'one actual flag per country — tap a country for its flags inside',
-        X(clon), Y(clat) + 14);
-        ctx.font = '700 13px system-ui, sans-serif';
+    ctx.textBaseline = 'middle';
+    const layout = masterWorldLayout(w, h, { panelMinimized });
+    const drawLabels = (candidates, fontPx, fill) => {
+      ctx.font = `700 ${fontPx}px system-ui, sans-serif`;
+      const sized = candidates.map((c) => ({
+        ...c, width: ctx.measureText(c.text).width + 6,
+        height: fontPx + 5,
+      }));
+      for (const c of declutterLabels(sized, {
+        width: w, height: h, obstacles: layout.labelObstacles,
+      })) {
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+        ctx.strokeText(c.text, c.x, c.y);
+        ctx.fillStyle = c.fill || fill;
+        ctx.fillText(c.text, c.x, c.y);
       }
-      // Country names where they fit at this zoom (no overlaps).
-      ctx.font = '700 10px system-ui, sans-serif';
+    };
+    const areaOf = (b) => Math.max(0, (b.lonMax - b.lonMin))
+      * Math.max(0, (b.latMax - b.latMin));
+    if (mode === 'world') {
+      const fontPx = labelFontPx(v.spanLon, 12);
+      const candidates = [];
+      for (const c of CONTINENTS) {
+        const lats = c.outline.map((o) => o[0]);
+        const lons = c.outline.map((o) => o[1]);
+        candidates.push({
+          id: c.id, text: c.name.toUpperCase(), priority: 1e6,
+          x: X((Math.min(...lons) + Math.max(...lons)) / 2),
+          y: Y((Math.min(...lats) + Math.max(...lats)) / 2),
+          fill: '#e2e8f0',
+        });
+      }
       for (const c of layerCountries) {
         const wpx = (c.bounds.lonMax - c.bounds.lonMin) * pxPerLon;
-        if (wpx < 52 || ctx.measureText(c.name).width > wpx) continue;
-        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-        ctx.strokeText(c.name, X(c.lon), Y(c.lat));
-        ctx.fillStyle = '#172554';
-        ctx.fillText(c.name, X(c.lon), Y(c.lat));
+        if (wpx < 34) continue;
+        candidates.push({
+          id: c.iso2 || c.name, text: c.name,
+          priority: areaOf(c.bounds), x: X(c.lon), y: Y(c.lat),
+        });
       }
+      drawLabels(candidates, fontPx, '#172554');
     } else if (mode === 'country' && activeCountry) {
-      ctx.font = '700 10px system-ui, sans-serif';
-      for (const s of activeCountry.stations || []) {
-        if (v.spanLon > 200) continue;
-        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-        ctx.strokeText(s.name, X(s.lon), Y(s.lat) - 8);
-        ctx.fillStyle = '#172554';
-        ctx.fillText(s.name, X(s.lon), Y(s.lat) - 8);
+      const fontPx = labelFontPx(v.spanLon, 11);
+      const candidates = [];
+      if (v.spanLon <= 200) {
+        for (const st of activeCountry.stations || []) {
+          candidates.push({
+            id: st.slug, text: st.name, priority: 1e5,
+            x: X(st.lon), y: Y(st.lat) - 10,
+            clamp: !!(selected && selected.station
+              && selected.slug === st.slug),
+          });
+        }
       }
       for (const a of activeCountry.admin1) {
         const wpx = (a.bounds.lonMax - a.bounds.lonMin) * pxPerLon;
-        const label = ctx.measureText(a.name).width <= Math.max(wpx, 30)
+        if (wpx < 14) continue;
+        ctx.font = `700 ${fontPx}px system-ui, sans-serif`;
+        const text = ctx.measureText(a.name).width <= Math.max(wpx, 34)
           ? a.name : (a.code || '');
-        if (!label || wpx < 16) continue;
-        if (ctx.measureText(label).width > wpx + 26) continue;
-        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-        ctx.strokeText(label, X(a.lon), Y(a.lat));
-        ctx.fillStyle = '#172554';
-        ctx.fillText(label, X(a.lon), Y(a.lat));
+        if (!text) continue;
+        const isSel = !!(selected && selected.slug === a.slug
+          && selected.countryName === activeCountry.name);
+        candidates.push({
+          id: a.slug, text, x: X(a.lon), y: Y(a.lat),
+          priority: isSel ? 1e9 : areaOf(a.bounds), clamp: isSel,
+        });
       }
+      drawLabels(candidates, fontPx, '#172554');
     } else if (mode === 'usa') {
-      ctx.font = '700 10px system-ui, sans-serif';
-      for (const st of USA_STATES) {
-        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-        ctx.strokeText(st.code, X(st.lon), Y(st.lat));
-        ctx.fillStyle = '#172554';
-        ctx.fillText(st.code, X(st.lon), Y(st.lat));
-      }
+      const fontPx = labelFontPx(v.spanLon, 11);
+      drawLabels(USA_STATES.map((st) => {
+        let latMin = 90, latMax = -90, lonMin = 180, lonMax = -180;
+        for (const o of st.outlines) for (const [la, lo] of o) {
+          if (la < latMin) latMin = la;
+          if (la > latMax) latMax = la;
+          if (lo < lonMin) lonMin = lo;
+          if (lo > lonMax) lonMax = lo;
+        }
+        const isSel = !!(selected && selected.slug === st.slug);
+        return {
+          id: st.slug, text: st.code, x: X(st.lon), y: Y(st.lat),
+          priority: isSel ? 1e9 : (lonMax - lonMin) * (latMax - latMin),
+          clamp: isSel,
+        };
+      }), fontPx, '#172554');
     } else {
-      ctx.font = '700 11px system-ui, sans-serif';
-      for (const p of CANADA_PROVINCES) {
-        const lats = p.outline.map((o) => o[0]), lons = p.outline.map((o) => o[1]);
-        const clat = (Math.min(...lats) + Math.max(...lats)) / 2;
-        const clon = (Math.min(...lons) + Math.max(...lons)) / 2;
-        const short = p.name.replace('British Columbia', 'B.C.')
+      const fontPx = labelFontPx(v.spanLon, 11);
+      drawLabels(CANADA_PROVINCES.map((prov) => {
+        const lats = prov.outline.map((o) => o[0]);
+        const lons = prov.outline.map((o) => o[1]);
+        const short = prov.name.replace('British Columbia', 'B.C.')
           .replace('Prince Edward Island', 'P.E.I.')
           .replace('Newfoundland and Labrador', 'Nfld. & Lab.')
           .replace('Northwest Territories', 'N.W.T.')
           .replace('Saskatchewan', 'Sask.').replace('Manitoba', 'Man.');
-        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-        ctx.strokeText(short, X(clon), Y(clat));
-        ctx.fillStyle = '#8f0416';
-        ctx.fillText(short, X(clon), Y(clat));
-      }
+        const isSel = !!(selected && selected.slug === prov.slug);
+        return {
+          id: prov.slug, text: short,
+          x: X((Math.min(...lons) + Math.max(...lons)) / 2),
+          y: Y((Math.min(...lats) + Math.max(...lats)) / 2),
+          priority: isSel ? 1e9 : areaOf(prov.bounds), clamp: isSel,
+        };
+      }), fontPx, '#8f0416');
     }
-  }, [mode, selected, americas, europe, africa, asia, oceania, antarctica, activeCountry]);
+    ctx.textBaseline = 'alphabetic';
+  }, [mode, selected, americas, europe, africa, asia, oceania, antarctica, activeCountry, panelMinimized]);
 
   // Preload the actual flag graphics; redraw as each lands so a
   // slow flag never leaves a blank province.
@@ -545,6 +619,7 @@ export default function MasterWorld() {
       if (prefsTouchedRef.current) return; // user already chose
       prefsRef.current = prefs;
       setOverlayMinimized(prefs.minimized);
+      setPanelMinimized(!!prefs.panelMinimized);
       setBmTab(prefs.tab);
       if (prefs.travelMode) setTravelMode(prefs.travelMode);
       if (note) setBmNote(note);
@@ -618,6 +693,11 @@ export default function MasterWorld() {
     setOverlayMinimized(true);
     persistPrefs({ minimized: true, tab: bmTab });
   };
+  const togglePanel = (minimized) => {
+    prefsTouchedRef.current = true;
+    setPanelMinimized(minimized);
+    persistPrefs({ panelMinimized: minimized });
+  };
   const travelToBookmark = (b) => {
     setTravelMode(b.travelMode || 'navigation');
     persistPrefs({ travelMode: b.travelMode || 'navigation' });
@@ -639,7 +719,11 @@ export default function MasterWorld() {
     minimizeBookmarks();
   };
   useEffect(() => {
-    const onResize = () => draw();
+    const onResize = () => {
+      setVp({ w: window.innerWidth, h: window.innerHeight });
+      draw();
+    };
+    onResize();
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, [draw]);
@@ -871,16 +955,36 @@ export default function MasterWorld() {
 
   // Plain circle orbs (circle-orb law): solid face, plain ring,
   // no gradient, no glow.
-  const orb = (label, active, onClick, size = 64) => (
+  const orb = (label, active, onClick, size = 64) => {
+    // Longest word fits inside the circle at any orb size —
+    // NAVIGATION/AMERICAS never clip at the edge.
+    const longest = Math.max(...label.split(' ').map((w) => w.length));
+    const fontSize = Math.max(6, Math.min(10,
+      Math.floor((size - 10) / (longest * 0.66))));
+    return (
     <button type="button" onClick={onClick} aria-pressed={active}
       style={{
         width: size, height: size, borderRadius: '50%',
         border: `2px solid ${active ? CANADA_WRAP.red : '#e2e8f0'}`,
         background: active ? CANADA_WRAP.red : '#0b2239',
-        color: '#ffffff', fontSize: size < 64 ? 8 : 10, fontWeight: 800, letterSpacing: size < 64 ? 0.2 : 0.6,
+        color: '#ffffff', fontSize, fontWeight: 800, letterSpacing: 0.2,
         cursor: 'pointer', flex: '0 0 auto', padding: 4, lineHeight: 1.15,
+        boxSizing: 'border-box', overflowWrap: 'break-word',
       }}>{label}</button>
-  );
+    );
+  };
+  // One layout geometry for every control (lib legibility):
+  // header, search, orb columns, RISK and the bottom panel
+  // cannot overlap or clip at phone portrait. While search
+  // results are open the orb columns hide, so results never
+  // cover a control.
+  const layout = masterWorldLayout(vp.w, vp.h, { panelMinimized });
+  const searching = !!query.trim();
+  const columnStyle = {
+    opacity: searching ? 0 : 1,
+    pointerEvents: searching ? 'none' : 'auto',
+    transition: 'opacity 0.25s ease', zIndex: 4,
+  };
 
   return (
     <main style={{ position: 'fixed', inset: 0, background: '#000000', color: '#e2e8f0', fontFamily: 'system-ui, sans-serif', overflow: 'hidden' }}>
@@ -889,17 +993,17 @@ export default function MasterWorld() {
         onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onWheel={onWheel}
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', touchAction: 'none', cursor: 'grab' }} />
       <style>{`@keyframes mwNeon{from{filter:hue-rotate(0deg)}to{filter:hue-rotate(360deg)}}`}</style>
-      <header style={{ position: 'absolute', top: 0, left: 0, right: 0, padding: '14px 84px 8px', textAlign: 'center', pointerEvents: 'none' }}>
-        <h1 style={{ margin: 0, fontSize: 22, letterSpacing: 4, fontWeight: 900, color: OMEGA_GOLD }}>MASTER WORLD</h1>
-        <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#bae6fd' }}>
-          Every continent · one actual flag per country · Antarctica not a country — research stations inside
+      <header style={{ position: 'absolute', top: 0, left: 0, right: 0, padding: `calc(env(safe-area-inset-top, 0px) + ${layout.headerTop}px) 16px 0`, textAlign: 'center', pointerEvents: 'none' }}>
+        <h1 style={{ margin: 0, fontSize: 20, letterSpacing: 4, fontWeight: 900, color: OMEGA_GOLD }}>MASTER WORLD</h1>
+        <p style={{ margin: '3px 0 0', fontSize: 11.5, color: '#bae6fd' }}>
+          Every continent · one actual flag per country
         </p>
       </header>
       {/* Genuine search bar: centred under the header, clear of
           the corner orbs above and the side orb columns/panel
           below; results drop under it, honest no-match. */}
       <div style={{
-        position: 'absolute', top: 'calc(env(safe-area-inset-top, 0px) + 84px)',
+        position: 'absolute', top: `calc(env(safe-area-inset-top, 0px) + ${layout.searchTop}px)`,
         left: '50%', transform: 'translateX(-50%)',
         width: 'min(400px, calc(100vw - 32px))', zIndex: 5,
       }}>
@@ -953,28 +1057,28 @@ export default function MasterWorld() {
           search above and panel below, no overlap. Antarctica
           has no orb (its name cannot read in a 40px circle) —
           world tap + search open it. */}
-      <div style={{ position: 'absolute', left: 12, bottom: 96, display: 'flex', flexDirection: 'column', gap: 4 }}>
-        {orb('WORLD', mode === 'world', () => goView('world'), 40)}
-        {orb('AMERICAS', !!(activeCountry && !['Europe', 'Africa', 'Asia', 'Oceania', 'Antarctica'].includes(activeCountry.continent)), () => goView('americas'), 40)}
-        {orb('EUROPE', !!(activeCountry && activeCountry.continent === 'Europe'), () => goView('europe'), 40)}
-        {orb('AFRICA', !!(activeCountry && activeCountry.continent === 'Africa'), () => goView('africa'), 40)}
-        {orb('ASIA', !!(activeCountry && activeCountry.continent === 'Asia'), () => goView('asia'), 40)}
-        {orb('OCEANIA', !!(activeCountry && activeCountry.continent === 'Oceania'), () => goView('oceania'), 40)}
-        {orb('CANADA', mode === 'canada', () => goView('canada'), 40)}
-        {orb('USA', mode === 'usa', () => goView('usa'), 40)}
+      <div style={{ position: 'absolute', left: 12, bottom: `calc(env(safe-area-inset-bottom, 0px) + ${layout.columnBottom}px)`, display: 'grid', gridTemplateColumns: `repeat(${layout.continentCols}, ${layout.continentOrb}px)`, gap: layout.continentGap, ...columnStyle }}>
+        {orb('WORLD', mode === 'world', () => goView('world'), layout.continentOrb)}
+        {orb('AMERICAS', !!(activeCountry && !['Europe', 'Africa', 'Asia', 'Oceania', 'Antarctica'].includes(activeCountry.continent)), () => goView('americas'), layout.continentOrb)}
+        {orb('EUROPE', !!(activeCountry && activeCountry.continent === 'Europe'), () => goView('europe'), layout.continentOrb)}
+        {orb('AFRICA', !!(activeCountry && activeCountry.continent === 'Africa'), () => goView('africa'), layout.continentOrb)}
+        {orb('ASIA', !!(activeCountry && activeCountry.continent === 'Asia'), () => goView('asia'), layout.continentOrb)}
+        {orb('OCEANIA', !!(activeCountry && activeCountry.continent === 'Oceania'), () => goView('oceania'), layout.continentOrb)}
+        {orb('CANADA', mode === 'canada', () => goView('canada'), layout.continentOrb)}
+        {orb('USA', mode === 'usa', () => goView('usa'), layout.continentOrb)}
       </div>
       {/* Free Roam / Navigation plain circle orb toggle — right
           column, clear of the left view orbs, header and panel. */}
-      <div style={{ position: 'absolute', right: 12, bottom: 96, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
+      <div style={{ position: 'absolute', right: 12, bottom: `calc(env(safe-area-inset-bottom, 0px) + ${layout.columnBottom}px)`, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: layout.rightGap, ...columnStyle }}>
         {orb(streetArmed ? 'TAP MAP' : 'STREET', streetArmed,
-          () => setStreetArmed((a) => !a), 56)}
+          () => setStreetArmed((a) => !a), layout.rightOrb)}
         <button type="button" onClick={openBookmarks}
           aria-label={overlayMinimized
             ? 'Open bookmarks (overlay minimized, remembered for you)'
             : 'Open bookmarks'}
           style={{
-            width: 56, height: 56, borderRadius: '50%', flex: '0 0 auto',
-            border: `2px solid ${OMEGA_GOLD}`,
+            width: layout.rightOrb, height: layout.rightOrb, borderRadius: '50%', flex: '0 0 auto',
+            border: `2px solid ${OMEGA_GOLD}`, boxSizing: 'border-box',
             background: 'rgba(0,20,30,0.45)', color: '#7df9ff',
             fontSize: 26, fontWeight: 900, cursor: 'pointer',
             backdropFilter: 'blur(3px)', WebkitBackdropFilter: 'blur(3px)',
@@ -982,9 +1086,10 @@ export default function MasterWorld() {
             boxShadow: '0 0 14px rgba(34,211,238,0.55), inset 0 0 14px rgba(212,175,55,0.35)',
             animation: 'mwNeon 60s linear infinite', padding: 0,
           }}>{'\u03a9'}</button>
+        {orb('SAVE', false, saveCurrent, layout.rightOrb)}
         {MASTER_WORLD_MODES.map((m) => (
           <span key={m.id} style={{ display: 'contents' }}>
-            {orb(m.label, travelMode === m.id, () => goTravelMode(m.id))}
+            {orb(m.label, travelMode === m.id, () => goTravelMode(m.id), layout.modeOrb)}
           </span>
         ))}
       </div>
@@ -995,7 +1100,7 @@ export default function MasterWorld() {
           game adjusts to the map clicked: the open country, the
           Canada/USA divided view, or the continent in frame. */}
       {(() => {
-        const tooDeep = spanLon < 34;
+        const tooDeep = spanLon < 34 || searching;
         const riskHref = activeCountry
           ? `/risk-mode?country=${encodeURIComponent(activeCountry.slug)}`
           : mode === 'canada' ? '/risk-mode?country=canada'
@@ -1007,8 +1112,8 @@ export default function MasterWorld() {
             aria-hidden={tooDeep} tabIndex={tooDeep ? -1 : 0}
             style={{
               position: 'absolute', right: 12,
-              top: 'calc(env(safe-area-inset-top, 0px) + 150px)',
-              width: 64, height: 64, borderRadius: '50%',
+              top: `calc(env(safe-area-inset-top, 0px) + ${layout.risk.y0}px)`,
+              width: layout.riskOrb, height: layout.riskOrb, borderRadius: '50%',
               border: '2px solid #d4af37', background: '#0b0b10',
               color: '#ffffff', textDecoration: 'none',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -1021,15 +1126,44 @@ export default function MasterWorld() {
             }}>RISK MODE</a>
         );
       })()}
+      {/* Bottom info panel (Merlin Dec 28): height capped by
+          the layout, text scrolls inside it, orb columns sit
+          above its tallest top — it can never grow under the
+          orbs or cover their text. MINIMIZE folds it away to
+          one INFO orb (ENTER stays if a place is picked) so
+          the board is clear; the choice is remembered. */}
+      {panelMinimized ? (
+        <div style={{
+          position: 'absolute', left: 12,
+          bottom: 'calc(env(safe-area-inset-bottom, 0px) + 12px)',
+          display: 'flex', alignItems: 'center', gap: 10, zIndex: 4,
+        }}>
+          {orb('INFO', false, () => togglePanel(false), 48)}
+          {selected && selected.route ? (
+            <a href={selected.route} aria-label={`Enter ${selected.name}`}
+              onClick={() => recordTravelled({ ...currentPlace(), travelMode })}
+              style={{
+                width: 64, height: 64, borderRadius: '50%', flex: '0 0 auto',
+                border: `2px solid ${CANADA_WRAP.red}`, color: '#fff',
+                textDecoration: 'none', display: 'flex',
+                alignItems: 'center', justifyContent: 'center',
+                fontSize: 10, fontWeight: 800, letterSpacing: 0.6,
+                background: CANADA_WRAP.red, boxSizing: 'border-box',
+              }}>ENTER</a>
+          ) : null}
+        </div>
+      ) : (
       <section style={{
-        position: 'absolute', left: 12, right: 12, bottom: 12, minHeight: 64,
+        position: 'absolute', left: 12, right: 12,
+        bottom: 'calc(env(safe-area-inset-bottom, 0px) + 12px)',
+        minHeight: 64, maxHeight: layout.panelMaxH, boxSizing: 'border-box',
         borderRadius: 18, border: '1px solid rgba(125,211,252,0.35)',
         background: 'rgba(4,16,31,0.88)', padding: '10px 14px',
-        display: 'flex', alignItems: 'center', gap: 12,
+        display: 'flex', alignItems: 'center', gap: 12, zIndex: 4,
       }}>
         {selected ? (
           <>
-            <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ flex: 1, minWidth: 0, maxHeight: layout.panelMaxH - 20, overflowY: 'auto' }}>
               <strong style={{ color: selected.accent || CANADA_WRAP.red }}>{selected.name}</strong>
               <div style={{ fontSize: 12.5, color: '#cbd5e1' }}>
                 {selected.route
@@ -1044,11 +1178,11 @@ export default function MasterWorld() {
                     : <>Wearing its actual flag at its true place · {selected.registerCount.toLocaleString()} registered places in the world register · state world layering in</>}
               </div>
             </div>
-            {orb('SAVE', false, saveCurrent, 56)}
             {selected.route ? <a href={selected.route} aria-label={`Enter ${selected.name}`}
               onClick={() => recordTravelled({ ...currentPlace(), travelMode })}
               style={{
-                width: 64, height: 64, borderRadius: '50%', flex: '0 0 auto',
+                width: 56, height: 56, borderRadius: '50%', flex: '0 0 auto',
+                boxSizing: 'border-box',
                 border: `2px solid ${CANADA_WRAP.red}`, color: '#fff', textDecoration: 'none',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 fontSize: 10, fontWeight: 800, letterSpacing: 0.6,
@@ -1056,19 +1190,19 @@ export default function MasterWorld() {
               }}>ENTER</a> : null}
           </>
         ) : placeNote ? (
-          <div style={{ flex: 1, fontSize: 13, color: '#e2e8f0' }}>
+          <div style={{ flex: 1, minWidth: 0, maxHeight: layout.panelMaxH - 20, overflowY: 'auto', fontSize: 13, color: '#e2e8f0' }}>
             {placeNote}
             <div style={{ fontSize: 10.5, color: '#7d93a8', marginTop: 3 }}>
               STREET orb, then tap the map for street level · {'\u03a9'} orb opens your Saved / Travelled bookmarks.
             </div>
           </div>
         ) : continent ? (
-          <div style={{ fontSize: 13 }}>
+          <div style={{ flex: 1, minWidth: 0, maxHeight: layout.panelMaxH - 20, overflowY: 'auto', fontSize: 13 }}>
             <strong style={{ color: continent.accent }}>{continent.name}</strong>
             <div style={{ color: '#cbd5e1' }}>{continent.note}. Every continent is built country by country.</div>
           </div>
         ) : (
-          <div style={{ fontSize: 13, color: '#cbd5e1' }}>
+          <div style={{ flex: 1, minWidth: 0, maxHeight: layout.panelMaxH - 20, overflowY: 'auto', fontSize: 13, color: '#cbd5e1' }}>
             {mode === 'world'
               ? (layerError
                 ? 'A country layer could not load — Canada and the United States are here; check your connection and reload for every continent.'
@@ -1083,12 +1217,13 @@ export default function MasterWorld() {
                     ? 'Navigation: framing locked. Every state wears its actual flag at its true place. Tap one — Washington, Oregon and California are built true-size worlds with ENTER; the rest show registered places while layering continues.'
                     : 'Navigation: framing locked. Every province wears its actual flag at its true place — shared borders meet exactly. Tap one, then ENTER its true-size world.'}
             <div style={{ fontSize: 10.5, color: '#7d93a8', marginTop: 3 }}>
-              Flag graphics: Wikimedia Commons, licence checked per file (credits in public/flags/README.md). Outlines simplified from Natural Earth.
+              Transparent blue star wrap over each flag, flag visible beneath. Flag graphics: Wikimedia Commons, licence checked per file (credits in public/flags/README.md). Outlines simplified from Natural Earth.
             </div>
           </div>
         )}
-        {!selected ? orb('SAVE', false, saveCurrent, 56) : null}
+        {orb('MINIMIZE', false, () => togglePanel(true), 44)}
       </section>
+      )}
       {street ? (
         <StreetLevel place={street} onBack={() => setStreet(null)}
           onSave={saveCurrent} />
@@ -1134,7 +1269,7 @@ export default function MasterWorld() {
               <div aria-hidden="true" style={{
                 position: 'absolute', inset: 0, display: 'flex',
                 alignItems: 'center', justifyContent: 'center',
-                fontSize: 300, fontWeight: 900, color: OMEGA_GOLD,
+                fontSize: 'clamp(170px, 68vw, 300px)', fontWeight: 900, color: OMEGA_GOLD,
                 opacity: 0.1, pointerEvents: 'none', overflow: 'hidden',
                 fontFamily: "Georgia, 'Times New Roman', serif",
               }}>{'\u03a9'}</div>

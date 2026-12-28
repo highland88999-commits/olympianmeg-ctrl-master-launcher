@@ -84,6 +84,7 @@ import { trackArtwork, AUDIO_PLACEHOLDER } from '@/lib/music/track-artwork';
 import { YOUTUBE_SCOPES, DRIVE_SCOPES, YOUTUBE_FLOW, DRIVE_FLOW, buildGoogleSignInOptions, readGoogleToken, markPendingGoogleFlow, captureGoogleProviderToken, clearGoogleToken } from '@/lib/music/google-scopes';
 import { resolveTrackSources } from '@/lib/music/sources';
 import { createPlaybackEngine } from '@/lib/music/playback';
+import { createAdvanceGate, isStaleEngineState } from '@/lib/music/player-state';
 import { resolveCloudSrc } from '@/lib/music/cloud-urls';
 import { fetchSpotifyAccessToken } from '@/lib/music/spotify-player';
 import { fetchAppleDeveloperToken, configureMusicKit, authorizeAppleMusic, appleMusicConfigured, appleMusicAuthorized, setAppleMusicAuthorized } from '@/lib/music/musickit';
@@ -421,6 +422,11 @@ export default function MusicPage() {
   const spotifyEmbedBoxRef = useRef(null);
   const spotifyEmbedReadyRef = useRef(false);
   const [engineEmbed, setEngineEmbed] = useState(null);
+  // One advance per track (ended vs manual Next race) and the
+  // Spotify preview card's dismissal, keyed to the track it was
+  // dismissed for so a new preview track shows its card again.
+  const advanceGateRef = useRef(createAdvanceGate());
+  const [previewCardDismissedFor, setPreviewCardDismissedFor] = useState(null);
   const [isPreview, setIsPreview] = useState(false);
 
   const fileInputRef = useRef(null);
@@ -546,12 +552,19 @@ export default function MusicPage() {
 
   // One place for "this track ended": the engine's onEnded and the
   // YouTube player's ended event both land here (repeat-one respected).
-  function handleTrackEnded() {
+  function handleTrackEnded(endedTrackId) {
+    // An end report for a track that is no longer selected (the
+    // user already tapped Next) is stale: it must not advance,
+    // restart, or resume the track now playing.
+    if (endedTrackId && endedTrackId !== currentIdRef.current) return;
     if (repeatModeRef.current === 'one') {
       const engine = engineRef.current;
-      if (engine) { engine.seekTo(0); engine.resume(); }
+      if (engine) { engine.rearmEnded(); engine.seekTo(0); engine.resume(); }
       return;
     }
+    // Exactly one advance for this track, however many transports
+    // report the end (engine + YouTube/SoundCloud box + embed).
+    if (!advanceGateRef.current.claim('ended', currentIdRef.current)) return;
     stepForward(true);
   }
 
@@ -614,7 +627,14 @@ export default function MusicPage() {
       }),
       mediaAlbum: 'Music — Your Library',
       artworkFor: (track) => artworkDataUri(track),
-      onState: ({ playing: nowPlaying, position, duration: dur, candidate }) => {
+      onState: (payload) => {
+        // Single source of truth: only the engine's state FOR THE
+        // SELECTED TRACK drives the row, the bottom bar, and the
+        // play/pause icon. A stale report for the previous track
+        // (slow resolve, SDK poll, embed update) is dropped, never
+        // painted onto the track now on screen.
+        if (isStaleEngineState(currentIdRef.current, payload)) return;
+        const { playing: nowPlaying, position, duration: dur, candidate } = payload;
         setPlaying(nowPlaying);
         if (Number.isFinite(position)) setCurTime(position);
         if (Number.isFinite(dur) && dur > 0) setDuration(dur);
@@ -646,6 +666,11 @@ export default function MusicPage() {
           setScOpen(false);
           setYtEmbedId(embed.id);
           setYtOpen(true);
+        } else if (embed && embed.kind === 'spotify-embed') {
+          setYtEmbedId('');
+          setYtOpen(false);
+          setScEmbedUrl('');
+          setScOpen(false);
         } else if (embed && embed.kind === 'soundcloud') {
           setYtEmbedId('');
           setYtOpen(false);
@@ -658,7 +683,7 @@ export default function MusicPage() {
           setScOpen(false);
         }
       },
-      onEnded: () => { handleTrackEnded(); },
+      onEnded: (track) => { handleTrackEnded(track && track.id); },
       onNext: () => stepForward(false),
       onPrev: () => stepBack(),
       // Boundary prefetch (G4): what plays next, so the engine can
@@ -683,8 +708,10 @@ export default function MusicPage() {
       },
       onError: (message) => {
         setPlaying(false);
-        // A track that failed from every source is not 'Now playing':
-        // clear it, so no row claims it and the player shows nothing.
+        // Failed from every source: not 'Now playing'. Clear state
+        // AND ref (the ref kept the dead id for Next/ended).
+        currentIdRef.current = null;
+        advanceGateRef.current.select(null);
         setCurrentId(null);
         if (message) toast(message);
       },
@@ -720,6 +747,7 @@ export default function MusicPage() {
   // that delay is the price of the node having exactly one owner.
   useEffect(() => {
     if (typeof window === 'undefined' || !ytEmbedId) return;
+    const endedForId = currentIdRef.current;
     setYtApiFailed(false);
     const box = ytBoxRef.current;
     if (!box) return;
@@ -735,7 +763,7 @@ export default function MusicPage() {
           engine.reportEmbedState({ playing: false, position: mounted.controller.getCurrentTime(), duration: mounted.controller.getDuration() });
         } else if (state === 'ended') {
           engine.reportEmbedState({ playing: false, position: mounted.controller.getDuration(), duration: mounted.controller.getDuration() });
-          handleTrackEnded();
+          handleTrackEnded(endedForId);
         }
       },
       onError: () => {
@@ -785,6 +813,7 @@ export default function MusicPage() {
   // will tell.
   useEffect(() => {
     if (typeof window === 'undefined' || !scEmbedUrl) return;
+    const endedForId = currentIdRef.current;
     const box = scBoxRef.current;
     if (!box) return;
     let cancelled = false;
@@ -799,7 +828,7 @@ export default function MusicPage() {
           engine.reportEmbedState({ playing: false, position: controller.getCurrentTime(), duration: controller.getDuration() });
         } else if (state === 'ended') {
           engine.reportEmbedState({ playing: false, position: controller.getDuration(), duration: controller.getDuration() });
-          handleTrackEnded();
+          handleTrackEnded(endedForId);
         }
       },
     }).then((c) => {
@@ -847,19 +876,16 @@ export default function MusicPage() {
           spotifyEmbedRef.current = controller;
           try {
             controller.addListener('playback_update', (e) => {
-              const data = e && e.data;
-              if (!data || typeof data.isPaused !== 'boolean') return;
-              setPlaying(!data.isPaused);
-              if (Number.isFinite(data.position) && Number.isFinite(data.duration) && data.duration > 0) {
-                setCurTime(data.position / 1000);
-                setDuration(data.duration / 1000);
-              }
-              // Natural end of the preview while we were playing: advance.
-              const pos = Number(data.position);
-              const dur = Number(data.duration);
-              if (data.isPaused && Number.isFinite(pos) && Number.isFinite(dur) && dur > 0 && pos >= dur - 1500) {
-                stepForward(true);
-              }
+              // The embed controller lives all session and reports
+              // whether or not it is the transport playing. It used
+              // to write `playing` and stepForward directly here —
+              // flipping the icon for MP3 tracks and advancing on
+              // EVERY repeated end update (the skipping). Now it
+              // only reports to the engine, which accepts it solely
+              // while the embed candidate is current and fires the
+              // end once; the page paints from engine onState.
+              const engine = engineRef.current;
+              if (engine) engine.reportSpotifyEmbedState(e && e.data);
             });
           } catch {}
         },
@@ -900,6 +926,8 @@ export default function MusicPage() {
       setPlayHistory(nextHistory);
     }
     currentIdRef.current = id;
+    advanceGateRef.current.reset(id);
+    setPreviewCardDismissedFor((prev) => (prev === id ? prev : null));
     setCurrentId(id);
     // Resume where this track stopped (same track, recent, mid-track):
     // the PWA used to restart every track at 0:00 after a background.
@@ -973,6 +1001,12 @@ export default function MusicPage() {
   }
 
   function stepForward(autoAdvance) {
+    // Manual Next claims here (every Next button / lock-screen next
+    // lands in this function); the ended path already claimed in
+    // handleTrackEnded. One claim per track total, so an ended and
+    // a Next landing together advance once, never skip.
+    if (!autoAdvance && currentIdRef.current
+      && !advanceGateRef.current.claim('next', currentIdRef.current)) return;
     const result = advanceTrack({
       tracks: tracksRef.current,
       currentId: currentIdRef.current,
@@ -1033,10 +1067,15 @@ export default function MusicPage() {
       return;
     }
     // The engine pauses/resumes whatever is playing — audio, the SDK,
-    // MusicKit, the embed controller, or a YouTube/SoundCloud box
-    // (pausing a free embed closes its box; resuming re-opens it).
-    if (playing) engine.pause();
-    else engine.resume();
+    // MusicKit, the embed controller, or a YouTube/SoundCloud box.
+    // Decide from the ENGINE's state for this track, not the React
+    // `playing` flag: if the flag was stale the tap used to do the
+    // opposite of what the icon promised.
+    const engineState = engine.getState();
+    const enginePlaying = Boolean(engineState && engineState.track
+      && engineState.track.id === t.id && engineState.playing);
+    if (enginePlaying) engine.pause();
+    else { setPreviewCardDismissedFor(null); engine.resume(); }
   }
 
   // --- connections -----------------------------------------------------------
@@ -1387,7 +1426,7 @@ export default function MusicPage() {
       const engine = engineRef.current;
       if (engine) {
         const s = engine.getState();
-        if (s) {
+        if (s && !isStaleEngineState(currentIdRef.current, s)) {
           setPlaying(!!s.playing);
           if (Number.isFinite(s.position)) setCurTime(s.position);
           if (Number.isFinite(s.duration) && s.duration > 0) setDuration(s.duration);
@@ -2447,7 +2486,7 @@ export default function MusicPage() {
         <div className="mu-art" style={{ background: colorFor(`${t.title}${t.artist}`), overflow: 'hidden', padding: 0 }} onClick={() => playTrackById(t.id)}><img src={trackArtwork(t)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} onError={(e) => { const img = e.currentTarget; if (!img.dataset.fb) { img.dataset.fb = '1'; img.src = AUDIO_PLACEHOLDER; } }} /></div>
         <div className="mu-trackInfo" onClick={() => playTrackById(t.id)}>
           <strong>{t.title}</strong>
-          <span>{t.artist} • {sourceName(t)}{t.id === currentId ? ' • Now playing' : ''}</span>
+          <span>{t.artist} • {sourceName(t)}{t.id === currentId ? (playing ? ' • Now playing' : ' • Paused') : ''}</span>
         </div>
         {inQueue && <span className="mu-badge" style={{ background: 'var(--accent)', color: '#fff', borderColor: 'var(--accent)' }}>Queued</span>}
         {cloud && !t.localUrl && (
@@ -2980,7 +3019,7 @@ export default function MusicPage() {
               <strong>{currentTrack ? currentTrack.title : 'Nothing playing'}</strong>
               <span>{currentTrack ? `${currentTrack.artist} • ${sourceName(currentTrack)}` : 'Tap ▶ on any track — then lock your phone, it keeps playing'}</span>
             </div>
-            <span className="mu-badge" style={{ flexShrink: 0 }}>Now</span>
+            <span className="mu-badge" style={{ flexShrink: 0 }}>{currentTrack ? (playing ? 'Now playing' : 'Paused') : 'Now'}</span>
           </div>
           <div style={{ marginTop: 14, fontSize: 12, fontWeight: 800, letterSpacing: '.06em', textTransform: 'uppercase', color: 'var(--muted)' }}>Up next <span>· {upNext.length}</span></div>
           <div className="mu-qList">
@@ -3095,6 +3134,7 @@ export default function MusicPage() {
             const engine = engineRef.current;
             if (engine) engine.stop();
             engineStartedRef.current = false;
+            advanceGateRef.current.select(null);
             setPlaying(false);
             clearPlaybackPosition(safeLocalStorage());
             toast('Stopped');
@@ -3107,7 +3147,15 @@ export default function MusicPage() {
         <div ref={scBoxRef} className={`mu-ytBox${scOpen && scEmbedUrl ? ' mu-open' : ''}`}>
           {scEmbedUrl && <iframe src={scEmbedUrl} allow="autoplay; encrypted-media" allowFullScreen title="SoundCloud player" />}
         </div>
-        <div className={`mu-ytBox${engineEmbed && engineEmbed.kind === 'spotify-embed' ? ' mu-open' : ''}`}>
+        <div className={`mu-ytBox${engineEmbed && engineEmbed.kind === 'spotify-embed' && previewCardDismissedFor !== currentId ? ' mu-open' : ''}`}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 8px' }}>
+            <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.08em', opacity: 0.75 }}>Spotify preview</span>
+            <OrbButton size={36} accent="#e94e1b" bg="transparent" ariaLabel="Hide Spotify preview card and pause" onClick={() => {
+              const engine = engineRef.current;
+              if (engine) engine.pause();
+              setPreviewCardDismissedFor(currentId);
+            }}><span style={{ fontSize: 14 }}>✕</span></OrbButton>
+          </div>
           <div ref={spotifyEmbedBoxRef} />
         </div>
         <div className="mu-progressWrap">

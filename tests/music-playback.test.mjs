@@ -139,16 +139,21 @@ test('a Spotify-only track plays through the embed controller, last resort', asy
     play: () => {},
     pause: () => {},
   };
-  const { engine, states, notes } = makeEngine(null, {
+  const { engine, states, notes, embeds } = makeEngine(null, {
     spotifyEmbed: { getController: () => controller },
   });
   t.after(() => engine.destroy());
   const track = makeTrack({ title: 'A', artist: 'B', source: 'spotify', spotifyUri: 'spotify:track:12ZkaSkfGUpfsKujyiq1YK' });
   await engine.playTrack(track);
   assert.deepEqual(loaded, ['spotify:track:12ZkaSkfGUpfsKujyiq1YK']);
-  // The engine does not invent a playing state for the embed — the
-  // host's real embed events are the authority.
-  assert.ok(!states.some((s) => s.candidate && s.candidate.kind === 'spotify-embed' && s.playing));
+  // Dec 28 single-truth fix: the engine opens the preview card
+  // (emitEmbed spotify-embed) and reports optimistic playing like
+  // the YouTube embed; the embed's playback_update then reports
+  // through engine.reportSpotifyEmbedState and corrects it. The
+  // host listener no longer writes playing/advance itself.
+  assert.equal(embeds[embeds.length - 1].kind, 'spotify-embed');
+  assert.equal(states[states.length - 1].candidate.kind, 'spotify-embed');
+  assert.equal(states[states.length - 1].playing, true);
   assert.ok(notes.some((n) => /preview/i.test(n)));
 });
 

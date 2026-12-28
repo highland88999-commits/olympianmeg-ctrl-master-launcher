@@ -363,10 +363,13 @@ describe('tower life', () => {
 // ── wiring: the CGI is actually mounted ─────────────────────────
 
 describe('skyscraper CGI wiring', () => {
-  it('Exterior wears the city-ground texture on the DRIVE_CityFloor it raycasts', () => {
+  it('Exterior wears the Omega Current floor graphic on the DRIVE_CityFloor it raycasts', () => {
+    // Merlin Dec 28 2026: floor itself gets its own invented-theme
+    // graphic (plaza-floor-wrap), separate from the platform
+    // light-loop; the procedural cityGround skin is retired here.
     assert.ok(exterior.includes("name=\"DRIVE_CityFloor\""));
-    assert.ok(exterior.includes("materialForSkyscraper('cityGround'"));
-    assert.ok(exterior.includes("material={cityGroundMat}"));
+    assert.ok(exterior.includes("from '@/lib/skyscraper/plaza-floor-wrap'"));
+    assert.ok(exterior.includes("material={plazaFloorMat}"));
   });
 
   it('Exterior mounts the tower flanks, air traffic, crown beacon and street lights', () => {
@@ -376,7 +379,7 @@ describe('skyscraper CGI wiring', () => {
     assert.ok(exterior.includes("import StreetLights from './StreetLights'"));
     assert.ok(exterior.includes('<StreetLights gridSize={20}'));
     assert.ok(exterior.includes("materialForSkyscraper('towerFacade'"));
-    assert.ok(exterior.includes("materialForSkyscraper('plaza'"));
+    assert.ok(exterior.includes("plazaFloorMaterial(PLAZA_FLOOR_WRAP.slabRepeat)"));
   });
 
   it('Exterior gives the neighbour towers glass + lit windows and the tree real foliage', () => {

@@ -29,6 +29,7 @@ import {
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
+import { normalizeLatLonPoints } from '../lib/provinces/true-size-factory.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const LIB = join(ROOT, 'lib');
@@ -70,6 +71,27 @@ function assertJsonPure(value, path, slug, seen) {
   }
 }
 
+// Canonicalize line/mover points to [lat, lon] pairs in the
+// emitted JSON. Template-region CFGs carry BC's { lat, lon }
+// object points in utilities corridors/pipes (981 of 1,067
+// regions); the scene destructures pairs and threw "object is
+// not iterable" (/olancho, Dec 28 2026). The factory also
+// normalizes at runtime, so old JSON stays safe either way.
+function normalizeRegionPoints(cfg) {
+  const fix = (arr) => {
+    for (const item of arr || []) {
+      if (item && Array.isArray(item.points)) {
+        item.points = normalizeLatLonPoints(item.points);
+      }
+    }
+  };
+  fix(cfg.utilities && cfg.utilities.corridors);
+  fix(cfg.utilities && cfg.utilities.modelledPipes);
+  fix(cfg.crossings && cfg.crossings.ferryRoutes);
+  fix(cfg.life && cfg.life.boatRoutes);
+  return cfg;
+}
+
 async function worker(slugs) {
   const { factory } = regionSlugs();
   const bySlug = new Map(factory.map((r) => [r.slug, r.cfgName]));
@@ -80,7 +102,7 @@ async function worker(slugs) {
     const cfg = mod[cfgName];
     if (!cfg || typeof cfg !== 'object') throw new Error(`${slug}: ${cfgName} missing`);
     assertJsonPure(cfg, cfgName, slug, new Set());
-    const json = JSON.stringify(cfg);
+    const json = JSON.stringify(normalizeRegionPoints(cfg));
     writeFileSync(join(OUT, `${slug}.json`), json);
     console.log(JSON.stringify({
       slug,

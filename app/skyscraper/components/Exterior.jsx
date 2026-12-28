@@ -5,10 +5,12 @@ import { useVideoTexture, Clouds, Cloud, Text, Sparkles, Billboard } from '@reac
 import { useFrame } from '@react-three/fiber';
 
 import EternalFlame from './EternalFlame';
-import PlazaChristmasTree from './PlazaChristmasTree';
+import PlazaEarth from './PlazaEarth'; // Dec28 earth-swap
 import AdPanel from './AdPanel';
 import { LOBBY_AD_PANEL } from '@/lib/billboards/ad-surfaces';
+import { OMEGA_FLAG_VIDEO_SRC, omegaFlagCoverCrop } from '@/lib/skyscraper/omega-flag'; // OMEGA-FLAG Dec 28
 import SignText from './SignText';
+import OmegaTowerSign from './OmegaTowerSign'; // Dec 28 omega-words round
 import ProceduralRoads from './ProceduralRoads';
 import StreetLights from './StreetLights';
 import { useMapObjects } from './MapContext';
@@ -21,7 +23,15 @@ import { materialForSkyscraper } from '@/lib/skyscraper-cgi/textures.js';
 import { cloudBankAt } from '@/lib/skyscraper-cgi/weather.js';
 import StreamingGround from '@/components/infinite/StreamingGround';
 import { rampLocalY, RAMP_FUNNEL_Z_MIN, RAMP_FUNNEL_Z_MAX, RAMP_HALF_WIDTH } from '@/lib/skyscraper/ramp';
+import {
+    TUNNEL_TUBE_REPEAT, TUNNEL_TUBE_ROTATION,
+    TUNNEL_DECK_REPEAT, TUNNEL_RAMP_REPEAT,
+} from '@/lib/skyscraper/tunnel-wrap';
 import { saberDistanceGlowFactor, saberGlowAt } from '@/lib/skyscraper/saber-distance-glow';
+import {
+    PLAZA_FLOOR_WRAP, PLAZA_FLOOR_SPAWN_DIRECTION,
+    plazaFloorFlowDirection, plazaFloorSmoothDirection, plazaFloorOffsetDelta,
+} from '@/lib/skyscraper/plaza-floor-wrap';
 import {
     airTaxiFor, AIR_TAXI_COUNT, AIR_TAXI_COLORS, elevatorBeaconAt,
 } from '@/lib/skyscraper-cgi/life.js';
@@ -35,10 +45,50 @@ const BLOCK_SIZE = 100;
 // can never drift apart. x/z are the cloud-floor coordinates;
 // the drop lands on the city floor below at (x, -478.3, z).
 export const SKY_DROP_PORTAL = { x: 0, z: -14, r: 4.5 };
-const ROAD_WIDTH = 12;  
-// CGI: the plot slabs were flat #111. Same geometry, same edges —
-// the tops now wear dark paving with panel seams + a faint glow.
-const slabMaterial = materialForSkyscraper('plaza', 'omega-city', '#ffffff', { repeat: { x: 8, y: 8 } });
+const ROAD_WIDTH = 12;
+// Merlin Dec 28 2026: the node-tower PLATFORMS share one graphic
+// (the light-loop, same as the towers — see TensegrityBuilding);
+// the FLOOR ITSELF wears its own invented-theme graphic, "Omega
+// Current" (lib/skyscraper/plaza-floor-wrap): near-black obsidian
+// slabs with cyan/gold energy veins that POP, flowing across the
+// ground toward the platforms/player. One graphic for the whole
+// floor — city ground plane, its streamed chunks, and the plot
+// slabs the platforms sit on — at one 40 m tile size, mirrored in
+// every edge, emissive so the veins glow after dark. Geometry,
+// names and ground/walk logic are untouched; only the skin moves.
+// Plain dark fallback colour if the image fails to load.
+const plazaFloorTextures = [];
+// vSign: home plane + slab tops carry v toward world -z, streamed
+// chunk UVs carry v toward +z (lib/infinite/streaming), so the
+// chunk texture takes the opposite v offset for the SAME world
+// flow direction.
+function plazaFloorMaterial(repeat, vSign = 1) {
+    const material = new THREE.MeshStandardMaterial({
+        color: PLAZA_FLOOR_WRAP.fallbackColor,
+        emissive: '#ffffff',
+        emissiveIntensity: PLAZA_FLOOR_WRAP.emissiveIntensity,
+        roughness: 0.35, metalness: 0.1,
+    });
+    const tex = new THREE.TextureLoader().load(
+        PLAZA_FLOOR_WRAP.file,
+        () => { tex.needsUpdate = true; },
+        undefined,
+        () => { material.map = null; material.emissiveMap = null; material.needsUpdate = true; },
+    );
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.MirroredRepeatWrapping;
+    tex.wrapT = THREE.MirroredRepeatWrapping;
+    tex.repeat.set(repeat, repeat);
+    material.map = tex;
+    material.emissiveMap = tex;
+    plazaFloorTextures.push({ tex, vSign });
+    return material;
+}
+const slabMaterial = plazaFloorMaterial(PLAZA_FLOOR_WRAP.slabRepeat);
+const plazaFloorMat = plazaFloorMaterial(PLAZA_FLOOR_WRAP.homeRepeat);
+// Streamed chunks carry world-metre UVs (tileM per repeat), so
+// repeat 1 here is the same 40 m tile past the home floor's edge.
+const plazaFloorChunkMat = plazaFloorMaterial(1, -1);
 const lineMaterial = new THREE.LineBasicMaterial({ color: "#00ffff", transparent: true, opacity: 0.3 });
 
 const RespawnCube = memo(({ position }) => {
@@ -96,7 +146,28 @@ const PortalWarp = memo(({ name, position, color = '#ffffff' }) => {
 });
 PortalWarp.displayName = 'PortalWarp';
 
-const NeonTunnel = memo(({ startPos, color, isUnderworld }) => {
+// Merlin Dec 28 2026: tunnels wear the towers' light-loop
+// graphic, exterior AND interior (the tube material is
+// DoubleSide, so one wrapped shell covers both faces; the
+// inside deck + entrance ramp wear it too). wrapTex is the ONE
+// shared towerWrapTex load from NexusEngine — each surface
+// clones the handle (same decoded source, no extra load) for
+// its own repeat, mirrored on every edge, streaks flowing the
+// same way as on the towers (lib/skyscraper/tunnel-wrap).
+// No wrapTex yet = the plain dark materials below, exactly as
+// before. Geometry, names, rails and pass-through untouched.
+const cloneTunnelWrap = (wrapTex, repeat, rotation = 0) => {
+    const tex = wrapTex.clone();
+    tex.wrapS = THREE.MirroredRepeatWrapping;
+    tex.wrapT = THREE.MirroredRepeatWrapping;
+    tex.repeat.set(repeat[0], repeat[1]);
+    tex.center.set(0.5, 0.5);
+    tex.rotation = rotation;
+    tex.needsUpdate = true;
+    return tex;
+};
+
+const NeonTunnel = memo(({ startPos, color, isUnderworld, wrapTex = null }) => {
     const tubeGeo = useMemo(() => {
         const curve = new THREE.CatmullRomCurve3([
             new THREE.Vector3(0, 0, 0),
@@ -110,9 +181,36 @@ const NeonTunnel = memo(({ startPos, color, isUnderworld }) => {
         return new THREE.TubeGeometry(curve, 100, 16, 16, false);
     }, []);
     
-    const tubeMat = useMemo(() => new THREE.MeshStandardMaterial({ 
-        color: isUnderworld ? "#000000" : "#050508", roughness: 0.6, metalness: 0.4, side: THREE.DoubleSide 
-    }), [isUnderworld]);
+    const tubeMat = useMemo(() => {
+        if (!wrapTex) return new THREE.MeshStandardMaterial({
+            color: isUnderworld ? "#000000" : "#050508", roughness: 0.6, metalness: 0.4, side: THREE.DoubleSide
+        });
+        return new THREE.MeshBasicMaterial({
+            map: cloneTunnelWrap(wrapTex, TUNNEL_TUBE_REPEAT, TUNNEL_TUBE_ROTATION),
+            side: THREE.DoubleSide,
+        });
+    }, [isUnderworld, wrapTex]);
+
+    // Inside deck + entrance ramp wear the same graphic; plain
+    // dark deck with the tunnel-colour emissive until it loads.
+    const deckMat = useMemo(() => {
+        if (!wrapTex) return new THREE.MeshStandardMaterial({
+            color: "#0a0f16", roughness: 0.85, metalness: 0.2, side: THREE.DoubleSide,
+            emissive: color, emissiveIntensity: 0.06,
+        });
+        return new THREE.MeshBasicMaterial({
+            map: cloneTunnelWrap(wrapTex, TUNNEL_DECK_REPEAT), side: THREE.DoubleSide,
+        });
+    }, [color, wrapTex]);
+    const rampMat = useMemo(() => {
+        if (!wrapTex) return new THREE.MeshStandardMaterial({
+            color: "#0a0f16", roughness: 0.85, metalness: 0.2, side: THREE.DoubleSide,
+            emissive: color, emissiveIntensity: 0.08,
+        });
+        return new THREE.MeshBasicMaterial({
+            map: cloneTunnelWrap(wrapTex, TUNNEL_RAMP_REPEAT), side: THREE.DoubleSide,
+        });
+    }, [color, wrapTex]);
 
     const wireMat = useMemo(() => new THREE.MeshBasicMaterial({
         color: color, wireframe: true, transparent: true, opacity: 0.08
@@ -129,7 +227,7 @@ const NeonTunnel = memo(({ startPos, color, isUnderworld }) => {
             new THREE.Vector3(600, 150, 300), new THREE.Vector3(600, 0, -100)
         ], false, 'catmullrom', 0.5);
         const pts = curve.getPoints(120);
-        const pos = [], idx = [];
+        const pos = [], idx = [], uv = [];
         pts.forEach((pt, i) => {
             const tan = curve.getTangent(i / 120);
             let side = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0));
@@ -139,10 +237,12 @@ const NeonTunnel = memo(({ startPos, color, isUnderworld }) => {
             const l = c.clone().addScaledVector(side, -9);
             const r = c.clone().addScaledVector(side, 9);
             pos.push(l.x, l.y, l.z, r.x, r.y, r.z);
+            uv.push(0, i / 120, 1, i / 120);
             if (i > 0) { const a = (i - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
         });
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
         g.setIndex(idx); g.computeVertexNormals();
         return g;
     }, []);
@@ -152,15 +252,17 @@ const NeonTunnel = memo(({ startPos, color, isUnderworld }) => {
     // rampLocalY, so bike ground ray + walk ground law agree.
     // Dark deck, glowing edge strips — never a solid red block.
     const rampGeo = useMemo(() => {
-        const pos = [], idx = [], steps = 36;
+        const pos = [], idx = [], uv = [], steps = 36;
         for (let i = 0; i <= steps; i++) {
             const z = RAMP_FUNNEL_Z_MIN + (RAMP_FUNNEL_Z_MAX - RAMP_FUNNEL_Z_MIN) * (i / steps);
             const y = rampLocalY(0, z) ?? 0;
             pos.push(-RAMP_HALF_WIDTH, y, z, RAMP_HALF_WIDTH, y, z);
+            uv.push(0, i / steps, 1, i / steps);
             if (i > 0) { const a = (i - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
         }
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
         g.setIndex(idx); g.computeVertexNormals();
         return g;
     }, []);
@@ -188,12 +290,8 @@ const NeonTunnel = memo(({ startPos, color, isUnderworld }) => {
                 <meshBasicMaterial color={color} transparent opacity={0.8} />
             </mesh>
             <SignText position={[0, 3.5, -34]} fontSize={2.8} color={color}>▼ INSIDE LANE ▼</SignText>
-            <mesh name="DRIVE_Ramp" geometry={rampGeo} dispose={null}>
-                <meshStandardMaterial color="#0a0f16" roughness={0.85} metalness={0.2} side={THREE.DoubleSide} emissive={color} emissiveIntensity={0.08} />
-            </mesh>
-            <mesh name="DRIVE_TunnelDeck" geometry={deckGeo} dispose={null}>
-                <meshStandardMaterial color="#0a0f16" roughness={0.85} metalness={0.2} side={THREE.DoubleSide} emissive={color} emissiveIntensity={0.06} />
-            </mesh>
+            <mesh name="DRIVE_Ramp" geometry={rampGeo} material={rampMat} dispose={null} />
+            <mesh name="DRIVE_TunnelDeck" geometry={deckGeo} material={deckMat} dispose={null} />
             <mesh name="DRIVE_Tunnel" geometry={tubeGeo} material={tubeMat} dispose={null} />
             <mesh name="IGNORE_TunnelWire" geometry={tubeGeo} material={wireMat} dispose={null} />
         </group>
@@ -715,37 +813,39 @@ export default function Exterior({
     const portalVidTex = useVideoTexture('/media/skyscraper/jmepsg.mp4', { muted: true, loop: true, playsInline: true });
     portalVidTex.colorSpace = THREE.SRGBColorSpace;
 
+    // OMEGA-FLAG (Merlin Dec 28 2026): ONE video load instance,
+    // TWO copies/faces wearing it — the left+right lobby monitors
+    // that carried the Christmas Coca-Cola banner. Both AdPanels
+    // below receive this same texture; neither loads its own.
+    const omegaFlagTex = useVideoTexture(OMEGA_FLAG_VIDEO_SRC, { muted: true, loop: true, playsInline: true });
+    omegaFlagTex.colorSpace = THREE.SRGBColorSpace;
+    const omegaFlagCrop = omegaFlagCoverCrop(LOBBY_AD_PANEL.widthM / LOBBY_AD_PANEL.heightM);
+    omegaFlagTex.repeat.set(omegaFlagCrop.repeatX, omegaFlagCrop.repeatY);
+    omegaFlagTex.offset.set(omegaFlagCrop.offsetX, omegaFlagCrop.offsetY);
+
     // Merlin Dec 27 2026 20:06 CST: light-loop wrap for the four
     // tensegrity node towers, copies wrap Node Alpha/Beta/
     // Gamma/Delta (see TensegrityBuilding). Dec 27 20:21 CST:
     // the ONE load instance moved up to NexusEngine, which also
     // feeds the super-speed phasing aura + trail ghosts from
     // the same decoded source; it arrives here as towerWrapTex.
+    // Dec 28 2026: both NeonTunnels (surface + underworld)
+    // clone that same handle — still exactly one load.
 
     const underworldRef = useRef();
     const windCloudRef = useRef();
     const [rovingPos, setRovingPos] = useState([0, 0]);
 
-    // CGI: the city floor was flat #050508. Same plane, same
-    // DRIVE_CityFloor name the bike raycasts against — now a
-    // tileable night-city block (streets + rooftop lights), 40
-    // repeats over the 4000 m floor, one tile per 100 m block.
-    const cityGroundMat = useMemo(() => materialForSkyscraper('cityGround', 'omega-city', '#ffffff', {
-        repeat: { x: 40, y: 40 },
-        emissiveIntensity: 0.9,
-    }), []);
-
-    // ENDLESS (Wave 4, Nov 18, 2026): the same city floor at repeat
-    // 1 for the streamed chunks (a separate cache entry — the home
-    // material above keeps its 40 repeats). Chunk UVs are world
-    // metres per 100 m tile, so the streets continue seamlessly
-    // past the 4000 m home floor. The chunk meshes carry the DRIVE_
-    // names, so the bike raycast finds ground out here too — without
-    // them the bike would fall past the old edge.
-    const cityGroundChunkMat = useMemo(() => materialForSkyscraper('cityGround', 'omega-city', '#ffffff', {
-        repeat: { x: 1, y: 1 },
-        emissiveIntensity: 0.9,
-    }), []);
+    // The city floor wears the Omega Current floor graphic
+    // (plazaFloorMat, module level): same plane, same
+    // DRIVE_CityFloor name the bike raycasts against, 100 repeats
+    // of the 40 m tile over the 4000 m floor. ENDLESS (Wave 4):
+    // streamed chunks wear plazaFloorChunkMat at tileM 40 so the
+    // same graphic + flow continue seamlessly past the home edge;
+    // chunk meshes carry the DRIVE_ names for the bike raycast.
+    // Live flow heading (unit XZ), eased toward the player each
+    // frame; starts toward spawn.
+    const floorFlowDirRef = useRef({ ...PLAZA_FLOOR_SPAWN_DIRECTION });
     const cloudFloorChunkMat = useMemo(() => new THREE.MeshStandardMaterial({
         color: '#020202', roughness: 1, metalness: 0,
     }), []);
@@ -768,7 +868,20 @@ export default function Exterior({
         return () => clearInterval(interval);
     }, []);
 
-    useFrame(({ camera }) => {
+    useFrame(({ camera }, delta) => {
+        // Omega Current flow (Merlin Dec 28): the floor graphic
+        // travels toward the platforms/player — direction from
+        // plaza centre to the camera (rides with the player),
+        // eased so it swings smoothly, integrated into every
+        // floor texture's offset (slabs, home floor, chunks all
+        // share the one current; platforms keep the light-loop).
+        const targetDir = plazaFloorFlowDirection(camera.position.x, camera.position.z, floorFlowDirRef.current);
+        floorFlowDirRef.current = plazaFloorSmoothDirection(floorFlowDirRef.current, targetDir, delta);
+        const step = plazaFloorOffsetDelta(floorFlowDirRef.current, delta);
+        for (const { tex, vSign } of plazaFloorTextures) {
+            tex.offset.x = (tex.offset.x + step.u) % 1;
+            tex.offset.y = (tex.offset.y + vSign * step.v) % 1;
+        }
         if (underworldRef.current) {
             const isUnder = camera.position.y < -200 || isGhostMode || isDead;
             underworldRef.current.visible = isUnder;
@@ -808,7 +921,7 @@ export default function Exterior({
                 </mesh>
                 <gridHelper args={[4000, 100, '#ff0000', '#330000']} />
                 
-                <NeonTunnel startPos={[-300, 0, 200]} color="#ff0000" isUnderworld={true} />
+                <NeonTunnel startPos={[-300, 0, 200]} color="#ff0000" isUnderworld={true} wrapTex={towerWrapTex} />
                 
                 <PortalWarp name="PORTAL_Respawn" position={[150, 7.5, 0]} />
                 <PortalWarp name="PORTAL_WarpB" position={[200, 7.5, 0]} color="#ff0044" />
@@ -832,14 +945,14 @@ export default function Exterior({
             <mesh position={[0, -240, -20]} onPointerDown={(e) => e.stopPropagation()} dispose={null}><boxGeometry args={[160, 480, 30]} /><meshBasicMaterial map={videoTex} side={THREE.FrontSide} /></mesh>
             
             <mesh name="DRIVE_CloudFloor" rotation-x={-Math.PI / 2} position-y={0} onPointerDown={(e) => e.stopPropagation()} dispose={null}><planeGeometry args={[4000, 4000]} /><meshStandardMaterial color="#020202" roughness={1} metalness={0} side={THREE.FrontSide} /></mesh>
-            <mesh name="DRIVE_CityFloor" rotation-x={-Math.PI / 2} position-y={-480} onPointerDown={(e) => e.stopPropagation()} material={cityGroundMat} dispose={null}><planeGeometry args={[4000, 4000]} /></mesh>
+            <mesh name="DRIVE_CityFloor" rotation-x={-Math.PI / 2} position-y={-480} onPointerDown={(e) => e.stopPropagation()} material={plazaFloorMat} dispose={null}><planeGeometry args={[4000, 4000]} /></mesh>
             {/* ENDLESS (Wave 4): both exterior levels stream past the
                 4000 m home floors — the bike is fast, so these rings
                 build 8 chunks/frame. The underworld level streams
                 invisibly on the same terms (see the underworldRef
                 group above — its floor is raycast-only too). */}
             <StreamingGround material={cloudFloorChunkMat} tileM={1} y={-0.02} radius={3} budget={8} name="DRIVE_CloudFloor" />
-            <StreamingGround material={cityGroundChunkMat} tileM={100} y={-480.02} radius={3} budget={8} name="DRIVE_CityFloor" />
+            <StreamingGround material={plazaFloorChunkMat} tileM={PLAZA_FLOOR_WRAP.tileM} y={-480.02} radius={3} budget={8} name="DRIVE_CityFloor" />
             <StreamingGround material={underFloorChunkMat} tileM={1} y={-550.02} radius={3} budget={8} name="DRIVE_FloorUnder" receiveShadow={false} />
             
             <group position={[0, -479.9, 0]}>
@@ -849,7 +962,7 @@ export default function Exterior({
                     (fog far is 800, the rest is unseen); two
                     instanced draw calls. */}
                 <StreetLights gridSize={20} blockSize={BLOCK_SIZE} />
-                <NeonTunnel startPos={[300, 0, -200]} color="#00ffff" isUnderworld={false} />
+                <NeonTunnel startPos={[300, 0, -200]} color="#00ffff" isUnderworld={false} wrapTex={towerWrapTex} />
             </group>
 
             {/* CGI: lit tower flanks, air traffic, crown beacon. */}
@@ -858,22 +971,27 @@ export default function Exterior({
             <TowerCrownBeacon />
 
             <EternalFlame position={[0, -479.9, 120]} hearth="ground" onActivate={onFlameActivate} riseT={flameRiseT} />
-            {/* Merlin Dec 20 night: copy of our Christmas tree in
-                the plaza, left of the flame inside the spawn frame
-                (lib/skyscraper/plaza-tree.js placement law). */}
-            <PlazaChristmasTree />
+            {/* Dec28 earth-swap: hub Earth atop its plinth (Daily
+                Planet style) where the plaza Christmas tree stood,
+                left of the flame; tap = flame dive to /hub
+                (lib/skyscraper/plaza-earth.js placement law). */}
+            <PlazaEarth onActivate={onFlameActivate} />
             <CityNpcs />
-            {/* Destination: the tower entrance reads from spawn. */}
-            <SignText position={[0, -462, -4]} fontSize={5} color="#00f0ff">OMEGA TOWER</SignText>
+            {/* Destination: the tower entrance reads from spawn.
+                Dec 28 omega-words: OMEGA TOWER lettering wrapped
+                (omega-letter over gold, frameless omega backing,
+                gold glow) — see OmegaTowerSign.jsx. */}
+            <OmegaTowerSign position={[0, -462, -4]} />
             {/* Lobby side-wall monitors (Merlin Dec 21): the
                 monitor in each side wall is an ad space,
-                angled in toward spawn, carrying our existing
-                Christmas Coca-Cola house banner (manifest
-                surfaces) until sold — sellable in ad-spaces. */}
+                angled in toward spawn. Dec28 earth-swap: the
+                Christmas Coca-Cola (Santa) house banner is off
+                these panels — honest house creative until sold,
+                sellable in ad-spaces. */}
             <AdPanel surfaceId="lobby-panel-left" width={LOBBY_AD_PANEL.widthM} height={LOBBY_AD_PANEL.heightM}
-                position={[-42, -469.9, 2]} rotation={[0, 0.38, 0]} />
+                position={[-42, -469.9, 2]} rotation={[0, 0.38, 0]} sharedTex={omegaFlagTex} />
             <AdPanel surfaceId="lobby-panel-right" width={LOBBY_AD_PANEL.widthM} height={LOBBY_AD_PANEL.heightM}
-                position={[42, -469.9, 2]} rotation={[0, -0.38, 0]} />
+                position={[42, -469.9, 2]} rotation={[0, -0.38, 0]} sharedTex={omegaFlagTex} />
             <mesh position={[0, -468, -4.5]} dispose={null}>
                 <cylinderGeometry args={[0.35, 0.35, 22, 10]} />
                 <meshBasicMaterial color="#00f0ff" transparent opacity={0.55} />

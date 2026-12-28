@@ -63,6 +63,8 @@ import {
 import { resolveUiSettings, readUiSettingsCache, UI_SETTINGS_EVENT } from '@/lib/ui-settings';
 import { setFxEnabled } from '@/lib/fx';
 import { createPlaybackEngine } from '@/lib/music/playback';
+import { createAdvanceGate, isStaleEngineState } from '@/lib/music/player-state';
+import { usePathname } from 'next/navigation';
 import { resolveCloudSrc } from '@/lib/music/cloud-urls';
 import { fetchSpotifyAccessToken } from '@/lib/music/spotify-player';
 import { fetchAppleDeveloperToken, appleMusicAuthorized } from '@/lib/music/musickit';
@@ -181,13 +183,14 @@ export function RadioProvider({ children }) {
   const controllerRef = useRef(null);
   const indexRef = useRef(0);
   const queueRef = useRef(queue);
-  const wasPlayingRef = useRef(false);
   const playingRef = useRef(false);
   const shuffleRef = useRef(false);
   const soundOnRef = useRef(true);
   const sourceRef = useRef(source);
   const spotifyRef = useRef(spotify);
   const libraryRef = useRef(library);
+  const advanceGateRef = useRef(createAdvanceGate());
+  const pathname = usePathname();
 
   useEffect(() => { queueRef.current = queue; }, [queue]);
   useEffect(() => { indexRef.current = index; }, [index]);
@@ -221,20 +224,31 @@ export function RadioProvider({ children }) {
         appleMusic: appleMusicAuthorized(),
       }),
       mediaAlbum: 'Nexus Radio',
-      onState: ({ playing: nowPlaying }) => {
-        setPlaying(nowPlaying);
-        if (nowPlaying) setEngineError(null);
+      onState: (payload) => {
+        // Only the engine's state for the selected queue track
+        // drives the bar/icon; stale reports are dropped.
+        const selected = queueRef.current[indexRef.current];
+        if (isStaleEngineState(selected ? selected.id : null, payload)) return;
+        setPlaying(payload.playing);
+        if (payload.playing) setEngineError(null);
       },
       onPreview: (preview) => setIsPreview(preview === true),
       onNote: (note) => setEngineNote(note),
       onEmbed: (embed) => setEngineEmbed(embed && embed.kind ? embed : null),
-      onEnded: () => {
+      onEnded: (track) => {
         const q = queueRef.current;
-        if (q.length > 1) loadTrack(nextIndex(q, indexRef.current), true);
+        const selected = q[indexRef.current];
+        if (track && selected && track.id !== selected.id) return; // stale end
+        if (q.length > 1 && advanceGateRef.current.claim('ended', selected ? selected.id : null)) {
+          loadTrack(nextIndex(q, indexRef.current), true);
+        }
       },
       onNext: () => {
         const q = queueRef.current;
-        if (q.length > 1) loadTrack(nextIndex(q, indexRef.current), true);
+        const selected = q[indexRef.current];
+        if (q.length > 1 && advanceGateRef.current.claim('next', selected ? selected.id : null)) {
+          loadTrack(nextIndex(q, indexRef.current), true);
+        }
       },
       onPrev: () => {
         const q = queueRef.current;
@@ -465,6 +479,7 @@ export function RadioProvider({ children }) {
     const safe = Math.min(Math.max(i, 0), q.length - 1);
     setIndex(safe);
     indexRef.current = safe;
+    advanceGateRef.current.reset(q[safe] ? q[safe].id : null);
     if (!autoplay) return;
     const engine = engineRef.current;
     if (!engine) return;
@@ -498,6 +513,9 @@ export function RadioProvider({ children }) {
   }, [loadTrack]);
 
   const next = useCallback(() => {
+    // Manual Next vs natural ended: one advance per track total.
+    const selected = queueRef.current[indexRef.current];
+    if (selected && !advanceGateRef.current.claim('next', selected.id)) return;
     loadTrack(nextIndex(queueRef.current, indexRef.current), true);
   }, [loadTrack]);
 
@@ -514,32 +532,16 @@ export function RadioProvider({ children }) {
   // last-resort transport). The engine reports audio/SDK/MusicKit
   // state itself; the embed only reports here.
   const handlePlaybackUpdate = useCallback((e) => {
-    const data = e?.data;
-    if (!data || typeof data.isPaused !== 'boolean') return;
-    const nowPlaying = !data.isPaused;
-    const wasPlaying = wasPlayingRef.current;
-    wasPlayingRef.current = nowPlaying;
-    setPlaying(nowPlaying);
-
-    // Keep the bar honest if the listener drives the embed directly:
-    // match the embed's current track to our queue.
-    const uri = data?.track_window?.current_track?.uri;
-    if (typeof uri === 'string') {
-      const found = queueRef.current.findIndex((t) => (t.spotifyUri || t.uri) === uri);
-      if (found >= 0 && found !== indexRef.current) {
-        setIndex(found);
-        indexRef.current = found;
-      }
-    }
-
-    // Natural end of a preview/track while we were playing: advance.
-    const pos = Number(data.position);
-    const dur = Number(data.duration);
-    if (wasPlaying && !nowPlaying && Number.isFinite(pos) && Number.isFinite(dur) && dur > 0 && pos >= dur - 1500) {
-      const q = queueRef.current;
-      if (q.length > 1) loadTrack(nextIndex(q, indexRef.current), true);
-    }
-  }, [loadTrack]);
+    // Report to the engine and nowhere else. This listener used to
+    // setPlaying + advance directly, so a stale/paused embed flipped
+    // the bar's icon and skipped tracks while another transport (or
+    // the /music page player) was the one actually playing. The
+    // engine accepts the update only while the embed candidate is
+    // current and fires the natural end once; the bar paints from
+    // engine onState.
+    const engine = engineRef.current;
+    if (engine) engine.reportSpotifyEmbedState(e && e.data);
+  }, []);
 
   const registerController = useCallback((ctl) => {
     controllerRef.current = ctl;
@@ -809,6 +811,18 @@ export function RadioProvider({ children }) {
     // No source switch: My Music is the /music library, and the
     // library does not need Spotify.
   }, []);
+
+  // On /music the page player is the single source of truth: the
+  // radio pauses and its sheet closes, so two engines never play or
+  // advance over each other and the Spotify preview card cannot sit
+  // stuck over the My Music list. Leaving /music does not auto-
+  // resume — the listener presses play.
+  useEffect(() => {
+    if (pathname !== '/music') return;
+    try { engineRef.current?.pause(); } catch {}
+    setPlaying(false);
+    setExpanded(false);
+  }, [pathname]);
 
   const current = queue[index] || null;
   useEffect(() => {

@@ -39,6 +39,7 @@ import { applyProjectileWrap } from '@/lib/combat/projectile-wraps';
 // faces it — explicit user opt-in, never a recenter.
 import { getCurrentLock, targetFrameFor, lockLook, dampLockLook, lockAimPoint } from '@/lib/combat/target-lock';
 import { dualWieldPose, yodaStaffPose, isYoda } from '@/lib/combat/dual-wield';
+import { attachWeaponToHand } from '@/lib/combat/weapon-grip';
 import { hallPortals } from '@/lib/skyscraper/tower-halls';
 import { companionFormationTarget, companionRenderLengthM, companionKeepOutM, babyModelPath, canonicalCompanionSpecies } from '@/lib/earth2/breeding';
 import { EARTH2_MODEL_BY_SLUG } from '@/lib/earth2/models';
@@ -1267,7 +1268,7 @@ export default function NexusEngine({
                 dragons: dragonsRef.current.map((d) => ({ id: d.id, name: d.name, pos: d.pos, state: d.state })),
                 demogorgons: (dummies || []).map((d) => {
                     const st = demogorgonStateRef.current[d.id];
-                    return { id: d.id, pos: st ? [st.x, d.pos[1], st.z] : d.pos, engaged: !!d.engaged };
+                    return { id: d.id, pos: st ? [st.x, d.pos[1], st.z] : d.pos, engaged: !!d.engaged, heading: st && Number.isFinite(st.heading) ? st.heading : null };
                 }),
             };
         }
@@ -1396,6 +1397,14 @@ export default function NexusEngine({
         // equipped weapon is held, by its proper grip, tips up;
         // every unused weapon stays in the backpack. The drawn
         // weapon swings through the strike arc.
+        // GRIP ATTACH (Merlin, Dec 28 footage: saber/gun floating
+        // beside Thanos's hand): the fixed offset below is only
+        // the FALLBACK for the capsule body / a rig with no hand
+        // bone. When the character model is ready, the grip is
+        // re-parked on the actual right-hand bone AFTER the pose
+        // driver runs (see attachWeaponToHand below the self
+        // update) — a fixed point is never a grip: the arm hangs,
+        // counter-rotates and breathes away from it.
         const strikeAgeS = cv && cv.strikeAt ? (Date.now() - cv.strikeAt) / 1000 : 99;
         const dual = dualWieldPose({
             hand: cv ? cv.strikeHand : 'main',
@@ -1990,7 +1999,7 @@ export default function NexusEngine({
                     // The model's own arm/leg strikes — single
                     // aligned pair, no cheater arms.
                     const isLeg = cvStrike.limb && cvStrike.limb.includes('leg');
-                    selfHandle.update(isLeg ? 'kick' : 'punch', dt, state.clock.elapsedTime, { actionT: strikeAge / 1000, actionDur: 0.32 });
+                    selfHandle.update(isLeg ? 'kick' : 'punch', dt, state.clock.elapsedTime, { actionT: strikeAge / 1000, actionDur: 0.32, weaponSide: 'R' });
                 } else {
                     { const cvM = combatVisualRef ? combatVisualRef.current : null;
                       const strikeAge = cvM && cvM.strikeAt ? (Date.now() - cvM.strikeAt) / 1000 : 99;
@@ -2003,8 +2012,31 @@ export default function NexusEngine({
                         lookYaw: lookRel,
                         lookPitch: camCurrentRef.current.pitch || 0,
                         weaponHeld: !!(cvM && cvM.on && cvM.weaponClass && cvM.weaponClass !== 'unarmed'),
+                        // The primary is held in the MAIN (right)
+                        // hand whatever the roster loadout names
+                        // (Thanos's gauntlet is left), and that arm
+                        // CARRIES it — guard fold, not the relaxed
+                        // hang (Dec 28 floating-weapon footage).
+                        weaponSide: 'R',
+                        weaponCarry: true,
+                        weaponClass: cvM ? cvM.weaponClass : null,
                         recoil: firearm && strikeAge < 0.22 ? Math.sin((strikeAge / 0.22) * Math.PI) : 0,
                       }); }
+                }
+                // GRIP ATTACH: pose is written for this frame —
+                // now park the drawn weapon's grip origin on the
+                // right-hand bone (fist centre), so it rides the
+                // carry, the strike and the recoil exactly. No
+                // hand bone (creature/billboard) = the fixed
+                // fallback offset above stands, honestly.
+                if (drawnWeaponRef.current && drawnWeaponRef.current.visible
+                    && gaitGroupRef.current) {
+                    attachWeaponToHand({
+                        weapon: drawnWeaponRef.current,
+                        parent: gaitGroupRef.current,
+                        modelRoot: selfHost,
+                        side: 'R',
+                    });
                 }
             }
 
@@ -2252,6 +2284,54 @@ export default function NexusEngine({
             if (!g) continue;
             const st = demogorgonStateRef.current[d.id]
                 || (demogorgonStateRef.current[d.id] = { x: d.pos[0], z: d.pos[2], phase: Math.random() * 6.28, attackAt: 0 });
+            if (d.petrified) {
+                // Stone statue (Merlin Dec 28): VISIBLE and
+                // lifeless where it fell — no step, no bob, no
+                // attack, no health bar (gated below). This is
+                // not the ordinary-death hide: the statue stays.
+                g.visible = true;
+                const sp = Array.isArray(d.statuePos) ? d.statuePos : d.pos;
+                st.x = sp[0]; st.z = sp[2];
+                g.position.set(sp[0], sp[1], sp[2]);
+                if (Number.isFinite(d.statueHeading)) g.rotation.y = d.statueHeading;
+                if (!st.stoneApplied) {
+                    st.stoneApplied = true;
+                    st.origMats = [];
+                    g.traverse((n) => {
+                        if (n.isMesh && n.material && n.material.color) {
+                            st.origMats.push({
+                                mat: n.material,
+                                color: n.material.color.getHex(),
+                                emissive: n.material.emissive ? n.material.emissive.getHex() : null,
+                                emissiveIntensity: n.material.emissiveIntensity,
+                                transparent: n.material.transparent,
+                                opacity: n.material.opacity,
+                            });
+                            n.material.color.set('#8a8a92'); // granite statue grey
+                            if (n.material.emissive) n.material.emissive.set('#000000');
+                            n.material.emissiveIntensity = 0;
+                            n.material.transparent = false;
+                            n.material.opacity = 1;
+                            n.material.needsUpdate = true;
+                        }
+                    });
+                }
+                continue;
+            }
+            if (st.stoneApplied) {
+                // Only a host respawn reaches here (gaze schedules
+                // none): restore the living materials.
+                st.stoneApplied = false;
+                for (const o of st.origMats || []) {
+                    o.mat.color.setHex(o.color);
+                    if (o.emissive != null && o.mat.emissive) o.mat.emissive.setHex(o.emissive);
+                    o.mat.emissiveIntensity = o.emissiveIntensity;
+                    o.mat.transparent = o.transparent;
+                    o.mat.opacity = o.opacity;
+                    o.mat.needsUpdate = true;
+                }
+                st.origMats = [];
+            }
             if (d.hp <= 0) {
                 // Dead: hidden, back at post, sentry on respawn.
                 g.visible = false; st.x = d.pos[0]; st.z = d.pos[2];
@@ -2263,7 +2343,7 @@ export default function NexusEngine({
                 state: st, home: d.pos, engaged: !!d.engaged,
                 player: playerPos.current, dt, now,
             });
-            st.x = r.x; st.z = r.z; st.attackAt = r.attackAt;
+            st.x = r.x; st.z = r.z; st.attackAt = r.attackAt; st.heading = r.heading;
             g.position.set(st.x, d.pos[1] + Math.abs(Math.sin(now / 280 + st.phase)) * (r.speed ? 0.09 : 0.015), st.z);
             g.rotation.y = r.heading;
             if (r.attack) vitalsDamage(DEMOGORGON_STRIKE_DAMAGE); // shield first
@@ -2501,9 +2581,9 @@ export default function NexusEngine({
                         ? <primitive object={demogorgonObjects[d.id]} />
                         : <mesh position={[0, 1.2, 0]}>{/* loading silhouette only */}
                             <capsuleGeometry args={[0.35, 1.4, 4, 8]} />
-                            <meshBasicMaterial color="#0b1220" transparent opacity={0.18} depthWrite={false} />
+                            <meshStandardMaterial color={d.petrified ? '#8a8a92' : '#0b1220'} transparent={!d.petrified} opacity={d.petrified ? 1 : 0.18} depthWrite={!!d.petrified} />
                           </mesh>}
-                    {d.hp > 0 && (
+                    {d.hp > 0 && !d.petrified && (
                     <Html position={[0, DEMOGORGON_HEIGHT_M + 0.45 + (deoverlapLabels(dummies.map((x) => ({ id: x.id, y: DEMOGORGON_HEIGHT_M }))).get(d.id) || 0), 0]} center distanceFactor={14} zIndexRange={[85, 0]}>
                         <div style={{ width: 84, pointerEvents: 'none' }}>
                             <div style={{ color: '#ffb3ab', fontSize: 10, fontWeight: 900, letterSpacing: 1, textAlign: 'center', textShadow: '0 0 6px #000' }}>DEMOGORGON{d.engaged ? ' · ENGAGED' : ' · SENTRY'} {Math.ceil(d.hp)}/{d.maxHp}</div>

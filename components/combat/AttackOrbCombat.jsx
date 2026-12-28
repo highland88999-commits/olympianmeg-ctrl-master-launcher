@@ -63,7 +63,9 @@ export default function AttackOrbCombat({
   lock = null,
   onLockTap,
   // Secondary weapon (Merlin, Dec 27 2026): {label:'CHAIN'|'GAZE',
-  // name} when chain/head is active, else null — orb only then.
+  // name, gaze:{remaining,limit,retryInMs,ready,label}|null}
+  // when chain/head is active, else null — orb only then.
+  // Gaze limit Dec 28: 10 uses / rolling 10 min, face shows it.
   secondary = null,
   onSecondaryFire,
   showPill = true,
@@ -250,14 +252,28 @@ export default function AttackOrbCombat({
         <OrbButton
           ariaLabel={secondary.label === 'CHAIN'
             ? 'Secondary fire — throw the Flaming Chain, tap again to pull and burn'
-            : "Secondary fire — Medusa's gaze, petrifies foes in front of you"}
-          accent={secondary.label === 'CHAIN' ? '#ff6a3c' : '#7ee787'}
+            : secondary.gaze && !secondary.gaze.ready
+              ? `Medusa's gaze spent — 10 uses per 10 minutes, next gaze in ${secondary.gaze.label}`
+              : `Secondary fire — Medusa's gaze, petrifies foes in front of you${secondary.gaze ? `, ${secondary.gaze.remaining} of ${secondary.gaze.limit} uses left` : ''}`}
+          accent={secondary.label === 'CHAIN' ? '#ff6a3c'
+            : secondary.gaze && !secondary.gaze.ready ? '#5a5a66' : '#7ee787'}
+          active={secondary.label !== 'CHAIN' && !!(secondary.gaze && secondary.gaze.ready)}
           size={HUD_RIGHT.secondary.size}
           onPointerDown={() => onSecondaryFire && onSecondaryFire()}
           onClick={(e) => e.preventDefault()}
           style={{ position: 'absolute', right: HUD_RIGHT.secondary.right, bottom: HUD_RIGHT.secondary.bottom, zIndex: 30 }}
         >
-          <span style={{ fontSize: 10, letterSpacing: 0.4, whiteSpace: 'nowrap' }}>{secondary.label}</span>
+          {/* GAZE face tells the truth (Merlin Dec 28): uses
+              left '7/10' under the word, the '9:32' cooldown
+              at zero. CHAIN face unchanged. */}
+          <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1.15 }}>
+            <span style={{ fontSize: 10, letterSpacing: 0.4, whiteSpace: 'nowrap' }}>{secondary.label}</span>
+            {secondary.gaze && (
+              <span style={{ fontSize: 9, letterSpacing: 0.4, whiteSpace: 'nowrap', opacity: 0.9 }}>
+                {secondary.gaze.label}
+              </span>
+            )}
+          </span>
         </OrbButton>
       )}
 

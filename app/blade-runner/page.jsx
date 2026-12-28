@@ -37,7 +37,7 @@ import OrbButton from '@/components/world/OrbButton';
 import ControlsCore from '@/components/world/ControlsCore';
 import CharacterDroneSwarm from '@/components/drones/CharacterDroneSwarm'; // drones follow the character in world (Dec 23 2026)
 import BladeRunnerCompass from '@/components/blade-runner/BladeRunnerCompass';
-import { BLADE_RUNNER_WORLD_NAME, CITIES, SPAWN, cityByKey, makeCityBuildings, nearestStation } from '@/lib/blade-runner/world';
+import { BLADE_RUNNER_WORLD_NAME, CITIES, SPAWN, STATIONS, cityByKey, makeCityBuildings, nearestStation } from '@/lib/blade-runner/world';
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import ZombiesHud from '@/components/blade-runner/ZombiesHud';
 import {
@@ -90,6 +90,16 @@ import { fetchMyPlayerState, saveMyPlayerState } from '@/lib/blade-runner/player
 import { texturePath } from '@/lib/textures/catalog';
 import { isOrbTouch } from '@/lib/blade-runner/look';
 import { SPINNER_TOP_SPEED_MPS, spinnerSpawn } from '@/lib/blade-runner/spinner';
+// AIR TAXI (Merlin, Dec 28 2026): tap the spinner to board, then
+// PASSENGER (autopilot ride, simulated route) or DRIVER (fly her
+// yourself). Pure logic: lib/blade-runner/air-taxi.js.
+import {
+  AIR_TAXI_CHOICE_ORBS,
+  canBoardAirTaxi,
+  createTaxiRide,
+  taxiDestination,
+  taxiExitHere,
+} from '@/lib/blade-runner/air-taxi';
 import { buildingBeacons } from '@/lib/blade-runner/interiors';
 import MemoryVaultPanel from '@/components/blade-runner/MemoryVaultPanel';
 import { VAULT_BUILDING_ID, fetchMyVaultCopies, fetchVaultNotifications, fetchVaultOrbs } from '@/lib/blade-runner/memory-vault';
@@ -300,6 +310,14 @@ export default function BladeRunnerPage() {
   const lastSaveRef = useRef(0);
 
   const [mode, setMode] = useState('walk');
+  // AIR TAXI seat state: 'none' | 'choice' (boarded, PASSENGER /
+  // DRIVER orbs up) | 'passenger' (autopilot ride) | 'driver'
+  // (existing flight). The live ride object rides in taxiRef for
+  // the rig; React state only drives the orbs + HUD wording.
+  const [taxiPhase, setTaxiPhase] = useState('none');
+  const [taxiMinimized, setTaxiMinimized] = useState(false);
+  const [taxiDestName, setTaxiDestName] = useState('');
+  const taxiRef = useRef({ ride: null });
   const horse = useHorseMount();
   const dropQueueRef = useRef([]);
   const [region, setRegion] = useState('Teal City');
@@ -397,20 +415,79 @@ export default function BladeRunnerPage() {
     setModeBoth('walk');
   }, [setModeBoth]);
 
+  // AIR TAXI BOARDING (Merlin, Dec 28 2026): boarding her — by
+  // tapping the craft or by the FLY orb calling her to your feet —
+  // no longer takes off at once. Exactly two plain circle orbs
+  // appear, PASSENGER and DRIVER, and the chosen seat flies.
+  const boardTaxi = useCallback(() => {
+    if (!canBoardAirTaxi({
+      mode: modeRef.current,
+      insideBuilding: !!interiorRef.current.buildingId,
+      player: playerRef.current,
+      spinner: spinnerRef.current,
+    })) return false;
+    taxiRef.current.ride = null;
+    setTaxiMinimized(false);
+    setTaxiPhase('choice');
+    return true;
+  }, []);
+
   const summonSpinner = useCallback(() => {
     if (interiorRef.current.buildingId) return; // inside: no spinner
+    if (modeRef.current !== 'walk') return;
     const parked = spinnerSpawn(playerRef.current.x, playerRef.current.z);
     parked.yaw = playerRef.current.yaw;
     // ROOFS (Dec 7): the spinner parks at the walker's feet — on a roof
     // that is the roof height, not street level inside the building.
     parked.y = playerRef.current.y ?? 0;
     spinnerRef.current = parked;
+    boardTaxi(); // at your feet = in range: the seat choice appears
+  }, [boardTaxi]);
+
+  const chooseTaxiSeat = useCallback((seat) => {
+    if (modeRef.current !== 'walk') return;
+    if (seat === 'passenger') {
+      const dest = taxiDestination(STATIONS, spinnerRef.current);
+      const ride = createTaxiRide(spinnerRef.current, dest);
+      if (!ride) return;
+      taxiRef.current.ride = ride;
+      setTaxiDestName(ride.destName);
+      setTaxiPhase('passenger');
+    } else {
+      taxiRef.current.ride = null;
+      setTaxiPhase('driver');
+    }
+    setTaxiMinimized(false);
     setModeBoth('fly');
+  }, [setModeBoth]);
+
+  // Step back out of the choice (still on foot beside her).
+  const exitTaxiChoice = useCallback(() => {
+    taxiRef.current.ride = null;
+    setTaxiMinimized(false);
+    setTaxiPhase('none');
+  }, []);
+
+  // Passenger EXIT orb: land here and get out, wherever she is.
+  const exitTaxiRide = useCallback(() => {
+    if (taxiRef.current.ride) {
+      taxiRef.current.ride = taxiExitHere(taxiRef.current.ride, spinnerRef.current);
+    }
   }, []);
 
   const landSpinner = useCallback(() => {
     inputRef.current.land = true;
   }, []);
+
+  // Landed (either seat): the rig hands the walker back out and
+  // mode returns to 'walk' — clear the seat state with it. The
+  // 'choice' phase is already on foot, so it is left alone.
+  useEffect(() => {
+    if (mode === 'walk' && (taxiPhase === 'passenger' || taxiPhase === 'driver')) {
+      taxiRef.current.ride = null;
+      setTaxiPhase('none');
+    }
+  }, [mode, taxiPhase]);
 
   // THE ORB (Merlin, Dec 6 ~10:48): call the see-through orb
   // spaceship in at the walker's feet — it rises on its own to
@@ -1068,6 +1145,8 @@ export default function BladeRunnerPage() {
     playerRef.current.vy = 0;
     entryCityRef.current = cityKey;
     spinnerRef.current = spinnerSpawn(point.x + 6, point.z);
+    taxiRef.current.ride = null;
+    setTaxiPhase('none');
     orbRef.current = orbSpawn(point.x, point.z);
     setStart({ x: point.x, z: point.z, yaw: point.yaw });
     setEntered(true);
@@ -1098,6 +1177,8 @@ export default function BladeRunnerPage() {
       spinnerRef.current = spinnerSpawn(p.x + 6, p.z);
     }
     orbRef.current = orbSpawn(p.x, p.z);
+    taxiRef.current.ride = null;
+    setTaxiPhase('none');
     endZombiesSession();
     enteredRef.current = true;
     setStart({ x: p.x, z: p.z, yaw: p.yaw });
@@ -1242,12 +1323,21 @@ export default function BladeRunnerPage() {
           boardTrain(cityKey ? { city: cityKey } : station);
         },
         summonSpinner() { summonSpinner(); },
+        boardTaxi() { return boardTaxi(); },
+        chooseTaxiSeat(seat) { chooseTaxiSeat(seat); },
+        exitTaxiRide() { exitTaxiRide(); },
+        get taxi() {
+          return {
+            phase: taxiPhase,
+            ride: taxiRef.current.ride ? { ...taxiRef.current.ride } : null,
+          };
+        },
         landSpinner() { landSpinner(); },
         summonOrb() { summonOrb(); },
         landOrb() { landOrb(); },
       };
     } catch { /* probe hook is best-effort */ }
-  }, [boardTrain, summonSpinner, landSpinner, summonOrb, landOrb, pickerOpen, savedState, startZombiesSession, pressUmbrellaButton, fireZombies, combat]);
+  }, [boardTrain, summonSpinner, boardTaxi, chooseTaxiSeat, exitTaxiRide, taxiPhase, landSpinner, summonOrb, landOrb, pickerOpen, savedState, startZombiesSession, pressUmbrellaButton, fireZombies, combat]);
 
   // --- keyboard -------------------------------------------------------------
   const applyKeys = useCallback(() => {
@@ -1271,6 +1361,7 @@ export default function BladeRunnerPage() {
         applyKeys();
       }
       if (key === 'f' && modeRef.current === 'walk') summonSpinner();
+      else if (key === 'f' && modeRef.current === 'fly' && taxiRef.current.ride) exitTaxiRide();
       else if (key === 'f' && modeRef.current === 'fly') landSpinner();
       if (key === 'o' && modeRef.current === 'walk') summonOrb();
       else if (key === 'o' && modeRef.current === 'orb') landOrb();
@@ -1291,7 +1382,7 @@ export default function BladeRunnerPage() {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
     };
-  }, [applyKeys, summonSpinner, landSpinner, summonOrb, landOrb, boardTrain, getOffTrain, nearStation, pickerOpen, fireZombies, combat]);
+  }, [applyKeys, summonSpinner, exitTaxiRide, landSpinner, summonOrb, landOrb, boardTrain, getOffTrain, nearStation, pickerOpen, fireZombies, combat]);
 
   // --- mouse drag to look (desktop) -----------------------------------------
   // Touch drags go through onLookStart/Move/End below (attached to the
@@ -1388,8 +1479,10 @@ export default function BladeRunnerPage() {
 
   const modeLine = mode === 'train' && hud.trainCity
     ? `Riding the ${hud.trainCity} loop — get off at the station`
-    : mode === 'fly'
-      ? `Flying the spinner — ${hud.altitude} m up, ${hud.speed} km/h (top ${Math.round(SPINNER_TOP_SPEED_MPS * 3.6)} km/h)`
+    : mode === 'fly' && taxiPhase === 'passenger'
+      ? `Air taxi PASSENGER — autopilot to ${taxiDestName || 'the station'} (simulated route), ${hud.altitude} m up, ${hud.speed} km/h; drag to look around, EXIT lands here`
+      : mode === 'fly'
+        ? `Flying the spinner — ${hud.altitude} m up, ${hud.speed} km/h (top ${Math.round(SPINNER_TOP_SPEED_MPS * 3.6)} km/h)`
       : mode === 'orb'
         ? `Riding the orb — ${hud.altitude} m up, ${hud.speed} km/h (top ${Math.round(ORB_TOP_SPEED_MPS * 3.6)} km/h)`
         : `On foot in the rain — ATTACK orb opens combat (${equippedProfile.name || 'street blaster'}); walk to a glowing station ring to ride the train`;
@@ -1466,6 +1559,8 @@ export default function BladeRunnerPage() {
             combatRef={combatRef}
             horseRef={horse.horseRef}
             dropQueueRef={dropQueueRef}
+            taxiRef={taxiRef}
+            onBoardTaxi={boardTaxi}
           />
                 <CharacterDroneSwarm anchorRef={playerRef} />
       </Canvas>
@@ -1691,7 +1786,7 @@ export default function BladeRunnerPage() {
                   : `${modeLine} · WASD or arrows to move · drag to look · Shift to run · F to fly the spinner · O to call the orb · T to board the train · walk into the red Umbrella building for zombies, E to fire`}
               </p>
               <p style={{ margin: '6px 0' }}>
-                FLY orb (right side) calls your flying car; RISE / SINK / LAND ride with you in the air. Train, cities and orb live inside the REALM orb.
+                Tap your air taxi (the spinner) or the FLY orb to board her: PASSENGER rides the autopilot to a station ring (simulated route, drag to look around, EXIT lands where you are), DRIVER flies her yourself with RISE / SINK / LAND. Train, cities and orb live inside the REALM orb.
               </p>
             </>
           )}
@@ -1751,7 +1846,21 @@ export default function BladeRunnerPage() {
               <span style={{ fontSize: 9 }}>FLY</span>
             </OrbButton>
           )}
-          {(mode === 'fly' || mode === 'orb') && (
+          {/* AIR TAXI PASSENGER: the autopilot flies, so RISE/SINK/
+              LAND stand down — one EXIT orb in the LAND spot lands
+              her here and lets you out. */}
+          {mode === 'fly' && taxiPhase === 'passenger' && (
+            <OrbButton
+              ariaLabel="Exit the air taxi — land here and get out"
+              accent={ACCENT}
+              onClick={exitTaxiRide}
+              style={{ position: 'absolute', right: 14, bottom: 24, zIndex: 30 }}
+            >
+              <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>⬇</span>
+              <span style={{ fontSize: 9 }}>EXIT</span>
+            </OrbButton>
+          )}
+          {((mode === 'fly' && taxiPhase !== 'passenger') || mode === 'orb') && (
             <>
               <OrbButton
                 ariaLabel={mode === 'fly' ? 'Climb higher' : 'Climb higher in the orb'}
@@ -1789,6 +1898,69 @@ export default function BladeRunnerPage() {
             </>
           )}
         </>
+      )}
+
+      {/* AIR TAXI SEAT CHOICE (Merlin, Dec 28 2026): boarded — exactly
+          two plain circle orbs, PASSENGER and DRIVER, centre-screen
+          clear of the joystick (bottom-left), ATTACK/FLY (bottom-
+          right) and the top orb row. Small MIN / EXIT orbs sit above
+          the pair: MIN folds the choice to one TAXI orb, EXIT steps
+          back out on foot. Panels stand the choice down with every
+          other control. */}
+      {entered && !pickerOpen && !soulOpen && !packOpen && !vaultPanelOpen && !insideInterior
+        && mode === 'walk' && taxiPhase === 'choice' && (
+        taxiMinimized ? (
+          <OrbButton
+            ariaLabel="Air taxi boarded — show PASSENGER and DRIVER"
+            accent={ACCENT}
+            size={56}
+            onClick={() => setTaxiMinimized(false)}
+            style={{ position: 'absolute', left: 'calc(50% - 28px)', bottom: 'max(190px, 30dvh)', zIndex: 30 }}
+          >
+            <span style={{ fontSize: 10 }}>TAXI</span>
+          </OrbButton>
+        ) : (
+          <>
+            {AIR_TAXI_CHOICE_ORBS.map((orb, i) => (
+              <OrbButton
+                key={orb.id}
+                ariaLabel={orb.id === 'passenger'
+                  ? 'Ride as PASSENGER — autopilot to a station ring, simulated route'
+                  : 'Ride as DRIVER — fly the air taxi yourself'}
+                accent={ACCENT}
+                size={76}
+                onClick={() => chooseTaxiSeat(orb.id)}
+                style={{
+                  position: 'absolute',
+                  left: i === 0 ? 'calc(50% - 86px)' : 'calc(50% + 10px)',
+                  bottom: 'max(190px, 30dvh)',
+                  zIndex: 30,
+                }}
+              >
+                <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>{orb.id === 'passenger' ? '◉' : '▲'}</span>
+                <span style={{ fontSize: 10 }}>{orb.label}</span>
+              </OrbButton>
+            ))}
+            <OrbButton
+              ariaLabel="Minimize the air taxi seat choice"
+              accent={ACCENT}
+              size={44}
+              onClick={() => setTaxiMinimized(true)}
+              style={{ position: 'absolute', left: 'calc(50% - 50px)', bottom: 'calc(max(190px, 30dvh) + 88px)', zIndex: 30 }}
+            >
+              <span style={{ fontSize: 9 }}>MIN</span>
+            </OrbButton>
+            <OrbButton
+              ariaLabel="Exit the air taxi — step back out on foot"
+              accent={ACCENT}
+              size={44}
+              onClick={exitTaxiChoice}
+              style={{ position: 'absolute', left: 'calc(50% + 6px)', bottom: 'calc(max(190px, 30dvh) + 88px)', zIndex: 30 }}
+            >
+              <span style={{ fontSize: 9 }}>EXIT</span>
+            </OrbButton>
+          </>
+        )
       )}
 
       {/* ZOMBIES HUD — status pill, FIRE / EXIT orbs, game over. */}

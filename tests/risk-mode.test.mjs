@@ -13,8 +13,9 @@ import {
   continentTerritories, countryTerritories, clusterTerritories,
   BOARD_CONTINENTS, MAX_TERRITORIES, INTERNATIONAL_TERRITORIES,
   internationalTerritories, internationalAllocation, territoryForCountry,
-  scopeLabel,
+  scopeLabel, fitDistance,
 } from '../lib/risk-mode/board.js';
+import { CANADA, CANADA_PROVINCES } from '../lib/master-world/world.js';
 
 let checks = 0;
 const ok = (cond, msg) => { assert.ok(cond, msg); checks += 1; };
@@ -237,5 +238,61 @@ ok(master.includes('RISK MODE') && master.includes('tooDeep')
 'floating plain orb fades too deep');
 ok(master.includes('/risk-mode?country=') && master.includes('/risk-mode?continent='),
   'orb carries the map clicked');
+
+// Dec 28 2026 phone footage fixes: STATS overlap, stale SQL
+// text, white flag tiles, tiny labels, panels over the board,
+// transparent blue star wrap, board legibility first.
+const supa = readFileSync(
+  new URL('../lib/risk-mode/supabase.js', import.meta.url), 'utf8');
+for (const src of [mode, supa]) {
+  ok(!/green.?light/i.test(src), 'no stale green-light text');
+  ok(!/coming soon/i.test(src), "no 'coming soon'");
+  ok(!/waiting on the Risk Mode SQL|needs the Risk Mode SQL/i.test(src),
+    'no stale SQL-waiting text');
+}
+ok(mode.includes('Cloud PvP is live'), 'cloud PvP stated live');
+ok(mode.includes('var(--olympus-stats-bottom'),
+  'game screen reserves the STATS orb space, no overlap');
+ok(!mode.includes("position: 'absolute'"),
+  'no panel floats over the board');
+for (const needle of ["dockOrb('players', 'PLAYERS')", "dockOrb('info', 'INFO')",
+  "dockOrb('play', 'PLAY')", "dockOrb('log', 'LOG')", 'FIT MAP',
+  'Minimize', 'Expand']) {
+  ok(mode.includes(needle), `minimizable docked panel: ${needle}`);
+}
+for (const needle of ['blueStarWrap', 'transparent blue star',
+  'meshBasicMaterial', 'toneMapped={false}', 'enablePan',
+  'fitDistance', 'badgeBase', 'strokeText']) {
+  ok(board3d.includes(needle), `RiskBoard3D legibility: ${needle}`);
+}
+ok(!board3d.includes('intensity={220}'), 'point light no longer blows flags white');
+// Canada board: the 13 provinces/territories, each one tile.
+const canada = {
+  iso2: 'CA', slug: 'canada', name: 'Canada', flag: CANADA.flag,
+  accent: '#e11d48',
+  admin1: CANADA_PROVINCES.map((prov) => ({
+    name: prov.name, slug: prov.slug,
+    lat: (prov.bounds.latMin + prov.bounds.latMax) / 2,
+    lon: (prov.bounds.lonMin + prov.bounds.lonMax) / 2,
+    outlines: [prov.outline], flag: prov.flag,
+  })),
+};
+const ca = countryTerritories(canada);
+ok(ca.territories.length === 13 && ca.merged === 0,
+  `Canada divided into its 13 tiles (${ca.territories.length})`);
+ok(ca.territories.every((t) => t.flag
+  && existsSync(new URL(`../public${t.flag}`, import.meta.url))),
+  'every Canada tile flag file exists');
+// Camera fit: portrait frames closer than a full-width fit
+// (labels stay readable, pan covers the rest); landscape
+// fits the board; always bounded.
+const portrait = fitDistance(68, 40, 0.46);
+const landscape = fitDistance(68, 40, 2.16);
+ok(portrait > landscape, 'portrait pulls back further than landscape');
+ok(portrait <= 86, `portrait stays readable-close (${portrait.toFixed(1)})`);
+ok(landscape >= 55 && landscape <= 75,
+  `landscape frames Canada (${landscape.toFixed(1)})`);
+ok(fitDistance(68, 40, 0.3) <= 150 && fitDistance(4, 4, 2) >= 34,
+  'fit distance bounded');
 
 console.log(`risk-mode: ${checks} checks passed`);

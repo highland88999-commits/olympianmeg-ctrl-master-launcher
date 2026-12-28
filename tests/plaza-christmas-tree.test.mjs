@@ -55,20 +55,13 @@ describe('plaza Christmas tree placement', () => {
 });
 
 describe('plaza Christmas tree wiring', () => {
-  it('component uses THE Olympus tree builder, gold star, wraps', () => {
-    const src = read('app/skyscraper/components/PlazaChristmasTree.jsx');
-    assert.match(src, /buildChristmasTree\(THREE, \{ topper: 'star' \}\)/);
-    assert.match(src, /buildMistletoe/);
-    assert.match(src, /decor-tree-platform/);
-    assert.match(src, /plazaTreeVisible/);
-    assert.match(src, /PHOTO/);
-    assert.match(src, /toDataURL/);
-  });
-
-  it('Exterior mounts it beside the flame', () => {
+  // Dec 28 2026 earth-swap: the tree is unmounted at this spot;
+  // the hub Earth atop its plinth stands there (tests/plaza-earth).
+  it('Exterior mounts PlazaEarth beside the flame, tree gone', () => {
     const src = read('app/skyscraper/components/Exterior.jsx');
-    assert.match(src, /import PlazaChristmasTree from '\.\/PlazaChristmasTree'/);
-    assert.match(src, /<PlazaChristmasTree \/>/);
+    assert.match(src, /import PlazaEarth from '\.\/PlazaEarth'/);
+    assert.match(src, /<PlazaEarth onActivate=\{onFlameActivate\} \/>/);
+    assert.doesNotMatch(src, /PlazaChristmasTree/);
   });
 
   it('scale is the pinned landmark scale', () => {

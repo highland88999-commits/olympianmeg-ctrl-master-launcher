@@ -48,6 +48,7 @@ import { damageDragonSentinel } from '@/lib/sentinels/dragon-sentinels';
 import { creatureVitalsFor, damageCreature, respawnCreature, tickCreature } from '@/lib/combat/creature-vitals';
 import { applyElementalEffect } from '@/lib/combat/elemental-effects';
 import { engageOnly, disengage } from '@/lib/combat/demogorgon-sentry';
+import { applyGazePetrify, gazeTargetsInCone } from '@/lib/combat/medusa-gaze';
 import { texturePath } from '@/lib/textures/catalog';
 import { toggleViewMode } from '@/lib/world/camera-law';
 import { FLAME_CUTSCENE_FAILSAFE_MS } from '@/lib/skyscraper/eternal-flame-cutscene';
@@ -434,7 +435,7 @@ export default function OmegaTower() {
     // fresh candidate positions per frame for the camera lean.
     const lockFrameFn = () => {
             const es = engineStateRef.current || {};
-            const candidates = dummiesRef.current.map((d) => {
+            const candidates = dummiesRef.current.filter((d) => d.hp > 0 && !d.petrified).map((d) => {
                 const live = (es.demogorgons || []).find((g) => g.id === d.id);
                 return {
                     id: d.id, name: 'Demogorgon',
@@ -517,6 +518,59 @@ export default function OmegaTower() {
                 strikeStepRef.current += 1;
                 combatVisualRef.current = { ...combatVisualRef.current, on: true, weaponClass: 'chain', strikeAt: Date.now(), limb: 'right-hand', strikeHand: 'main', strikeStep: strikeStepRef.current };
                 return { hit: false, damage: 0 };
+            }
+            // Medusa's gaze held/active (Merlin Dec 28): petrify
+            // IS the attack — never the generic strike below.
+            // That fall-through was the footage bug: profile
+            // damage is 0 by law, so the Demogorgon kept its
+            // health bar, got ENGAGED by the 0-damage hit, and
+            // fought on. Now: stone statue where it fell,
+            // lifeless, no health bar, no respawn timer; its
+            // soul goes to the Land of the Dead once.
+            if ((entry && entry.kind === 'medusa-head') || profile.medusa) {
+                const foes = dummiesRef.current.map((d) => {
+                    const live = (es.demogorgons || []).find((g) => g.id === d.id);
+                    return {
+                        ...d,
+                        x: live ? live.pos[0] : d.pos[0],
+                        z: live ? live.pos[2] : d.pos[2],
+                        livePos: live ? live.pos : d.pos,
+                        liveHeading: live && Number.isFinite(live.heading) ? live.heading : null,
+                    };
+                });
+                // Target lock wins the pick inside gaze range,
+                // else the nearest living foe in the 50 m cone.
+                const lockedId = profile.targetLock && profile.targetLock.id;
+                const locked = lockedId
+                    ? foes.find((f) => f.id === lockedId && f.hp > 0 && !f.petrified
+                        && Math.hypot(f.x - es.x, f.z - es.z) <= 50)
+                    : null;
+                const targets = locked ? [locked]
+                    : gazeTargetsInCone(es.x, es.z, es.heading, foes, 1);
+                strikeStepRef.current += 1;
+                combatVisualRef.current = { ...combatVisualRef.current, on: true, weaponClass: 'medusa', strikeAt: Date.now(), limb: 'right-hand', strikeHand: 'main', strikeStep: strikeStepRef.current };
+                if (!targets.length) {
+                    setComboHud('🐍 The gaze finds no living foe in front of you.');
+                    return { hit: false, damage: 0, petrified: false };
+                }
+                const positions = {};
+                for (const t of targets) positions[t.id] = { pos: t.livePos, heading: t.liveHeading };
+                const result = applyGazePetrify(
+                    dummiesRef.current, targets.map((t) => t.id),
+                    { nowMs: Date.now(), positions });
+                if (!result.petrifiedIds.length) {
+                    setComboHud('🐍 The gaze finds no living foe in front of you.');
+                    return { hit: false, damage: 0, petrified: false };
+                }
+                dummiesRef.current = result.list;
+                setDummies(result.list);
+                for (const id of result.petrifiedIds) {
+                    recordSoulArrival({ kind: 'demogorgon', name: 'Demogorgon', origin: 'skyscraper', diedAt: Date.now() });
+                }
+                setComboHud('🐍 Turned to stone — the statue stands lifeless where it fell.');
+                const t0 = targets[0];
+                pushFx({ from: [es.x, es.y + 1.45, es.z], to: [t0.x, (t0.livePos[1] || es.y) + 1.4, t0.z], boom: false, color: '#7ee787' });
+                return { hit: true, damage: 0, killed: true, petrified: true, petrifiedIds: result.petrifiedIds };
             }
             const handling = handlingProfile(entry, walkerPick);
             const builtin = handling.builtin || builtinWeaponFor(walkerPick);
