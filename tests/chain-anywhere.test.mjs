@@ -40,7 +40,7 @@ test('one ChainFx: both worlds render the shared effect, no local copy', () => {
     const src = read(rel);
     assert.ok(src.includes("import { ChainFx } from '@/components/chain/ChainFx'"), `${rel} imports the shared effect`);
     assert.ok(!src.includes('function ChainFx('), `${rel} keeps no local ChainFx`);
-    assert.ok(src.includes('<ChainFx chainFx={chainFx} reduced={reduced} />'), `${rel} renders it`);
+    assert.ok(src.includes('<ChainFx chainFx={chainFx} reduced={reduced} getOrigin={() => freeHandChainOrigin(playerRef.current)} />'), `${rel} renders it from the free hand`);
   }
   // Hades' plain orange links and flame spheres are gone.
   const hades = read('app/nether-realm/world3d.js');
@@ -62,7 +62,7 @@ test('one throw hook: both worlds + Hell throw through it', () => {
     assert.ok(src.includes('useChainThrow({'), `${rel} throws through the shared hook`);
     assert.ok(src.includes('onChainHits'), `${rel} keeps its own aftermath`);
   }
-  assert.ok(read('app/hell/page.jsx').includes('<ChainFx chainFx={chainFx} reduced={reduced} />'), 'Hell mounts the effect in its Canvas');
+  assert.ok(read('app/hell/page.jsx').includes('<ChainFx chainFx={chainFx} reduced={reduced} getOrigin={() => freeHandChainOrigin(playerRef.current)} />'), 'Hell mounts the effect in its Canvas');
 });
 
 test('earn gate: the only grant is the victory; the rest are mirrors', () => {

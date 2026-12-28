@@ -55,6 +55,7 @@ import {
 } from '@/lib/ghost-rider/battle';
 import { createSeededRng } from '@/lib/ghost-rider/receipt';
 import {
+  CHAIN_BURN_MESSAGE_MS,
   chainStatus,
   createChainItem,
   incinerationRecordFor,
@@ -121,10 +122,10 @@ export default function GhostRiderPage() {
   // { text, tone }).
   const [notice, setNotice] = useState(null);
   const noticeTimerRef = useRef(null);
-  const showNotice = useCallback((text, tone = 'info') => {
-    setNotice({ text, tone });
+  const showNotice = useCallback((text, tone = 'info', durationMs = 6000) => {
+    setNotice({ text, tone, durationMs });
     if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
-    noticeTimerRef.current = setTimeout(() => setNotice(null), 6000);
+    noticeTimerRef.current = setTimeout(() => setNotice(null), durationMs);
   }, []);
 
   // --- the Rider: talk, then battle --------------------------------------
@@ -176,7 +177,7 @@ export default function GhostRiderPage() {
 
   useEffect(() => {
     if (!notice) return undefined;
-    const t = setTimeout(() => setNotice(null), 6000);
+    const t = setTimeout(() => setNotice(null), notice.durationMs || 6000);
     return () => clearTimeout(t);
   }, [notice]);
 
@@ -427,7 +428,7 @@ export default function GhostRiderPage() {
       if (!s.created_at || new Date(s.created_at).getTime() < sessionStartRef.current) continue;
       handledIncinerationIdsRef.current.add(s.id);
       try { setLakeLanding(window.localStorage); } catch { /* the travel still happens */ }
-      showNotice(`🔥 ${s.chainer_name || 'The chain'} burned you to ash — you wake in the Lake of Fire.`, 'bad');
+      showNotice(`🔥 ${s.chainer_name || 'The chain'} burned you to ash — you wake in the Lake of Fire.`, 'bad', CHAIN_BURN_MESSAGE_MS);
       travel('/hell', 'the Lake of Fire');
     }
   }, [incinerations, user, showNotice, travel]);
@@ -593,6 +594,7 @@ export default function GhostRiderPage() {
             ? `🔥 The chain takes ${userNames[0]} — they burn to ash and wake in the Lake of Fire.`
             : `🔥 The chain takes ${found.length} souls — they burn to ash and wake in the Lake of Fire.`),
         'good',
+        CHAIN_BURN_MESSAGE_MS,
       );
     } catch {
       const interims = records.map((record, i) => sanitizeIncineration({
@@ -615,6 +617,7 @@ export default function GhostRiderPage() {
             ? `🔥 The chain takes ${userNames[0]} — they burn to ash. The burn is recorded on this device until the Ghost Rider service is live.`
             : `🔥 The chain takes ${found.length} souls — they burn to ash. The burns are recorded on this device until the Ghost Rider service is live.`),
         'good',
+        CHAIN_BURN_MESSAGE_MS,
       );
     }
     await fetchIncinerations();

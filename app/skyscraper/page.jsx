@@ -22,6 +22,7 @@ import { BACKPACK_AD_OPT_IN_KEY, backpackAdsOptedIn } from '@/lib/billboards/ad-
 import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
 import { useCombatMode, combatHudProps } from '@/components/combat/useCombatMode';
 import { useChainThrow } from '@/components/chain/useChainThrow';
+import { CHAIN_BURN_MESSAGE_MS } from '@/lib/ghost-rider/chain';
 import { registerTargetProvider } from '@/lib/combat/target-lock';
 import { nextCombo, builtinWeaponFor, isBuiltinStrike, builtinStrikeDamage, handlingProfile } from '@/lib/combat/martial-arts';
 import { freeHandFor, staffCombatFormFor } from '@/lib/combat/dual-wield';
@@ -380,6 +381,17 @@ export default function OmegaTower() {
     const strikeStepRef = useRef(0);
     const comboRef = useRef({ streak: 0, lastHitAt: 0 });
     const [comboHud, setComboHud] = useState(null);
+    const comboHudTimerRef = useRef(null);
+    // Burn kill message: shows a couple of seconds, then clears
+    // itself (Merlin, Dec 28) — CHAIN_BURN_MESSAGE_MS, and only
+    // clears if it is still the burn line showing.
+    const showChainBurnHud = (text) => {
+        setComboHud(text);
+        if (comboHudTimerRef.current) clearTimeout(comboHudTimerRef.current);
+        comboHudTimerRef.current = setTimeout(() => {
+            setComboHud((cur) => (cur === text ? null : cur));
+        }, CHAIN_BURN_MESSAGE_MS);
+    };
     // Training creatures are actual Hawkins Demogorgons (Merlin
     // Dec 21), creature-law pools, respawn 20 s after death.
     // Sentry law: idle at post unless the user engages THAT one;
@@ -483,7 +495,7 @@ export default function OmegaTower() {
             const ids = found.map((f) => f.target.id).filter(Boolean);
             if (!ids.length) return;
             recordSoulArrival({ kind: 'demogorgon', name: 'Demogorgon', origin: 'skyscraper', diedAt: Date.now() });
-            setComboHud('🔥 The chain burns it to ash — Lake of Fire.');
+            showChainBurnHud('🔥 The chain burns it to ash — Lake of Fire.');
             setDummies((prev) => prev.map((d) => (ids.includes(d.id)
                 ? { ...d, hp: 0, shield: 0, dead: true, engaged: false }
                 : d)));
@@ -516,7 +528,11 @@ export default function OmegaTower() {
                     else if (res.reason === 'no-chain') setComboHud('🔥 You do not hold the Flaming Chain — beat the Rider first.');
                 });
                 strikeStepRef.current += 1;
-                combatVisualRef.current = { ...combatVisualRef.current, on: true, weaponClass: 'chain', strikeAt: Date.now(), limb: 'right-hand', strikeHand: 'main', strikeStep: strikeStepRef.current };
+                // Free-hand deployment (Merlin, Dec 28): the chain
+                // leaves the LEFT hand; the primary weapon class /
+                // right hand are untouched (no chain model parked
+                // in the main hand).
+                combatVisualRef.current = { ...combatVisualRef.current, strikeAt: Date.now(), limb: 'left-hand', strikeHand: 'off', strikeStep: strikeStepRef.current };
                 return { hit: false, damage: 0 };
             }
             // Medusa's gaze held/active (Merlin Dec 28): petrify

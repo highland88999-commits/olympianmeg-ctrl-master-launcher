@@ -58,6 +58,7 @@ import { strike, BLADE, BOW, aimYawFromWalker } from '@/app/middle-earth/orcs';
 import { addFlamingChainItem, addItem, addMedusaHeadItem, countItem, equippedDamageForSlot, equippedWeaponEntry, removeItem } from '@/lib/backpack/backpack';
 import { MARS_MINE_MATERIAL_IDS, materialItemFor } from '@/lib/economy/materials';
 import {
+  CHAIN_BURN_MESSAGE_MS,
   CHAIN_RANGE_M,
   chainStatus,
   chainUsable,
@@ -171,10 +172,10 @@ export default function NetherRealmPage() {
   const presenceRef = useRef(null);
   const pack = useBackpack();
 
-  const showNotice = useCallback((text) => {
+  const showNotice = useCallback((text, durationMs = 5000) => {
     setNotice(text);
     if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
-    noticeTimerRef.current = setTimeout(() => setNotice(''), 5000);
+    noticeTimerRef.current = setTimeout(() => setNotice(''), durationMs);
   }, []);
 
   const getToken = useCallback(async () => {
@@ -483,7 +484,7 @@ export default function NetherRealmPage() {
         // by handledIncinerationIdsRef, once per incineration.
         recordSoulArrival({ kind: 'user', origin: 'nether-realm', diedAt: Date.now() });
         setLakeLanding(window.localStorage);
-        showNotice(`🔥 ${s.chainer_name} burned you to ash with the flaming chain — you wake in the Lake of Fire.`);
+        showNotice(`🔥 ${s.chainer_name} burned you to ash with the flaming chain — you wake in the Lake of Fire.`, CHAIN_BURN_MESSAGE_MS);
         travel('/hell', 'the Lake of Fire');
       }
     } catch { /* API unreachable — no one is moved by a record the server never saw */ }
@@ -981,13 +982,13 @@ export default function NetherRealmPage() {
       if (!res.ok) throw new Error(`incinerations-${res.status}`);
       showNotice(hits.length === 1
         ? `🔥 ${names[0]} burns to ash — the chain sends them to the Lake of Fire.`
-        : `🔥 ${names.join(', ')} burn to ash — the chain sends them to the Lake of Fire.`);
+        : `🔥 ${names.join(', ')} burn to ash — the chain sends them to the Lake of Fire.`, CHAIN_BURN_MESSAGE_MS);
     } catch {
       const interims = records.map((record, i) => sanitizeIncineration({ ...record, id: `interim-${hits[i].target.id}-${Date.now()}-${i}`, created_at: new Date().toISOString() })).filter(Boolean);
       if (interims.length > 0) saveInterimIncinerations([...loadInterimIncinerations(), ...interims]);
       showNotice(hits.length === 1
         ? `🔥 ${names[0]} burns to ash — the burn stands on this device until the Ghost Rider service is live.`
-        : `🔥 ${names.join(', ')} burn to ash — the burns stand on this device until the Ghost Rider service is live.`);
+        : `🔥 ${names.join(', ')} burn to ash — the burns stand on this device until the Ghost Rider service is live.`, CHAIN_BURN_MESSAGE_MS);
     }
 
   }, [getToken, showNotice, loadInterimIncinerations, saveInterimIncinerations]);

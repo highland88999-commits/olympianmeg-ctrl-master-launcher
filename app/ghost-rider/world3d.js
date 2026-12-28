@@ -38,6 +38,7 @@ import { getParticleTexture } from '@/lib/particles/sprites';
 import { useHotMetalTexture, makeHotMetalMaterial, scrollHotMetal } from '@/lib/textures/hot-metal';
 import { useFireTexture, makeChainFlameMaterial, scrollFire, flameRisePose } from '@/lib/textures/fire';
 import { ChainFx } from '@/components/chain/ChainFx';
+import { freeHandChainOrigin } from '@/lib/ghost-rider/chain';
 import {
   DAMNED_FIELD,
   PORTALS,
@@ -1053,7 +1054,7 @@ export function GhostRiderScene({ playerRef, inputRef, onPortal, onRegion, reduc
       <AntiLifePortalDisc />
       <Torches reduced={reduced} />
       <Embers reduced={reduced} />
-      <ChainFx chainFx={chainFx} reduced={reduced} />
+      <ChainFx chainFx={chainFx} reduced={reduced} getOrigin={() => freeHandChainOrigin(playerRef.current)} />
       <CameraRig
         playerRef={playerRef}
         inputRef={inputRef}

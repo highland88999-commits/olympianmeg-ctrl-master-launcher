@@ -31,7 +31,7 @@ import {
   writePendingReconcile,
 } from '@/lib/afterlife/souls';
 import { FORGE_AETHER_DAILY_CAP, forgeRateText } from '@/lib/afterlife/forge';
-import { LAKE_RESPAWN, consumeLakeLanding } from '@/lib/ghost-rider/chain';
+import { CHAIN_BURN_MESSAGE_MS, LAKE_RESPAWN, consumeLakeLanding, freeHandChainOrigin } from '@/lib/ghost-rider/chain';
 import { FERRY_FARE_GOLD, ferryLanding } from '@/lib/afterlife/ferry';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): bespoke stick deleted
@@ -126,6 +126,7 @@ export default function HellPage() {
         ? '🔥 The chain takes a shade — ash on the wind. It rejoins the Lake of Fire.'
         : `🔥 The chain takes ${found.length} shades — ash on the wind. They rejoin the Lake of Fire.`,
       tone: 'good',
+      durationMs: CHAIN_BURN_MESSAGE_MS,
     });
   }, []);
   const { chainFx, wrapped, throwChain, pullChain } = useChainThrow({
@@ -204,7 +205,7 @@ export default function HellPage() {
 
   useEffect(() => {
     if (!notice) return undefined;
-    const t = setTimeout(() => setNotice(null), 6000);
+    const t = setTimeout(() => setNotice(null), notice.durationMs || 6000);
     return () => clearTimeout(t);
   }, [notice]);
 
@@ -224,7 +225,7 @@ export default function HellPage() {
         playerRef.current.z = LAKE_RESPAWN.z;
         playerRef.current.yaw = LAKE_RESPAWN.yaw;
         setRegion('The Lake of Fire');
-        setNotice({ text: '🔥 The chain burned you to ash — you wake in the Lake of Fire. Find your way out.', tone: 'bad' });
+        setNotice({ text: '🔥 The chain burned you to ash — you wake in the Lake of Fire. Find your way out.', tone: 'bad', durationMs: CHAIN_BURN_MESSAGE_MS });
       }
     } catch { /* the Descent stands */ }
     recordRealmVisit('hell');
@@ -565,7 +566,7 @@ export default function HellPage() {
             onGuideBroken={onGuideBroken}
             onDelivered={onDelivered}
           />
-          <ChainFx chainFx={chainFx} reduced={reduced} />
+          <ChainFx chainFx={chainFx} reduced={reduced} getOrigin={() => freeHandChainOrigin(playerRef.current)} />
                 <CharacterDroneSwarm anchorRef={playerRef} />
       </Canvas>
       </div>

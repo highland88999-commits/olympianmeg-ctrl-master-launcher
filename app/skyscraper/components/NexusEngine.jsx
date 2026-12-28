@@ -39,7 +39,8 @@ import { applyProjectileWrap } from '@/lib/combat/projectile-wraps';
 // faces it — explicit user opt-in, never a recenter.
 import { getCurrentLock, targetFrameFor, lockLook, dampLockLook, lockAimPoint } from '@/lib/combat/target-lock';
 import { dualWieldPose, yodaStaffPose, isYoda } from '@/lib/combat/dual-wield';
-import { attachWeaponToHand } from '@/lib/combat/weapon-grip';
+import { attachWeaponToHand, handWorldPosition } from '@/lib/combat/weapon-grip';
+import { freeHandChainOrigin } from '@/lib/ghost-rider/chain';
 import { hallPortals } from '@/lib/skyscraper/tower-halls';
 import { companionFormationTarget, companionRenderLengthM, companionKeepOutM, babyModelPath, canonicalCompanionSpecies } from '@/lib/earth2/breeding';
 import { EARTH2_MODEL_BY_SLUG } from '@/lib/earth2/models';
@@ -541,6 +542,13 @@ export default function NexusEngine({
     const stowedWeaponRef = useRef();
     const drawnWeaponRef = useRef();
     const offhandWeaponRef = useRef();
+    // Chain deployment point (Merlin, Dec 28): the attached FREE
+    // (left) hand bone, refreshed after posing each frame, in
+    // ChainFx parent space (its group sits at y -478.3). Primary
+    // weapon stays in the right hand.
+    const chainOriginRef = useRef(null);
+    const chainHandVecRef = useRef(null);
+    if (!chainHandVecRef.current) chainHandVecRef.current = new THREE.Vector3();
     const staffRef = useRef();
     const trailRefs = useRef([]);
     const trailHistoryRef = useRef([]);
@@ -1981,6 +1989,7 @@ export default function NexusEngine({
             // is ready, back instantly if the pick clears or the
             // load failed.
             const selfHandle = embRef.current.handleFor('self');
+            chainOriginRef.current = null; // re-read from the posed free hand below, else fallback
             if (nativeAvatarRef.current) {
                 nativeAvatarRef.current.visible = !(selfHandle && selfHandle.isReady());
             }
@@ -2038,6 +2047,27 @@ export default function NexusEngine({
                         side: 'R',
                     });
                 }
+                // CHAIN FROM THE FREE HAND (Merlin, Dec 28): same
+                // posed frame, opposite hand — read the LEFT hand
+                // bone's fist centre so ChainFx deploys from the
+                // attached free hand/arm while the primary stays
+                // in the right. No hand bone = capsule fallback
+                // below stands.
+                const handPos = handWorldPosition({
+                    modelRoot: selfHost, side: 'L', out: chainHandVecRef.current,
+                });
+                chainOriginRef.current = handPos
+                    ? { x: handPos.x, y: handPos.y + 478.3, z: handPos.z, side: 'L', originKind: 'free-hand-bone' }
+                    : null;
+            }
+            if (!chainOriginRef.current) {
+                // Capsule / no-bone fallback: the free-hand offset
+                // from the walker (left side, hand height) — still
+                // never chest/centre.
+                const fb = freeHandChainOrigin({
+                    x: playerPos.current.x, z: playerPos.current.z, yaw: headingRef.current,
+                });
+                chainOriginRef.current = { x: fb.x, y: fb.y, z: fb.z, side: 'L', originKind: 'free-hand' };
             }
 
             // Companions JOIN formation: side/back slots, never
@@ -2628,7 +2658,7 @@ export default function NexusEngine({
                 effect's own y rides on the -478.3 ground. */}
             {chainFx && (
                 <group position={[0, -478.3, 0]}>
-                    <ChainFx chainFx={chainFx} reduced={false} />
+                    <ChainFx chainFx={chainFx} reduced={false} getOrigin={() => chainOriginRef.current} />
                 </group>
             )}
             {/* Thanos snap dust bursts */}

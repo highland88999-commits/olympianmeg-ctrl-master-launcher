@@ -36,9 +36,16 @@
 // fallback — a chain never renders blank or black while a texture
 // is in flight.
 //
-// Props: { chainFx, reduced } — chainFx is the throw payload
-// { from: {x,z}, to: {x,z}, targets: [{x,z}], distanceM, plan,
-// atMs, phase }. `reduced` halves the ash motes (and sparks).
+// Props: { chainFx, reduced, getOrigin } — chainFx is the throw
+// payload { from: {x,y,z,side:'L'}, to, targets, distanceM,
+// plan, atMs, phase }. `from` is the FREE (left) hand — the
+// primary stays in the right (Merlin, Dec 28). getOrigin, when
+// the host passes it, returns the LIVE free-hand position in
+// this component's parent space (the character's left-hand
+// bone, read after posing) and the line re-anchors to it every
+// frame: deployed from the attached hand/arm, attached while
+// wrapped, retracting back to that hand — never chest/centre.
+// `reduced` halves the ash motes (and sparks).
 
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
@@ -55,7 +62,7 @@ const COIL_RADIUS_TIGHT = 0.58;
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 
-export function ChainFx({ chainFx, reduced }) {
+export function ChainFx({ chainFx, reduced, getOrigin }) {
   const startRef = useRef(null);
   const burstLightRef = useRef(null);
   const groupRef = useRef(null);
@@ -114,6 +121,7 @@ export function ChainFx({ chainFx, reduced }) {
         const f = plan.linkCount === 1 ? 1 : i / (plan.linkCount - 1);
         extendLinks.push({
           flat: extendIdx,
+          f,
           x: from.x + dx * f,
           y: 1.4 + Math.sin(f * Math.PI) * arc,
           z: from.z + dz * f,
@@ -193,6 +201,33 @@ export function ChainFx({ chainFx, reduced }) {
       const compressS = plan.compressMs / 1000;
       const burnS = plan.burnTipMs / 1000;
       const retractS = plan.retractMs / 1000;
+
+      // ATTACHED ORIGIN: re-anchor the line to the live free
+      // hand every frame (bone via getOrigin, else the payload's
+      // free-hand from). Link 0 sits ON the hand; the far end
+      // meets the coil at hand-to-target height.
+      let origin = null;
+      if (typeof getOrigin === 'function') {
+        try { origin = getOrigin(); } catch { origin = null; }
+      }
+      if (!origin || !Number.isFinite(origin.x) || !Number.isFinite(origin.z)) origin = from;
+      const oy = Number.isFinite(origin.y) ? origin.y : 1.05;
+      const odx = to.x - origin.x;
+      const odz = to.z - origin.z;
+      const odist = Math.hypot(odx, odz);
+      const oyaw = Math.atan2(odx, odz);
+      const oarc = Math.min(1.2, odist * 0.02);
+      chain.extendLinks.forEach((l, i) => {
+        const m = extendRefs.current[l.flat];
+        if (!m) return;
+        m.position.set(
+          origin.x + odx * l.f,
+          oy + (1.15 - oy) * l.f + Math.sin(l.f * Math.PI) * oarc,
+          origin.z + odz * l.f,
+        );
+        if (i % 2 === 0) m.rotation.set(0, oyaw, Math.PI / 2);
+        else m.rotation.set(Math.PI / 2, oyaw, Math.PI / 2);
+      });
 
       if (!burning) {
         // FIRE: extend progressively player → target, wind the

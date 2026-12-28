@@ -18,6 +18,7 @@ import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { getParticleTexture } from '@/lib/particles/sprites';
 import { ChainFx } from '@/components/chain/ChainFx';
+import { freeHandChainOrigin } from '@/lib/ghost-rider/chain';
 import {
   DESCENT_PORTAL,
   GATES,
@@ -1624,7 +1625,7 @@ export function NetherRealmScene({playerRef, inputRef, onPortal, onLava, onRegio
       {headHeld && (
         <HeadViewModel headState={headState || 'idle'} firingAtMs={firingAtMs} playerRef={playerRef} reduced={reduced} />
       )}
-      <ChainFx chainFx={chainFx} reduced={reduced} />
+      <ChainFx chainFx={chainFx} reduced={reduced} getOrigin={() => freeHandChainOrigin(playerRef.current)} />
       <CameraRig
         playerRef={playerRef}
         inputRef={inputRef}

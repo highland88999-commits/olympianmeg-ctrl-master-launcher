@@ -72,12 +72,13 @@ import {
   chainThrowPlan,
   chainUsable,
   findChainTargets,
+  freeHandChainOrigin,
 } from '@/lib/ghost-rider/chain';
 
 /** Fallback burn-effect lifetime when a payload carries no plan. */
 export const CHAIN_FX_MS = 3500;
 
-export function useChainThrow({ getPlayer, getFoes, getDamned, onHits } = {}) {
+export function useChainThrow({ getPlayer, getFoes, getDamned, onHits, getChainOrigin } = {}) {
   const [chainFx, setChainFx] = useState(null);
   const [wrapped, setWrapped] = useState(null);
   const timerRef = useRef(null);
@@ -121,8 +122,28 @@ export function useChainThrow({ getPlayer, getFoes, getDamned, onHits } = {}) {
     const first = hits[0];
     const distanceM = first.distanceM;
     const plan = chainThrowPlan(distanceM);
+    // DEPLOY FROM THE FREE HAND (Merlin, Dec 28): primary stays
+    // in the main (right) hand; the chain leaves the attached
+    // free (left) hand/arm — never the chest/centre. A host
+    // with the character model passes getChainOrigin (live
+    // left-hand bone); otherwise the free-hand offset from the
+    // walker stands. ChainFx re-reads its live getOrigin every
+    // frame, so the line stays attached while wrapped.
+    let origin = null;
+    if (typeof getChainOrigin === 'function') {
+      try { origin = getChainOrigin(); } catch { origin = null; }
+    }
+    if (!origin || !Number.isFinite(origin.x) || !Number.isFinite(origin.z)) {
+      origin = freeHandChainOrigin(p);
+    }
     const payload = {
-      from: { x: p.x, z: p.z },
+      from: {
+        x: origin.x,
+        y: Number.isFinite(origin.y) ? origin.y : 1.05,
+        z: origin.z,
+        side: 'L',
+        originKind: 'free-hand',
+      },
       to: { x: first.target.x, z: first.target.z },
       targets: hits.map((h) => ({ x: h.target.x, z: h.target.z })),
       distanceM,
@@ -139,7 +160,7 @@ export function useChainThrow({ getPlayer, getFoes, getDamned, onHits } = {}) {
     setWrapped(wrap);
     setChainFx(payload);
     return { ok: true, reason: 'thrown', hits, wrapped: true, distanceM, plan };
-  }, [getPlayer, getFoes, getDamned]);
+  }, [getPlayer, getFoes, getDamned, getChainOrigin]);
 
   const pullChain = useCallback(async () => {
     const wrap = wrappedRef.current;
