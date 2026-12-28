@@ -45,6 +45,7 @@ import { applyProjectileWrap } from '@/lib/combat/projectile-wraps';
 import { getCurrentLock, targetFrameFor, lockLook, dampLockLook, lockAimPoint } from '@/lib/combat/target-lock';
 import { dualWieldPose, yodaStaffPose, isYoda } from '@/lib/combat/dual-wield';
 import { attachWeaponToHand, handWorldPosition } from '@/lib/combat/weapon-grip';
+import { isProjectileClass, recoilEnvelope } from '@/lib/combat/weapon-fire';
 import { swordOperatorPose } from '@/lib/combat/sword-operator';
 import { tameTripoMaterials } from '@/lib/characters/tame-materials';
 import { freeHandChainOrigin } from '@/lib/ghost-rider/chain';
@@ -466,9 +467,14 @@ function WeaponModel({ drawn = false }) {
                 <mesh position={[0, 0.08, -0.32]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.045, 0.06, 0.22, 12]} /><meshStandardMaterial color="#7dd3fc" emissive="#38bdf8" emissiveIntensity={drawn ? 1.4 : 0.5} /></mesh>
                 <mesh position={[0, -0.12, 0.12]} rotation={[0.45, 0, 0]}><boxGeometry args={[0.07, 0.24, 0.09]} /><meshStandardMaterial color="#161c23" metalness={0.6} roughness={0.5} /></mesh>
             </group>
-            <group name="bow">
+            {/* Bow (Dec 28 barrel/bow direction): limbs vertical,
+                belly bulging FORWARD (-Z, where the arrow flies),
+                string joining the limb tips behind the grip. Was
+                bulging sideways (-X) with the string floating at
+                x=+0.42, disconnected from both tips. */}
+            <group name="bow" rotation={[0, -Math.PI / 2, 0]}>
                 <mesh rotation={[0, 0, Math.PI / 2]}><torusGeometry args={[0.42, 0.028, 8, 24, Math.PI]} /><meshStandardMaterial color="#5b3a1e" roughness={0.7} /></mesh>
-                <mesh position={[0.42, 0, 0]}><cylinderGeometry args={[0.006, 0.006, 0.84, 6]} /><meshBasicMaterial color="#e8e2d0" /></mesh>
+                <mesh position={[0, 0, 0]}><cylinderGeometry args={[0.006, 0.006, 0.84, 6]} /><meshBasicMaterial color="#e8e2d0" /></mesh>
             </group>
             <group name="staff">
                 <mesh position={[0, 0, 0]}><cylinderGeometry args={[0.028, 0.034, 1.5, 10]} /><meshStandardMaterial color="#6b4a2a" roughness={0.85} /></mesh>
@@ -2228,10 +2234,11 @@ export default function NexusEngine({
                 // forward, backpack to camera, whole arc + landing.
                 const cvStrike = combatVisualRef ? combatVisualRef.current : null;
                 const strikeAge = cvStrike && cvStrike.strikeAt ? Date.now() - cvStrike.strikeAt : 1e9;
-                // Firearms recoil, they do not punch (Dec 26: arm/gun
-                // move only in recoil) — gun strikes take the
-                // walk/idle + recoil path below.
-                const gunStrike = cvStrike && (cvStrike.weaponClass === 'firearm' || cvStrike.weaponClass === 'native');
+                // Projectile weapons recoil, they do not punch
+                // (Dec 26 arm/gun; Dec 28: ALL projectile classes
+                // — firearm, native, bow, staff, portal, thrown
+                // spear — take the walk/idle + recoil-up path).
+                const gunStrike = cvStrike && isProjectileClass(cvStrike.weaponClass);
                 const swordGuarding = !!(cvStrike && cvStrike.on && aimingRef.current);
                 const swordOpNow = (strikeAge < 460 || swordGuarding)
                     ? swordOperatorPose({
@@ -2258,7 +2265,7 @@ export default function NexusEngine({
                 } else {
                     { const cvM = combatVisualRef ? combatVisualRef.current : null;
                       const strikeAge = cvM && cvM.strikeAt ? (Date.now() - cvM.strikeAt) / 1000 : 99;
-                      const firearm = cvM && (cvM.weaponClass === 'firearm' || cvM.weaponClass === 'native');
+                      const firearm = cvM && isProjectileClass(cvM.weaponClass);
                       let lookRel = camCurrentRef.current.yaw - headingRef.current;
                       lookRel = Math.atan2(Math.sin(lookRel), Math.cos(lookRel));
                       selfHandle.update(hopRef.current.y > 0.05 ? 'idle' : selfMoving ? 'walk' : 'idle', dt, state.clock.elapsedTime, {
@@ -2275,7 +2282,7 @@ export default function NexusEngine({
                         weaponSide: 'R',
                         weaponCarry: true,
                         weaponClass: cvM ? cvM.weaponClass : null,
-                        recoil: firearm && strikeAge < 0.22 ? Math.sin((strikeAge / 0.22) * Math.PI) : 0,
+                        recoil: firearm ? recoilEnvelope(strikeAge) : 0,
                       }); }
                 }
                 // GRIP ATTACH: pose is written for this frame —

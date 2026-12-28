@@ -44,6 +44,7 @@ import { isSwordClass, swordFormFor } from '@/lib/combat/sword-forms';
 import { weaponClassFor, weaponFormFor } from '@/lib/combat/weapon-forms';
 import { offhandEntryFor, strikeHandFor } from '@/lib/combat/dual-wield';
 import { reportContactHole } from '@/lib/combat/contact-holes';
+import { playWeaponSound } from '@/lib/combat/weapon-sound';
 import { forceProfileStamp } from '@/lib/combat/force-abilities';
 import { attunementSummary } from '@/lib/combat/elemental-attunement';
 import {
@@ -521,11 +522,16 @@ c.swingAtMs = now;
       }
     }
 let result = null;
+    // Weapon sound (Merlin, Dec 28 2026: all weapon logic
+    // sound): fire answers for every class, hit answers on a
+    // landed strike — one place, every universal-combat realm.
+    playWeaponSound(fireProfile.weaponClass || c.player.weaponClass, 'fire');
     try {
       result = onFireRef.current ? onFireRef.current(fireProfile, c.aim.aiming, liveEntry) : null;
     } catch { result = null; }
     const hit = result === true || !!(result && result.hit);
     if (hit) {
+      playWeaponSound(fireProfile.weaponClass || c.player.weaponClass, 'hit');
       c.lastHitAt = c.time;
       // Contact hole where the shot landed (Merlin Dec 21): hosts
       // report point/target/health; regen closes body holes.
@@ -564,13 +570,17 @@ let result = null;
       }));
     } catch { /* bus is a courtesy */ }
     c.swingAtMs = Date.now();
+    playWeaponSound(isChain ? 'chain' : 'medusa', 'fire');
     let result = null;
     try {
       result = onSecondaryFireRef.current
         ? onSecondaryFireRef.current(prof, c.aim.aiming, liveSecondary)
         : (onFireRef.current ? onFireRef.current(prof, c.aim.aiming, liveSecondary) : null);
     } catch { result = null; }
-    if (result === true || (result && result.hit)) c.lastHitAt = c.time;
+    if (result === true || (result && result.hit)) {
+      c.lastHitAt = c.time;
+      playWeaponSound(isChain ? 'chain' : 'medusa', 'hit');
+    }
     // Shared statue record: a host that petrified creatures
     // returns statueRows [{creatureKind,name,pos,heading}]
     // and the statues stand across sessions for everyone.
@@ -757,9 +767,11 @@ let result = null;
       const abilityLock = refreshLock();
       if (abilityLock) fireProfile.targetLock = abilityLock;
       let result = null;
+      playWeaponSound(fireProfile.weaponClass || 'saber', 'fire');
       try { result = onFireRef.current(fireProfile, c.aim.aiming, liveEntry); } catch { result = null; }
       if (result === true || (result && result.hit)) {
         c.lastHitAt = c.time;
+        playWeaponSound(fireProfile.weaponClass || 'saber', 'hit');
         if (result && (result.point || result.anchor)) {
           reportContactHole({
             kind: 'body', weaponClass: fireProfile.weaponClass,

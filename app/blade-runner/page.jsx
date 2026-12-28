@@ -255,7 +255,7 @@ export default function BladeRunnerPage() {
       const c = combatRef.current;
       const player = playerRef.current;
       const z = zombiesRef.current;
-      const origin = combatShotOrigin(player);
+      const origin = combatShotOrigin(player, profile.weaponClass);
       const hit = z.session && z.session.phase !== 'ended'
         ? pickFireTarget(z.session.zombies, z.positions, player, {
           rangeM: profile.range,
@@ -267,7 +267,7 @@ export default function BladeRunnerPage() {
         pushCombatEffect(c, {
           weaponClass: profile.weaponClass || 'firearm',
           from: origin,
-          to: combatShotEndpoint(player, profile.hand === 'melee' ? 2.4 : Math.min(profile.range, 24)),
+          to: combatShotEndpoint(player, profile.hand === 'melee' ? 2.4 : Math.min(profile.range, 24), profile.weaponClass),
           hit: false,
           colour: profile.bladeColour,
           bladeLength: profile.bladeLengthM,

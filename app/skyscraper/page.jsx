@@ -26,6 +26,7 @@ import { CHAIN_BURN_MESSAGE_MS } from '@/lib/ghost-rider/chain';
 import { registerTargetProvider } from '@/lib/combat/target-lock';
 import { nextCombo, builtinWeaponFor, isBuiltinStrike, builtinStrikeDamage, handlingProfile } from '@/lib/combat/martial-arts';
 import { freeHandFor, staffCombatFormFor } from '@/lib/combat/dual-wield';
+import { muzzleWorldOrigin, shotEndpoint } from '@/lib/combat/weapon-fire';
 import { useThanosSnap, ThanosSnapOrb } from '@/components/combat/ThanosSnap';
 import { collectSuperSpeed, drainSuperSpeed, superSpeedState, SUPER_SPEED_RESPAWN_MS } from '@/lib/powerups/superspeed';
 import { stepLightcycleRed, formatRedTimer, LIGHTCYCLE_RED_STORAGE_KEY } from '@/lib/skyscraper/lightcycle';
@@ -711,7 +712,13 @@ export default function OmegaTower() {
                 if (dot < 0.55) continue;
                 if (!best || dist < best.dist) best = { d, dist };
             }
-            const from = [es.x + fwd.x * 0.5, es.y + 1.45, es.z + fwd.z * 0.5];
+            // Barrel/bow tip, not chest centre (Dec 28): right-hand
+            // carry + class muzzle offset, heading-true.
+            const muzzle = muzzleWorldOrigin({
+                player: { x: es.x, y: es.y, z: es.z },
+                yaw: es.heading, weaponClass: handling.weaponClass,
+            });
+            const from = [muzzle.x, muzzle.y, muzzle.z];
             // Statue crumble (Merlin, Dec 28): ONLY a player's
             // direct hit — this attack's own target pick
             // landing on the statue, nearer than any living
@@ -778,7 +785,8 @@ export default function OmegaTower() {
                 comboRef.current = nextCombo(comboRef.current, false);
                 setComboHud(null);
                 if (handling.boom || (builtin && builtin.kind === 'ranged')) {
-                    pushFx({ from, to: [es.x + fwd.x * Math.min(rangeM, 24), es.y + 1.45, es.z + fwd.z * Math.min(rangeM, 24)], boom: true, bullet: ['firearm','native'].includes(handling.weaponClass), color: '#ffb35c' });
+                    const miss = shotEndpoint(muzzle, es.heading, 0, Math.min(rangeM, 24));
+                    pushFx({ from, to: [miss.x, miss.y, miss.z], boom: true, bullet: ['firearm','native'].includes(handling.weaponClass), color: '#ffb35c' });
                 }
                 strikeStepRef.current += 1;
                 combatVisualRef.current = { ...combatVisualRef.current, on: true, weaponClass: handling.weaponClass, strikeAt: Date.now(), limb: 'right-hand', strikeHand: profile.strikeHand || 'main', strikeStep: strikeStepRef.current };

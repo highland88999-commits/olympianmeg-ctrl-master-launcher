@@ -17,10 +17,12 @@ import {
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('core: endpoint honours the host forward vector (yaw conventions differ)', () => {
+  // Dec 28 barrel law: the endpoint starts at the muzzle, ~0.9 m
+  // ahead of the walker — direction still honours the host vector.
   const br = combatShotEndpoint({ x: 0, z: 0, y: 0 }, 10, { x: 0, z: -1 });
-  assert.equal(Math.round(br.z), -10);
-  const gta = combatShotEndpoint({ x: 0, z: 0, y: 0 }, 10, { x: 0, z: 1 });
-  assert.equal(Math.round(gta.z), 10);
+  assert.ok(br.z < -10 && br.z > -11.5, `muzzle + 10 m forward, got ${br.z}`);
+  const gta = combatShotEndpoint({ x: 0, z: 0, y: 0, yaw: Math.PI }, 10, { x: 0, z: 1 });
+  assert.ok(gta.z > 10 && gta.z < 11.5, `muzzle + 10 m forward, got ${gta.z}`);
   assert.equal(combatProfile(null).damage, 20);
   assert.equal(vehicleRamDamage(28), 122);
   assert.equal(vehicleRamHits({
