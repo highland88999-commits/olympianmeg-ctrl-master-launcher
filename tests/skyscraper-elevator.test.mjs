@@ -54,11 +54,16 @@ test('ride time scales with span, capped; same floor no ride', () => {
   assert.equal(elevatorRideMs(4, 0), elevatorRideMs(0, 4));
 });
 
-test('arrival poses: ground outside clear of portal ring, interior south of box', () => {
+test('arrival poses: ground at the door clear of ring, ride exit faces portal', () => {
   const g = elevatorArrivalPose(0);
   assert.ok(g.player[1] < -400);
+  // Dec 28 spawn law: ground arrival is at the tower door
+  // facing it, not the far side of the plaza (old z=148).
+  assert.deepEqual(g.player, [0, -478.3, 8]);
+  assert.equal(g.yaw, 0);
   const distToRing = Math.hypot(g.player[0] - 0, g.player[2] - (-4.5));
   assert.ok(distToRing > 8, 'arrival must not re-trigger walk-on entry');
+  assert.ok(g.player[2] > -5, 'south of the tower collision box front face');
   const f = elevatorArrivalPose(3);
   assert.deepEqual(f.player, [0, 0, -8]); // out rear door, facing centre portal
   assert.equal(f.yaw, 0);

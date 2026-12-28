@@ -50,7 +50,7 @@ import { tunnelCapture, tunnelCaptureAllowed, tunnelFrame, tunnelStep } from '@/
 import { tunnelDeckGroundY, collisionAppliesAtY, walkGroundY, tunnelEscapePoint, stepStuckDetector, tunnelCameraClamp } from '@/lib/skyscraper/ramp';
 import { plazaGroundYAt, plazaPlotGroundY } from '@/lib/skyscraper/plaza-ground';
 import { stepPlantedY } from '@/lib/world/ground-plant';
-import { elevatorRideMs, elevatorArrivalPose, pullFactor, PULL_TIMEOUT_MS } from '@/lib/skyscraper/elevator';
+import { elevatorRideMs, elevatorArrivalPose, towerSpawnPose, TOWER_SPAWN, pullFactor, PULL_TIMEOUT_MS } from '@/lib/skyscraper/elevator';
 import { gaitPose, isHeavyCharacter, turnSpeedFactor } from '@/lib/skyscraper/gait';
 import {
     createDragonSentinels, activateDragonSentinels, recallDragonSentinels,
@@ -522,9 +522,12 @@ export default function NexusEngine({
     const { camera, scene, gl } = useThree();
     
     // 🚀 THIRD-PERSON COORDINATE TRACKING
-    // Phase 1 spawn: Arrival Plaza facing ground Eternal Flame
-    // (z120) foreground, OMEGA TOWER behind it — one view.
-    const playerPos = useRef(new THREE.Vector3(0, -478.3, 148));
+    // Spawn (Merlin Dec 28 2026): INSIDE the door facing the
+    // elevator — Floor 1 hall, lobby side (z=10, heading 0 =
+    // -Z at the elevator box/button) — not the far side of
+    // the plaza (old z=148) and not the far side of the
+    // elevator (z=-8, the ride-arrival portal side).
+    const playerPos = useRef(new THREE.Vector3(TOWER_SPAWN.player[0], TOWER_SPAWN.player[1], TOWER_SPAWN.player[2]));
     const playerEuler = useRef(new THREE.Euler(0, 0, 0, 'YXZ'));
     const avatarWalkingRef = useRef();
     
@@ -903,14 +906,16 @@ export default function NexusEngine({
         if (prevFloorRef.current === currentFloor) return;
         const was = prevFloorRef.current;
         prevFloorRef.current = currentFloor;
-        if (was === 0 && currentFloor !== 0 && animState === 'FREE_ROAM'
-            && playerPos.current.y < -200 && Math.abs(playerPos.current.z) > 28) {
-            // Restored floor (elevator memory across reload,
-            // Merlin Dec 23 2026): the walker still stands at
-            // the ground spawn — stand them at the elevator
-            // arrival pose in the hall instead of clamping
-            // the ground position to the hall edge.
-            const pose = elevatorArrivalPose(currentFloor);
+        if (currentFloor !== 0 && animState === 'FREE_ROAM'
+            && playerPos.current.y < -200) {
+            // Spawn / restored floor (elevator memory across
+            // reload, Merlin Dec 23 2026; spawn law Dec 28):
+            // the walker still stands at ground coords — stand
+            // them INSIDE the door facing the elevator (lobby
+            // side, z=10), not on the far side of the elevator
+            // (the z=-8 ride-arrival pose faces the portal and
+            // is only for stepping out of a ride).
+            const pose = towerSpawnPose(currentFloor);
             playerPos.current.set(pose.player[0], pose.player[1], pose.player[2]);
             targetEuler.current.set(0, pose.yaw, 0, 'YXZ');
             currentEuler.current.set(0, pose.yaw, 0, 'YXZ');
@@ -919,7 +924,8 @@ export default function NexusEngine({
             headingRef.current = pose.yaw;
         } else if (was === 0 && currentFloor !== 0 && animState === 'FREE_ROAM'
             && Math.abs(playerPos.current.x) < 7 && Math.abs(playerPos.current.z) < 7) {
-            playerPos.current.set(0, 0, 10);
+            // ENTER TOWER door: just inside, facing the elevator.
+            playerPos.current.set(TOWER_SPAWN.player[0], TOWER_SPAWN.player[1], TOWER_SPAWN.player[2]);
             targetEuler.current.set(0, 0, 0, 'YXZ');
             currentEuler.current.set(0, 0, 0, 'YXZ');
             // Seed the persistent look with the step-out view —
@@ -1924,9 +1930,11 @@ export default function NexusEngine({
                 // portal-scale height changes are teleports, snap
                 // instead of lerping 480 m through the void;
                 // small ramp steps ease dt-based. Below the
-                // underworld floor, respawn safe at the plaza.
+                // underworld floor, respawn safe at the tower
+                // door facing it — never the far side.
                 if (playerPos.current.y < -560) {
-                    playerPos.current.set(0, -478.3, 148);
+                    const doorstep = elevatorArrivalPose(0).player;
+                    playerPos.current.set(doorstep[0], doorstep[1], doorstep[2]);
                     headingRef.current = 0;
                     walkVelRef.current.x = 0; walkVelRef.current.z = 0;
                 } else if (Math.abs(playerPos.current.y - targetNormalY) > 40) {

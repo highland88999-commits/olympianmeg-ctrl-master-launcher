@@ -32,8 +32,13 @@ test('elevator grouped, searchable, skip ends free roam path', () => {
   assert.equal(nextElevatorState('ELEVATOR_MOVING', 'skip'), 'PUSHING_OUT');
   assert.equal(nextElevatorState('PUSHING_OUT', 'arrived'), 'FREE_ROAM');
 });
-test('spawn faces flame foreground, tower behind', () => {
-  assert.ok(SPAWN.player[2] > SPAWN.flame[2] && SPAWN.flame[2] > SPAWN.tower[2]);
-  assert.deepEqual(elevatorArrivalPose(0).player, SPAWN.player);
+test('spawn inside door facing elevator, not far side', () => {
+  // Merlin Dec 28 2026: inside the door (Floor 1 hall,
+  // lobby side of the elevator), facing the elevator.
+  assert.equal(SPAWN.floor, 1);
+  assert.deepEqual(SPAWN.player, [0, 0, 10]);
+  assert.equal(SPAWN.yaw, 0); // heading 0 faces -Z, at the elevator
+  assert.ok(SPAWN.player[2] > 6, 'lobby side of the elevator box (south face z=6)');
+  assert.ok(SPAWN.player[2] < 28, 'inside the hall bounds');
   assert.equal(elevatorArrivalPose(99).yaw, 0);
 });
