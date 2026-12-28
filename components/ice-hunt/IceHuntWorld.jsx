@@ -39,6 +39,7 @@ import {
 } from '@/lib/skyscraper/movement';
 import { createTravellingEmbodiment } from '@/lib/characters/travelling-embodiment';
 import { vitalsDamage } from '@/lib/vitals/bridge';
+import { GAZE_MAX_STATUES, gazeTargetsInCone } from '@/lib/combat/medusa-gaze';
 import { loadCarrier, isCarrierActive } from '@/lib/anti-life/lingering';
 import { DRAIN_HP_PER_SEC, KILL_RADIUS_M } from '@/lib/anti-life/kill-field';
 import { paintBehemothSkin, paintGlacierIce } from '@/app/ice-monster/painters.js';
@@ -635,6 +636,31 @@ export default function IceHuntWorld({
       registerFire((profile) => {
         const player = playerRef.current;
         const yaw = player.yaw || 0;
+        // Medusa's gaze (Merlin, Dec 28): petrify up to five
+        // in the 300 m cone — lifeless statues stand where
+        // they fell (shared record via statueRows), never a
+        // 0-damage strike that leaves them fighting.
+        if (profile && profile.medusa) {
+          const foes = st.enemies.filter((e) => !e.dead)
+            .map((e) => ({ ...e, x: e.x, z: e.z }));
+          const targets = gazeTargetsInCone(
+            player.x, player.z, yaw, foes, GAZE_MAX_STATUES);
+          if (!targets.length) return { hit: false, damage: 0, petrified: false };
+          const statueRows = targets.map((t) => ({
+            creatureKind: `ice-${kind}`,
+            name: t.boss ? stats.bossName : stats.miniName,
+            pos: [t.x, t.y || 0, t.z],
+            heading: null,
+          }));
+          for (const t of targets) {
+            const enemy = st.enemies.find((e) => e.id === t.id);
+            if (enemy && !enemy.dead) { enemy.hp = 0; killEnemy(enemy); }
+          }
+          return {
+            hit: true, damage: 0, killed: true, petrified: true,
+            petrifiedIds: targets.map((t) => t.id), statueRows,
+          };
+        }
         const fx = -Math.sin(yaw); const fz = -Math.cos(yaw);
         let target = null;
         if (profile && profile.targetLock && profile.targetLock.id) {

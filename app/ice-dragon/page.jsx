@@ -20,6 +20,7 @@ import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
 import { combatHudProps, useCombatMode } from '@/components/combat/useCombatMode';
 import CharacterDroneSwarm from '@/components/drones/CharacterDroneSwarm';
 import IceHuntWorld from '@/components/ice-hunt/IceHuntWorld';
+import MedusaStatues from '@/components/combat/MedusaStatues';
 import { toggleViewMode } from '@/lib/world/camera-law';
 import { BACK_MODE_STORAGE_KEY, normalizeBackMode } from '@/lib/skyscraper/movement';
 import { fetchFriends } from '@/lib/friends';
@@ -306,6 +307,8 @@ export default function IceDragonPage() {
             altitudeRef={altitudeRef}
             restartRef={restartRef}
           />
+          {/* Persistent statues (Merlin, Dec 28): shared realm layer */}
+          <MedusaStatues statues={combat.statues.list} />
           <CharacterDroneSwarm anchorRef={playerRef} />
         </Canvas>
       </div>

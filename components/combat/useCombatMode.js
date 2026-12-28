@@ -62,6 +62,7 @@ import {
   ageGazeSnapshot, deviceGazeSnapshot, peekGazeAccount,
   spendGazeUseAccountFirst,
 } from '@/lib/combat/medusa-gaze-client';
+import { useMedusaStatues } from './useMedusaStatues';
 
 // Elemental attunement (Merlin, Dec 22 2026): every fire profile
 // carries the attunement summary + aura, so hosts can read it.
@@ -138,7 +139,21 @@ function currentGazeSnapshot(ref, nowMs) {
   return server || deviceGazeSnapshot(loadGazeUses(ref), nowMs);
 }
 
-export function useCombatMode({ realm = 'combat', onFire, onSecondaryFire, onJump, canFire, targetElement = null, getLockFrame = null } = {}) {
+export function useCombatMode({ realm = 'combat', onFire, onSecondaryFire, onJump, canFire, targetElement = null, getLockFrame = null, statueMode = 'shared' } = {}) {
+  // Persistent statues, ALL realms (Merlin, Dec 28 2026):
+  // the shared statue path keyed by realm — load on entry,
+  // record a host's petrified rows, direct-hit crumble with
+  // 3 s pieces. Hosts that render/record statues themselves
+  // (Skyscraper's Demogorgon models) pass statueMode:'host'
+  // and wire lib/combat/medusa-statues* directly; every
+  // other combat realm gets the shared layer here and mounts
+  // <MedusaStatues statues={combat.statues.list} /> in its
+  // Canvas. Device-only fallback is labelled via statues.note.
+  const statues = useMedusaStatues(statueMode === 'host' ? null : realm, {
+    getToken: gazeAccessToken,
+  });
+  const statuesRef = useRef(statues);
+  statuesRef.current = statues;
   const backpackRecord = useBackpack();
   useVitals(); // re-render when permanent ATTACK upgrades land
   const attunementState = useElementalAttunement(); // aura/attunement on the profile
@@ -485,6 +500,26 @@ c.swingAtMs = now;
       fireProfile.weaponForm = c.player.weaponForm;
       fireProfile.strikeHand = c.player.strikeHand;
       fireProfile.offhandClass = c.player.offhandClass;
+// Statue crumble (Merlin, Dec 28): a player's direct hit
+    // on a standing statue crumbles it — pieces 3 s, then
+    // gone — instead of striking through it. Only where the
+    // host supplies a lock frame (player place + facing);
+    // misses and area/splash never crumble (shared law).
+    if (statueMode !== 'host' && !fireProfile.medusa && !fireProfile.chain) {
+      const frame = lockFrame();
+      const player = frame && frame.player;
+      if (player && Number.isFinite(player.x) && Number.isFinite(player.z)
+        && statuesRef.current.tryCrumble({
+          x: player.x, z: player.z,
+          heading: frame.cameraYaw ?? frame.heading ?? 0,
+          rangeM: fireProfile.range || 3.2,
+          profile: fireProfile,
+        })) {
+        c.lastHitAt = c.time;
+        syncHud();
+        return true;
+      }
+    }
 let result = null;
     try {
       result = onFireRef.current ? onFireRef.current(fireProfile, c.aim.aiming, liveEntry) : null;
@@ -536,6 +571,14 @@ let result = null;
         : (onFireRef.current ? onFireRef.current(prof, c.aim.aiming, liveSecondary) : null);
     } catch { result = null; }
     if (result === true || (result && result.hit)) c.lastHitAt = c.time;
+    // Shared statue record: a host that petrified creatures
+    // returns statueRows [{creatureKind,name,pos,heading}]
+    // and the statues stand across sessions for everyone.
+    // Hosts recording themselves (Skyscraper) return no rows.
+    if (!isChain && statueMode !== 'host' && result
+      && Array.isArray(result.statueRows) && result.statueRows.length) {
+      void statuesRef.current.record(result.statueRows);
+    }
     syncHud();
     return true;
   }, [syncHud]);
@@ -810,6 +853,7 @@ let result = null;
     reload,
     swap,
     syncHud,
+    statues,
   };
 }
 

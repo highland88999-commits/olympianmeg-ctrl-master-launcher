@@ -208,7 +208,8 @@ describe('wiring: host keys on the gaze, hook enforces the limit', () => {
       engineSrc.indexOf('if (d.petrified) {'),
       engineSrc.indexOf('if (st.stoneApplied) {'));
     assert.ok(branch.includes('g.visible = true'), 'statue stands, not hidden/ghost');
-    assert.ok(branch.includes("n.material.color.set('#8a8a92')"), 'granite stone');
+    assert.ok(branch.includes("n.material.color.set('#cfd2d8')"), 'pale stone (Dec 28 footage)');
+    assert.ok(branch.includes('n.material.map = null'), 'living texture stripped so stone reads pale, not near-black');
     assert.ok(branch.includes('n.material.opacity = 1'), 'solid, never translucent');
     assert.ok(!branch.includes('demogorgonStep'), 'no movement/AI for stone');
     assert.ok(!branch.includes('vitalsDamage'), 'stone never attacks');

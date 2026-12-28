@@ -7,6 +7,7 @@ import ControlsCore from '../../components/world/ControlsCore';
 import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
 import { useCombatMode, combatHudProps } from '@/components/combat/useCombatMode';
 import BackpackHud from '@/components/backpack/BackpackHud';
+import MedusaStatues from '@/components/combat/MedusaStatues';
 
 // Hamunaptra (Dec 2, 2026; house-standard round Dec 16, 2026):
 // universal ATTACK orb + backpack, ESCAPE is a circle orb (was a
@@ -72,7 +73,9 @@ export default function HamunaptraPage() {
         <div style={{ position: 'fixed', inset: 0, background: '#010103', overflow: 'hidden' }}>
             <Canvas dpr={[1, 1.5]} camera={{ position: [0, 50, 1000], fov: 60, near: 1, far: 20000 }}>
                 <Suspense fallback={null}>
-                    <HamunaptraScene moveRef={joyRef} jumpRef={jumpRef} fireRef={fireRef} persistPose />
+                    <HamunaptraScene moveRef={joyRef} jumpRef={jumpRef} fireRef={fireRef} persistPose onStatueDirectHit={(hit) => combat.statues.tryCrumble(hit)} />
+                    {/* Persistent statues (Merlin, Dec 28): shared realm layer */}
+                    <MedusaStatues statues={combat.statues.list} scale={20} />
                 </Suspense>
             </Canvas>
 

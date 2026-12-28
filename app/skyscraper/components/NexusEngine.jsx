@@ -715,7 +715,10 @@ export default function NexusEngine({
     const remotePlayersRef = useRef({});
     const playerGroupRef = useRef();
     const avatarGeo = useMemo(() => new THREE.CapsuleGeometry(0.4, 1.2, 4, 8), []);
-    const avatarMat = useMemo(() => new THREE.MeshBasicMaterial({ color: 0x00f0ff, wireframe: true }), []);
+    // Solid translucent loading body, never a wireframe figure
+    // (Dec 28 footage): the capsule stands only until the
+    // embodiment GLB is ready, then steps aside (useFrame).
+    const avatarMat = useMemo(() => new THREE.MeshStandardMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.35, roughness: 0.6, metalness: 0, emissive: 0x16324a, emissiveIntensity: 0.7, depthWrite: false }), []);
     const lastBroadcast = useRef(0);
     const sessionToken = useMemo(() => Math.random().toString(36).substring(2), []);
 
@@ -2448,6 +2451,17 @@ export default function NexusEngine({
             if (!g) continue;
             const st = demogorgonStateRef.current[d.id]
                 || (demogorgonStateRef.current[d.id] = { x: d.pos[0], z: d.pos[2], phase: Math.random() * 6.28, attackAt: 0 });
+            if (d.crumblingAtMs) {
+                // Crumbled by a direct hit (Merlin, Dec 28):
+                // the model is gone, pale pieces lie on the
+                // ground (JSX below) for exactly 3 s, then the
+                // page removes the dummy and the pieces vanish.
+                g.visible = true;
+                const cp = Array.isArray(d.statuePos) ? d.statuePos : d.pos;
+                st.x = cp[0]; st.z = cp[2];
+                g.position.set(cp[0], plazaGroundYAt(cp[0], cp[2], cp[1]), cp[2]);
+                continue;
+            }
             if (d.petrified) {
                 // Stone statue (Merlin Dec 28): VISIBLE and
                 // lifeless where it fell — no step, no bob, no
@@ -2466,14 +2480,24 @@ export default function NexusEngine({
                             st.origMats.push({
                                 mat: n.material,
                                 color: n.material.color.getHex(),
+                                map: n.material.map || null,
+                                roughness: n.material.roughness,
+                                metalness: n.material.metalness,
                                 emissive: n.material.emissive ? n.material.emissive.getHex() : null,
                                 emissiveIntensity: n.material.emissiveIntensity,
                                 transparent: n.material.transparent,
                                 opacity: n.material.opacity,
                             });
-                            n.material.color.set('#8a8a92'); // granite statue grey
-                            if (n.material.emissive) n.material.emissive.set('#000000');
-                            n.material.emissiveIntensity = 0;
+                            // Pale stone (Dec 28 footage): the
+                            // living texture multiplied by grey
+                            // read near-black — strip the map so
+                            // the statue reads pale and lifeless.
+                            n.material.map = null;
+                            n.material.color.set('#cfd2d8');
+                            if (n.material.emissive) n.material.emissive.set('#2a2d33');
+                            n.material.emissiveIntensity = 0.55;
+                            n.material.roughness = 1;
+                            n.material.metalness = 0;
                             n.material.transparent = false;
                             n.material.opacity = 1;
                             n.material.needsUpdate = true;
@@ -2488,6 +2512,9 @@ export default function NexusEngine({
                 st.stoneApplied = false;
                 for (const o of st.origMats || []) {
                     o.mat.color.setHex(o.color);
+                    o.mat.map = o.map || null;
+                    if (o.roughness != null) o.mat.roughness = o.roughness;
+                    if (o.metalness != null) o.mat.metalness = o.metalness;
                     if (o.emissive != null && o.mat.emissive) o.mat.emissive.setHex(o.emissive);
                     o.mat.emissiveIntensity = o.emissiveIntensity;
                     o.mat.transparent = o.transparent;
@@ -2745,11 +2772,24 @@ export default function NexusEngine({
                 with health + shield bars, respawn handled in page. */}
             {dummies.map((d, di) => (
                 <group key={d.id} ref={(el) => { if (el) demogorgonRefs.current[d.id] = el; }} position={d.pos}>
-                    {demogorgonObjects[d.id]
+                    {d.crumblingAtMs ? (
+                        /* Pale pieces on the ground (Merlin, Dec
+                           28): deterministic chunks where the
+                           statue stood, exactly 3 s, then the
+                           page removes them. */
+                        <group>
+                            {[[0, 0.16, 0, 0.42], [0.55, 0.12, 0.3, 0.3], [-0.5, 0.11, 0.35, 0.26], [0.35, 0.1, -0.5, 0.24], [-0.4, 0.13, -0.4, 0.3], [0.85, 0.08, -0.1, 0.18], [-0.8, 0.08, 0.05, 0.17], [0.1, 0.09, 0.75, 0.19], [-0.15, 0.08, -0.8, 0.16]].map((c, ci) => (
+                                <mesh key={ci} position={[c[0], c[1], c[2]]} rotation={[ci * 0.7, ci * 1.3, ci * 0.4]}>
+                                    <dodecahedronGeometry args={[c[3], 0]} />
+                                    <meshStandardMaterial color="#cfd2d8" roughness={1} metalness={0} emissive="#2a2d33" emissiveIntensity={0.55} />
+                                </mesh>
+                            ))}
+                        </group>
+                    ) : demogorgonObjects[d.id]
                         ? <primitive object={demogorgonObjects[d.id]} />
                         : <mesh position={[0, 1.2, 0]}>{/* loading silhouette only */}
                             <capsuleGeometry args={[0.35, 1.4, 4, 8]} />
-                            <meshStandardMaterial color={d.petrified ? '#8a8a92' : '#0b1220'} transparent={!d.petrified} opacity={d.petrified ? 1 : 0.18} depthWrite={!!d.petrified} />
+                            <meshStandardMaterial color={d.petrified ? '#cfd2d8' : '#0b1220'} transparent={!d.petrified} opacity={d.petrified ? 1 : 0.18} depthWrite={!!d.petrified} emissive={d.petrified ? '#2a2d33' : '#000000'} emissiveIntensity={d.petrified ? 0.55 : 0} roughness={1} metalness={0} />
                           </mesh>}
                     {d.hp > 0 && !d.petrified && (
                     <Html position={[0, DEMOGORGON_HEIGHT_M + 0.45 + (deoverlapLabels(dummies.map((x) => ({ id: x.id, y: DEMOGORGON_HEIGHT_M }))).get(d.id) || 0), 0]} center distanceFactor={14} zIndexRange={[85, 0]}>

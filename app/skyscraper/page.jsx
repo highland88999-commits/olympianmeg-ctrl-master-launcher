@@ -50,6 +50,13 @@ import { creatureVitalsFor, damageCreature, respawnCreature, tickCreature } from
 import { applyElementalEffect } from '@/lib/combat/elemental-effects';
 import { engageOnly, disengage } from '@/lib/combat/demogorgon-sentry';
 import { GAZE_MAX_STATUES, GAZE_RANGE_M, applyGazePetrify, gazeTargetsInCone } from '@/lib/combat/medusa-gaze';
+import {
+    STATUE_CRUMBLE_MS, directHitCrumblesStatue, parseStatueDeviceState,
+    serializeStatueDeviceState, statueDeviceStorageKey,
+} from '@/lib/combat/medusa-statues';
+import {
+    crumbleCreatureStatue, loadCreatureStatues, recordCreatureStatues,
+} from '@/lib/combat/medusa-statues-client';
 import { texturePath } from '@/lib/textures/catalog';
 import { toggleViewMode } from '@/lib/world/camera-law';
 import { FLAME_CUTSCENE_FAILSAFE_MS } from '@/lib/skyscraper/eternal-flame-cutscene';
@@ -404,6 +411,52 @@ export default function OmegaTower() {
         { id: 'demogorgon-3', pos: [38, -478.3, 54] },
     ].map((d) => ({ ...d, name: 'Demogorgon', engaged: false, ...creatureVitalsFor({ species: 'demogorgon' }), respawnAt: 0 })));
     const dummiesRef = useRef(dummies); dummiesRef.current = dummies;
+    // Persistent statues (Merlin, Dec 28): a petrified
+    // Demogorgon stands across sessions, for everyone, until
+    // a player's direct hit crumbles it (pieces 3 s, then
+    // gone). Account record via /api/medusa/creature-statues;
+    // signed out / offline / SQL waiting, statues stand on
+    // this device only and the note below says so plainly.
+    const [statueNote, setStatueNote] = useState(null);
+    const statueDeviceRef = useRef({ statues: [], crumbledIds: [] });
+    const statueToken = async () => {
+        try {
+            const { data: { session } } = await supabase.auth.getSession();
+            return session?.access_token || null;
+        } catch { return null; }
+    };
+    const persistStatueDevice = (device) => {
+        statueDeviceRef.current = device;
+        try {
+            localStorage.setItem(
+                statueDeviceStorageKey('skyscraper'),
+                serializeStatueDeviceState(device));
+        } catch { /* device copy optional */ }
+    };
+    useEffect(() => {
+        let cancelled = false;
+        let device = { statues: [], crumbledIds: [] };
+        try {
+            device = parseStatueDeviceState(
+                localStorage.getItem(statueDeviceStorageKey('skyscraper')));
+        } catch { /* device copy optional */ }
+        statueDeviceRef.current = device;
+        loadCreatureStatues({
+            realm: 'skyscraper', getToken: statueToken, device,
+        }).then((result) => {
+            if (cancelled || !result.statues.length) return;
+            if (result.source === 'device') setStatueNote(result.note);
+            setDummies((prev) => {
+                const known = new Set(prev.map((d) => d.statueId).filter(Boolean));
+                const standing = result.statues
+                    .filter((st) => !known.has(st.id))
+                    .map((st) => ({ ...st, id: `statue-${st.id}`, statueId: st.id }));
+                return standing.length ? [...prev, ...standing] : prev;
+            });
+        }).catch(() => { /* statues load next entry */ });
+        return () => { cancelled = true; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
     // Elemental effects tick (Merlin Dec 23 2026): poison slowly
     // takes health, fire burns, acid melts — venom/burn ticks
     // land here twice a second; a drain kill respawns sentry.
@@ -509,6 +562,7 @@ export default function OmegaTower() {
     chainThrowRef.current = chainThrow;
     const combat = useCombatMode({
         realm: 'skyscraper',
+        statueMode: 'host', // Demogorgon statues wired above
         canFire: () => animState === 'FREE_ROAM',
         getLockFrame: lockFrameFn,
         onJump: () => { jumpRef.current = true; },
@@ -585,6 +639,27 @@ export default function OmegaTower() {
                 }
                 dummiesRef.current = result.list;
                 setDummies(result.list);
+                // Stand them for everyone (Merlin, Dec 28):
+                // record each statue server-side; device-only
+                // fallback is labelled, never silent.
+                recordCreatureStatues({
+                    realm: 'skyscraper',
+                    statues: targets.map((t) => ({
+                        creatureKind: 'demogorgon', name: 'Demogorgon',
+                        pos: t.livePos, heading: t.liveHeading,
+                    })),
+                    getToken: statueToken,
+                    device: statueDeviceRef.current,
+                }).then((recorded) => {
+                    if (recorded.device) persistStatueDevice(recorded.device);
+                    setStatueNote(recorded.source === 'device' ? recorded.note : null);
+                    if (!recorded.statues.length) return;
+                    setDummies((prev) => prev.map((d) => {
+                        const i = result.petrifiedIds.indexOf(d.id);
+                        return i >= 0 && recorded.statues[i]
+                            ? { ...d, statueId: recorded.statues[i].id } : d;
+                    }));
+                }).catch(() => { /* statue stands this session */ });
                 for (const id of result.petrifiedIds) {
                     recordSoulArrival({ kind: 'demogorgon', name: 'Demogorgon', origin: 'skyscraper', diedAt: Date.now() });
                 }
@@ -631,6 +706,53 @@ export default function OmegaTower() {
                 if (!best || dist < best.dist) best = { d, dist };
             }
             const from = [es.x + fwd.x * 0.5, es.y + 1.45, es.z + fwd.z * 0.5];
+            // Statue crumble (Merlin, Dec 28): ONLY a player's
+            // direct hit — this attack's own target pick
+            // landing on the statue, nearer than any living
+            // foe it would hit. Misses and area/splash never
+            // crumble one. Pieces stay on the ground exactly
+            // STATUE_CRUMBLE_MS, then disappear; the server
+            // crumble record is written at the hit so the
+            // statue stays gone across sessions.
+            let statueBest = null;
+            for (const d of dummiesRef.current) {
+                if (!d.petrified || d.crumblingAtMs) continue;
+                const sp = Array.isArray(d.statuePos) ? d.statuePos : d.pos;
+                const dx = sp[0] - es.x, dz = sp[2] - es.z;
+                const dist = Math.hypot(dx, dz);
+                if (dist > rangeM) continue;
+                const dot = dist < 0.01 ? 1 : (dx * fwd.x + dz * fwd.z) / dist;
+                if (dot < 0.55) continue;
+                if (!statueBest || dist < statueBest.dist) statueBest = { d, dist, sp };
+            }
+            if (statueBest && (!best || statueBest.dist < best.dist)
+                && directHitCrumblesStatue({
+                    hit: true, direct: true,
+                    aoe: profile.aoe, splash: profile.splash,
+                    attackerKind: 'player',
+                })) {
+                const target = statueBest.d;
+                const crumblingAtMs = Date.now();
+                comboRef.current = nextCombo(comboRef.current, true);
+                setComboHud('🗿 Direct hit — the statue crumbles into pieces.');
+                setDummies((prev) => prev.map((d) => (d.id === target.id
+                    ? { ...d, crumblingAtMs } : d)));
+                setTimeout(() => setDummies((prev) => prev.filter(
+                    (d) => d.id !== target.id)), STATUE_CRUMBLE_MS);
+                if (target.statueId) {
+                    crumbleCreatureStatue({
+                        id: target.statueId, getToken: statueToken,
+                        device: statueDeviceRef.current,
+                    }).then((crumbled) => {
+                        if (crumbled.device) persistStatueDevice(crumbled.device);
+                        if (crumbled.source === 'device') setStatueNote(crumbled.note);
+                    }).catch(() => { /* tombstone next entry */ });
+                }
+                pushFx({ from, to: [statueBest.sp[0], statueBest.sp[1] + 1.2, statueBest.sp[2]], boom: false, color: '#cfd2d8' });
+                strikeStepRef.current += 1;
+                combatVisualRef.current = { ...combatVisualRef.current, on: true, weaponClass: handling.weaponClass, strikeAt: Date.now(), limb: 'right-hand', strikeHand: profile.strikeHand || 'main', strikeStep: strikeStepRef.current };
+                return { hit: true, damage: 0, killed: true, crumbled: true, statueId: target.statueId || null };
+            }
             // Sentinel dragons are INVULNERABLE (Merlin): a strike
             // that lands on one does zero, says so, never counts.
             if (!best && Array.isArray(es.dragons)) {
@@ -871,7 +993,7 @@ export default function OmegaTower() {
     }, [showRespawnPrompt]);
 
     return (
-        <main id="skyscraper-root" style={{ position: 'fixed', top: 0, left: 0, width: '100%', height: '100dvh', backgroundColor: '#000', overflow: 'hidden', touchAction: 'none', fontFamily: 'monospace' }}>
+        <main id="skyscraper-root" style={{ position: 'fixed', top: 0, left: 0, width: '100%', height: '100dvh', backgroundColor: '#060a18', overflow: 'hidden', touchAction: 'none', fontFamily: 'monospace' }}>
             {/* Scoped reset ported from the original globals.css base layer --
                 scoped under #skyscraper-root so nothing leaks into the launcher. */}
             <style>{`#skyscraper-root, #skyscraper-root * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -1131,12 +1253,13 @@ export default function OmegaTower() {
             {/* Pill stack width clears both orb columns (14 + 56 each
                 side + gap): 72vw reached into MESSAGE/PACK (Dec 22
                 footage, TRIPLE JUMP pill touching both). */}
-            {(ssState.active || ssToast || comboHud || jumpStreak > 0 || redState.red) && (
+            {(ssState.active || ssToast || comboHud || statueNote || jumpStreak > 0 || redState.red) && (
                 <div role="status" style={{ position: 'absolute', top: 'calc(var(--olympus-stats-bottom, calc(env(safe-area-inset-top, 0px) + 124px)) + 8px)' /* below STATS orb/panel, measured live by VitalsHud (Dec 28 footage: banner over STATS) */, left: '50%', transform: 'translateX(-50%)', zIndex: 8000, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, pointerEvents: 'none', width: 'min(340px, calc(100vw - 168px))' }}>
                     {ssState.active && <div style={{ background: 'rgba(40,26,0,0.85)', border: '1px solid #ffd76a', borderRadius: 999, padding: '7px 16px', color: '#ffd76a', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, whiteSpace: 'normal', overflowWrap: 'break-word', lineHeight: 1.35, maxWidth: '100%', boxSizing: 'border-box', textAlign: 'center' }}>SUPER SPEED 20x · {Math.ceil(ssState.chargeMs / 1000)}s{ssState.charges > 0 ? ` · ×${ssState.charges} held` : ''}</div>}
                     {redState.red && <div style={{ background: 'rgba(50,0,0,0.85)', border: '1px solid #ff1a1a', borderRadius: 999, padding: '7px 16px', color: '#ffb3b3', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, whiteSpace: 'normal', overflowWrap: 'break-word', lineHeight: 1.35, maxWidth: '100%', boxSizing: 'border-box', textAlign: 'center' }}>LIGHTCYCLE RED · {formatRedTimer(redState.remainingMs)}</div>}
                     {ssToast && <div style={{ background: 'rgba(40,26,0,0.85)', border: '1px solid #ffd76a', borderRadius: 999, padding: '7px 16px', color: '#fff3c4', fontSize: 12, fontWeight: 'bold', letterSpacing: 1, maxWidth: '100%', textAlign: 'center' }}>{ssToast}</div>}
                     {jumpStreak > 0 && <div style={{ background: 'rgba(0,24,40,0.85)', border: '1px solid #4dd8ff', borderRadius: 999, padding: '6px 10px', color: '#b8efff', fontSize: 10, fontWeight: 'bold', letterSpacing: 1, whiteSpace: 'normal', overflowWrap: 'break-word', lineHeight: 1.35, maxWidth: '100%', boxSizing: 'border-box', textAlign: 'center' }}>{jumpStreak >= 3 ? 'TRIPLE JUMP · 3x HEIGHT' : jumpStreak === 2 ? 'DOUBLE JUMP · 2x HEIGHT' : 'JUMP · 15x'}</div>}
+                    {statueNote && <div role="status" style={{ background: 'rgba(24,26,34,0.88)', border: '1px solid #cfd2d8', borderRadius: 999, padding: '6px 12px', color: '#e8eaf0', fontSize: 11, fontWeight: 'bold', letterSpacing: 1, whiteSpace: 'normal', maxWidth: '92vw', textAlign: 'center' }}>{statueNote}</div>}
                     {comboHud && combat.combatOn && <div style={{ background: 'rgba(20,0,10,0.85)', border: '1px solid #ff2a1e', borderRadius: 999, padding: '6px 12px', color: '#ffb3ab', fontSize: 11, fontWeight: 'bold', letterSpacing: 0.5, whiteSpace: 'normal', overflowWrap: 'break-word', lineHeight: 1.35, maxWidth: '100%', boxSizing: 'border-box', textAlign: 'center' }}>{comboHud}</div>}
                 </div>
             )}
@@ -1172,6 +1295,10 @@ export default function OmegaTower() {
             <div style={{ position: 'absolute', inset: 0, zIndex: 0 }}>
                 {/* 🚀 Changed near plane to 0.1 to prevent logarithmicDepthBuffer crashing on mobile GPUs */}
                 <Canvas dpr={[1, 1.25]} camera={{ position: [0, -476.4, 155], fov: isMobile ? 85 : 75, near: 0.1, far: 15000 }} gl={{ antialias: !isMobile, alpha: true, powerPreference: "high-performance", logarithmicDepthBuffer: true }} onCreated={sceneGuard.onCreated}>
+                    {/* Night-sky ground from the first frame: a
+                        reload never sits on a pure black hole
+                        while the engine chunk streams in. */}
+                    <color attach="background" args={['#060a18']} />
                     <MapProvider>
                         <Suspense fallback={null}>
                             <NexusEngine 

@@ -111,7 +111,7 @@ function applyTrueScaleUV(geometry, scaleX, scaleY) {
     }
 }
 
-export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, persistPose = false } = {}) {
+export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, persistPose = false, onStatueDirectHit = null } = {}) {
     const { gl, scene, camera } = useThree();
 
     // 🚀 GAME STATE
@@ -440,6 +440,42 @@ export default function HamunaptraUniverseScene({ moveRef, jumpRef, fireRef, per
         fireRef.current = (profile) => {
             const w = walkerRef.current;
             const range = (profile && profile.range ? profile.range : 45) * 20;
+            // Medusa's gaze (Merlin, Dec 28): up to five
+            // warriors in the cone turn to stone where they
+            // fell — persistent statues via statueRows, never
+            // a 0-damage strike. Scene units run ~20x metres.
+            if (profile && profile.medusa) {
+                const gfx = -Math.sin(w.yaw), gfz = -Math.cos(w.yaw);
+                const inCone = [];
+                enemies.forEach((en, i) => {
+                    if (!en.active) return;
+                    const dx = en.pos.x - w.pos.x, dz = en.pos.z - w.pos.z;
+                    const dist = Math.hypot(dx, dz);
+                    if (dist > range || dist < 1) return;
+                    if ((dx * gfx + dz * gfz) / dist < Math.cos(0.42)) return;
+                    inCone.push({ en, i, dist });
+                });
+                inCone.sort((a, b) => a.dist - b.dist);
+                const targets = inCone.slice(0, 5);
+                if (!targets.length) return { hit: false, damage: 0, petrified: false };
+                const statueRows = targets.map(({ en }) => ({
+                    creatureKind: 'anubis-warrior', name: 'Anubis Warrior',
+                    pos: [en.pos.x, 0, en.pos.z], heading: null,
+                }));
+                for (const { i } of targets) damageMinion(i, 9999);
+                return {
+                    hit: true, damage: 0, killed: true, petrified: true,
+                    petrifiedIds: targets.map(({ i }) => i), statueRows,
+                };
+            }
+            // Direct hit on a standing statue crumbles it
+            // (pieces 3 s, then gone) — shared law, page-owned.
+            if (onStatueDirectHit && onStatueDirectHit({
+                x: w.pos.x, z: w.pos.z, heading: w.yaw,
+                rangeM: range, profile,
+            })) {
+                return { hit: true, damage: 0, killed: true, crumbled: true };
+            }
             const dmg = profile && profile.damage ? profile.damage : 20;
             const fx = -Math.sin(w.yaw), fz = -Math.cos(w.yaw);
             let best = -1, bestDist = Infinity;
