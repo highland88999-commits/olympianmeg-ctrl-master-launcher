@@ -11,7 +11,7 @@ import {
     OMEGA_TOWER_LETTER_WRAP_ID, OMEGA_TOWER_LETTER_WRAP_FILE,
     OMEGA_TOWER_BACKING_WRAP_ID, OMEGA_TOWER_BACKING_WRAP_FILE,
     OMEGA_TOWER_SIGN_PLATE, OMEGA_TOWER_SIGN_CANVAS,
-    OMEGA_TOWER_FLOW_SPEED, drawOmegaTowerSign,
+    OMEGA_TOWER_FLOW_SPEED, drawOmegaTowerSign, OMEGA_TOWER_GRAPHIC_FILE,
 } from '@/lib/skyscraper/omega-tower-sign';
 
 // Merlin Dec 28 2026: wrap the OMEGA TOWER words. The entrance
@@ -50,9 +50,10 @@ const OmegaTowerSign = memo(({ position = [0, -462, -4] }) => {
         Promise.all([
             load(OMEGA_TOWER_BACKING_WRAP_ID, OMEGA_TOWER_BACKING_WRAP_FILE),
             load(OMEGA_TOWER_LETTER_WRAP_ID, OMEGA_TOWER_LETTER_WRAP_FILE),
-        ]).then(([bgTex, letterTex]) => {
+            loader.loadAsync(OMEGA_TOWER_GRAPHIC_FILE).catch(() => null),
+        ]).then(([bgTex, letterTex, graphicTex]) => {
             if (cancelled) {
-                [bgTex, letterTex].forEach((t) => t && t.dispose());
+                [bgTex, letterTex, graphicTex].forEach((t) => t && t.dispose());
                 return;
             }
             if (!bgTex) return;
@@ -73,9 +74,20 @@ const OmegaTowerSign = memo(({ position = [0, -462, -4] }) => {
             const face = new THREE.CanvasTexture(signCanvas);
             face.colorSpace = THREE.SRGBColorSpace;
             face.anisotropy = 4;
+            // Merlin Dec 28: blue OMEGA TOWER graphic fitted to
+            // the placeholder plate exactly (2048x512 = plate
+            // ratio) - face and plate wear it full-bleed, one
+            // load, no tiling, no scroll (words stay put).
+            let graphic = null;
+            if (graphicTex) {
+                graphicTex.colorSpace = THREE.SRGBColorSpace;
+                graphicTex.anisotropy = 8;
+                graphic = graphicTex;
+            }
             made = {
-                base: [bgTex, letterTex],
-                plate,
+                base: [bgTex, letterTex, graphicTex],
+                graphic,
+                plate: graphic || plate,
                 face,
                 signCanvas,
                 bgImage: bgTex.image,
@@ -99,9 +111,9 @@ const OmegaTowerSign = memo(({ position = [0, -462, -4] }) => {
         const step = Math.min(dt, 0.05);
         // Light animates on wraps: backing flows up (non-water
         // law) at the beam rate; words stay put and readable.
-        scrollGraphic(wrap.plate, step, 'omega', OMEGA_TOWER_FLOW_SPEED);
+        if (!wrap.graphic) scrollGraphic(wrap.plate, step, 'omega', OMEGA_TOWER_FLOW_SPEED);
         wrap.flowTimer += step;
-        if (wrap.flowTimer >= 1 / 15) {
+        if (!wrap.graphic && wrap.flowTimer >= 1 / 15) {
             wrap.flowPhase = (wrap.flowPhase
                 + OMEGA_TOWER_FLOW_SPEED * wrap.flowTimer) % 1;
             wrap.flowTimer = 0;
@@ -146,12 +158,12 @@ const OmegaTowerSign = memo(({ position = [0, -462, -4] }) => {
             </mesh>
             <mesh position={[0, 0, 0.055]} dispose={null}>
                 <planeGeometry args={[width, height]} />
-                <meshBasicMaterial map={wrap.face} fog={false} toneMapped={false} />
+                <meshBasicMaterial map={wrap.graphic || wrap.face} fog={false} toneMapped={false} />
             </mesh>
             {/* Back face turned, never mirrored text (sign law). */}
             <mesh position={[0, 0, -0.055]} rotation={[0, Math.PI, 0]} dispose={null}>
                 <planeGeometry args={[width, height]} />
-                <meshBasicMaterial map={wrap.face} fog={false} toneMapped={false} />
+                <meshBasicMaterial map={wrap.graphic || wrap.face} fog={false} toneMapped={false} />
             </mesh>
         </group>
     );
