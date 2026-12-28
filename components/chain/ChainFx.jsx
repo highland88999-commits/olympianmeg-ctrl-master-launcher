@@ -276,7 +276,7 @@ export function ChainFx({ chainFx, reduced }) {
     });
     if (flameMat) {
       scrollFire(flameMat, dt, t);
-      flameMat.opacity *= shell.fade;
+      flameMat.opacity = 0.9 * shell.fade; // set, never *= (compounding decay made later burns invisible)
     }
     if (burstLightRef.current) {
       burstLightRef.current.intensity = burnP < 1 ? 70 * (1 - burnP * 0.7) : 0;
@@ -318,7 +318,7 @@ export function ChainFx({ chainFx, reduced }) {
             visible={false}
             material={extendChainMat || undefined}
           >
-            <torusGeometry args={[0.16, 0.045, 6, 10]} />
+            <torusGeometry args={[0.16 + Math.min(0.36, chain.dist / 300 * 0.36), 0.07, 6, 10]} />
             {!extendChainMat && (
               <meshStandardMaterial color="#3a3a40" metalness={0.8} roughness={0.4} emissive="#ff5a00" emissiveIntensity={0.5} />
             )}
@@ -344,7 +344,7 @@ export function ChainFx({ chainFx, reduced }) {
             visible={false}
             material={coilChainMat || undefined}
           >
-            <torusGeometry args={[0.16, 0.045, 6, 10]} />
+            <torusGeometry args={[0.24, 0.075, 6, 12]} />
             {!coilChainMat && (
               <meshStandardMaterial color="#3a3a40" metalness={0.8} roughness={0.4} emissive="#ff5a00" emissiveIntensity={0.9} />
             )}

@@ -88,6 +88,7 @@ export function useChainThrow({ getPlayer, getFoes, getDamned, onHits } = {}) {
   }, []);
 
   const throwChain = useCallback(async () => {
+    if (wrappedRef.current) return { ok: false, reason: 'already-wrapped', hits: wrappedRef.current.hits };
     // The earn gate: the item must already be in the pack (won from
     // the Rider). This hook never grants — no item, no throw.
     let item = null;

@@ -110,7 +110,7 @@ test('Hell mounts the chain: shades are the targets, burns rejoin the lake', () 
   }
   const hell = read('app/hell/page.jsx');
   assert.ok(hell.includes('makeWorld(1338).shades'), 'page reads the scene shades');
-  assert.ok(hell.includes("getDamned: () => hellShades.map"), 'shades are the throw targets');
+  assert.ok(hell.includes("getDamned: () => hellShades.filter"), 'shades are the throw targets');
   assert.ok(hell.includes('burnedIds'), 'burned shades tracked');
   const scene = read('app/hell/world3d.js');
   assert.ok(scene.includes('burnedIds'), 'scene takes burnedIds');

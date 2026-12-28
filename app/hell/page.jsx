@@ -131,7 +131,7 @@ export default function HellPage() {
   const { chainFx, wrapped, throwChain, pullChain } = useChainThrow({
     getPlayer: () => playerRef.current,
     getFoes: () => [],
-    getDamned: () => hellShades.map((sh) => ({ ...sh, label: 'A shade' })),
+    getDamned: () => hellShades.filter((sh) => !burnedIds.includes(sh.id)).map((sh) => ({ ...sh, label: 'A shade' })),
     onHits: onChainHits,
   });
   // FIRE: the chain flies and wraps one shade — one charge spent.

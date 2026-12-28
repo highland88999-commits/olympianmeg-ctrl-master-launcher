@@ -515,7 +515,7 @@ export default function GhostRiderPage() {
             const already = (rec.items || []).some((e) => e.kind === 'flaming-chain');
             if (!already) updateBackpack((r) => addFlamingChainItem(r, createChainItem()));
           } catch { /* pack unavailable — the win still stands */ }
-          showNotice(`🔥 The flaming chain is yours — 10 charges an hour. Fire it, wrap them, pull them to the Lake of Fire.`, 'good');
+          showNotice('🔥 The flaming chain is yours — permanent, endless, 300 m. Fire it, wrap them 3 turns, pull them to the Lake of Fire.', 'good');
         })();
       }
       return;
