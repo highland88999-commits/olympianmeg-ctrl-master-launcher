@@ -5,7 +5,12 @@
 // file tracing swept all of public/ into that one Vercel Function
 // — 5.1 GB uncompressed, over the 5 GB limit. next.config.js now
 // excludes every public/ directory the route never serves from
-// that route's trace. This test fails if a new public/ directory
+// that route's trace; Dec 28 later the same failure hit
+// api/museum/graphics (dpl_7FL2ApgeAZgoCXzZE99RqE5c68dF), so the
+// excludes now cover every api function under the '/api/**' key
+// (see tests/api-trace-excludes.test.mjs for the picomatch
+// simulation over all api routes). This test fails if a new
+// public/ directory
 // appears without being added to the exclude list (or deliberately
 // kept, like textures/ and images/, which the route does serve).
 // Run: node tests/gallery-trace-excludes.test.mjs (from repo root).
@@ -26,8 +31,8 @@ function t(name, cond) {
 }
 
 const excludes = config.experimental?.outputFileTracingExcludes || {};
-const patterns = excludes['/api/gallery/download/*'] || [];
-t('gallery download trace excludes exist', patterns.length > 0);
+const patterns = excludes['/api/**'] || [];
+t('api-wide trace excludes exist (/api/** key)', patterns.length > 0);
 
 // Directories the route legitimately serves register paths from:
 // lib/textures/catalog graphics (/textures/**) and lib/museum

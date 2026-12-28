@@ -104,22 +104,36 @@ const nextConfig = {
     // and webpack memory optimizations after two production builds
     // OOM-killed. Region data itself now loads lazily as JSON.
     cpus: 1,
-    // Gallery download function size (Dec 28 2026, dpl_47DdqvPoY9gZp5YJAamUT7BYHKZh):
-    // app/api/gallery/download/[token]/route.js reads artwork with
-    // readFile(join(process.cwd(), 'public', rel)), so output file
-    // tracing pulled ALL of public/ (~4.6 GB: videos 2.69 GB,
+    // API function size (Dec 28 2026, dpl_47DdqvPoY9gZp5YJAamUT7BYHKZh
+    // then dpl_7FL2ApgeAZgoCXzZE99RqE5c68dF): routes that touch
+    // join(process.cwd(), 'public', rel) — gallery download's
+    // readFile, museum/graphics' existsSync — make output file
+    // tracing pull ALL of public/ (~4.6 GB: videos 2.69 GB,
     // textures 0.81 GB, models 0.43 GB, media 0.22 GB, ...) into
-    // that one function — 5.1 GB uncompressed, over Vercel's 5 GB
-    // function limit, and the deploy failed. The route only ever
-    // serves register paths: lib/textures/catalog graphics under
-    // /textures/**, lib/museum photos under /images/museum/**, and
-    // a few catalog jpgs at the public root. So exclude every other
-    // public/ directory from THIS route's trace only (other
-    // functions keep their traces untouched); textures/, images/
-    // and root jpgs stay traced, so downloads keep working.
-    // A new heavy public/ directory must be added to this list.
+    // that function: 5.1 GB uncompressed, over Vercel's 5 GB
+    // function limit, deploy failed. Scoping the excludes to the
+    // gallery route alone (f3d264ea) just moved the failure to the
+    // next such route (api/museum/graphics), so the excludes now
+    // cover EVERY api function: '/api/**' is the Next 14 key —
+    // collect-build-traces matches keys with picomatch
+    // { dot: true, contains: true } against the normalized route
+    // (e.g. /api/museum/graphics), and '/api/**' matches all of
+    // them while leaving page functions' traces untouched.
+    // Audit (Dec 28, all 430 app/api routes + the 404 lib modules
+    // they reach, none of which touch fs): the only public/ paths
+    // api code reads from disk are the texture catalog under
+    // /textures/**, museum photos under /images/museum/**, a few
+    // catalog jpgs at the public root, and
+    // public/muse_provision_manifest.txt (api/brain +
+    // api/agent-engine/command) — so textures/, images/ and root
+    // files other than *.mp4/*.pdf stay traced
+    // and every other public/ directory is excluded from api
+    // traces. Static public/ serving is unaffected (CDN, not the
+    // function bundle). A new heavy public/ directory must be
+    // added to this list; a new api route reading another public/
+    // directory from disk must keep that directory traced here.
     outputFileTracingExcludes: {
-      '/api/gallery/download/*': [
+      '/api/**': [
         './public/videos/**/*',
         './public/models/**/*',
         './public/media/**/*',
