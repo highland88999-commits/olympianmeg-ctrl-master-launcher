@@ -755,6 +755,11 @@ export default function NexusEngine({
     const gaitGroupRef = useRef();
     const strikeRollRef = useRef(0);
     const landedAtRef = useRef(null);
+    // Conviction state (Dec 28): accumulated gait phase (never
+    // t*cadence — that teleports on cadence change), plus last
+    // speed/heading for accel lean + turn bank.
+    const gaitPhaseRef = useRef(0);
+    const gaitPrevRef = useRef({ speed: 0, heading: 0 });
     const jumpStreakRef = useRef(createJumpStreak());
     const prevHopYRef = useRef(0);
     // Sentinel dragons (Mordor guardians, ARES agent-run): idle
@@ -1563,6 +1568,10 @@ export default function NexusEngine({
             hand: cv ? cv.strikeHand : 'main',
             ageS: strikeAgeS,
             guarding: !!(cv && cv.on && aimingRef.current),
+            // Projectile classes carry level, track aim pitch and
+            // recoil up — never the melee arc (Dec 28 audit).
+            weaponClass: cv ? cv.weaponClass : null,
+            lookPitch: camCurrentRef.current.pitch || 0,
         });
         if (drawnWeaponRef.current) {
             drawnWeaponRef.current.visible = !!(cv && cv.on && cv.weaponClass && cv.weaponClass !== 'unarmed' && cv.weaponClass !== 'builtin');
@@ -2223,6 +2232,13 @@ export default function NexusEngine({
             {
                 const heavy = isHeavyCharacter(walkerCharRef.current);
                 const groundSpeed = Math.hypot(walkVelRef.current.x, walkVelRef.current.z);
+                const gaitPrev = gaitPrevRef.current;
+                const gaitAccel = dt > 0 ? (groundSpeed - gaitPrev.speed) / dt : 0;
+                let gaitYawRate = dt > 0
+                    ? Math.atan2(Math.sin(headingRef.current - gaitPrev.heading),
+                        Math.cos(headingRef.current - gaitPrev.heading)) / dt : 0;
+                gaitPrev.speed = groundSpeed;
+                gaitPrev.heading = headingRef.current;
                 const pose = gaitPose({
                     speedMps: groundSpeed,
                     sprintMps: 9,
@@ -2231,7 +2247,11 @@ export default function NexusEngine({
                     airborne: hopRef.current.y > 0.05,
                     vy: hopRef.current.v,
                     landedAgoMs: landedAtRef.current ? Date.now() - landedAtRef.current : null,
+                    phase: gaitPhaseRef.current,
+                    accelMps2: gaitAccel,
+                    yawRate: gaitYawRate,
                 });
+                gaitPhaseRef.current += pose.cadence * dt;
                 if (gaitGroupRef.current) {
                     gaitGroupRef.current.position.y = (currentFloor === 0 ? -1.6 : 0) + pose.bob; // playerPos is eye height on floor 0; model feet on ground
                     // Lean INTO the forward (-Z): rotation.x
@@ -2301,13 +2321,15 @@ export default function NexusEngine({
                     selfHandle.update('sword', dt, state.clock.elapsedTime, {
                         weaponSide: 'R', weaponHeld: true, weaponCarry: true,
                         weaponClass: cvStrike.weaponClass,
+                        lookYaw: Math.atan2(Math.sin(camCurrentRef.current.yaw - headingRef.current), Math.cos(camCurrentRef.current.yaw - headingRef.current)),
+                        lookPitch: camCurrentRef.current.pitch || 0,
                         sword: { ...swordOpNow, guarding: swordGuarding && strikeAge >= 460 },
                     });
                 } else if (strikeAge < 320 && animState === 'FREE_ROAM' && !gunStrike) {
                     // The model's own arm/leg strikes — single
                     // aligned pair, no cheater arms.
                     const isLeg = cvStrike.limb && cvStrike.limb.includes('leg');
-                    selfHandle.update(isLeg ? 'kick' : 'punch', dt, state.clock.elapsedTime, { actionT: strikeAge / 1000, actionDur: 0.32, weaponSide: 'R' });
+                    selfHandle.update(isLeg ? 'kick' : 'punch', dt, state.clock.elapsedTime, { actionT: strikeAge / 1000, actionDur: 0.32, weaponSide: 'R', weaponHeld: !!(cvStrike && cvStrike.on && cvStrike.weaponClass && cvStrike.weaponClass !== 'unarmed'), weaponClass: cvStrike ? cvStrike.weaponClass : null, lookYaw: Math.atan2(Math.sin(camCurrentRef.current.yaw - headingRef.current), Math.cos(camCurrentRef.current.yaw - headingRef.current)), lookPitch: camCurrentRef.current.pitch || 0 });
                 } else {
                     { const cvM = combatVisualRef ? combatVisualRef.current : null;
                       const strikeAge = cvM && cvM.strikeAt ? (Date.now() - cvM.strikeAt) / 1000 : 99;
@@ -2316,7 +2338,7 @@ export default function NexusEngine({
                       lookRel = Math.atan2(Math.sin(lookRel), Math.cos(lookRel));
                       selfHandle.update(hopRef.current.y > 0.05 ? 'idle' : selfMoving ? 'walk' : 'idle', dt, state.clock.elapsedTime, {
                         moveDir: walkModeRef.current === 'backpedal' ? -1 : 1,
-                        speed: selfMoving ? 4.2 : 0,
+                        speed: Math.hypot(walkVelRef.current.x, walkVelRef.current.z), // REAL ground speed: stride/lean conviction (was constant 4.2)
                         lookYaw: lookRel,
                         lookPitch: camCurrentRef.current.pitch || 0,
                         weaponHeld: !!(cvM && cvM.on && cvM.weaponClass && cvM.weaponClass !== 'unarmed'),
