@@ -6,17 +6,19 @@ import {
     galaxyCoverUv,
 } from '@/lib/skyscraper/eternal-flame-galaxy';
 
-// Eternal Flame galaxy area video (Merlin Dec 28 2026): ONE
-// load instance, copies share. A single module-level <video> +
+// Eternal Flame galaxy video (Merlin Dec 28 2026): ONE load
+// instance, copies share. A single module-level <video> +
 // VideoTexture feeds every copy — the ground hearth, the crown
-// Floor 99 hearth, backdrop disc and HUB letters plate alike —
+// Floor 99 hearth, the rising mechanism (orb/arch/gyro rings)
+// and the HUB letters plate alike (flat backdrop disc removed
+// Dec 28 evening — the mechanism itself wears the galaxy) —
 // ref-counted so it pauses when no flame is mounted and resumes
 // from the same loaded element when one returns (never a second
 // load). Muted loop, playsInline (phone autoplay law), mirrored
 // in every edge. Returns null until the video can actually
-// play, and forever if it fails: the plain fallback (dark disc
-// + golden letters plate in EternalFlame.jsx) stands meanwhile
-// — never a black hole where the area graphic was.
+// play, and forever if it fails: the golden fallback
+// (mechanism + letters plate in EternalFlame.jsx) stands
+// meanwhile — never a black hole.
 let galaxyVideo = null;
 let galaxyTex = null;
 let galaxyReady = false;
@@ -71,8 +73,8 @@ export function useEternalFlameGalaxyTexture() {
 }
 
 /** Geometry with its UVs cover-cropped to `surfaceAspect` for
- *  the galaxy frame, so disc and plate share the one texture
- *  instance while each fills its own shape without stretch. */
+ *  the galaxy frame, so the letters plate shares the one
+ *  texture instance while filling its shape without stretch. */
 export function galaxyCoverGeometry(geometry, surfaceAspect) {
     const crop = galaxyCoverUv(surfaceAspect);
     const uv = geometry.attributes.uv;

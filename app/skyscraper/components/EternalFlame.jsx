@@ -11,19 +11,18 @@ import {
     galaxyCoverGeometry,
 } from './EternalFlameGalaxy';
 import {
-    ETERNAL_FLAME_GALAXY_DISC,
+    ETERNAL_FLAME_GALAXY_MECHANISM,
     ETERNAL_FLAME_GALAXY_PLATE,
+    scaleGalaxyMechanismUvs,
 } from '@/lib/skyscraper/eternal-flame-galaxy';
 import {
     ETERNAL_FLAME_ORB_REPEAT,
     ETERNAL_FLAME_ORB_WRAP_FILE,
     ETERNAL_FLAME_ORB_WRAP_ID,
-    ETERNAL_FLAME_RINGS,
     eternalFlameOrbOffset,
-    scaleEternalFlameRingUvs,
 } from '@/lib/skyscraper/eternal-flame-rings';
 
-const [ARCH_RING, GYRO_RING, GYRO2_RING] = ETERNAL_FLAME_RINGS;
+const [ORB_PART, ARCH_PART, GYRO_PART, GYRO2_PART] = ETERNAL_FLAME_GALAXY_MECHANISM;
 
 // Twin flame (Merlin approved): ground hearth at spawn and crown
 // hearth Floor 99 share this design. Hub portal lives INSIDE the
@@ -61,17 +60,14 @@ export default function EternalFlame({ position, scale = 1, label = 'HUB', heart
         t.needsUpdate = true;
         return t;
     }, [wrapTex]);
-    // Galaxy area video (Merlin Dec 28 2026): ONE load instance
-    // shared by both hearths and both area surfaces (backdrop
-    // disc + HUB letters plate); null until it can play / if it
-    // fails, and the plain fallback stands. Geometry UVs carry
-    // each surface's cover-crop so the shared texture is never
-    // stretched. Flame + base wrap below are untouched.
+    // Galaxy video (Merlin Dec 28 2026): ONE load instance
+    // shared by both hearths, the rising mechanism and the
+    // letters plate; null until it can play / if it fails, and
+    // the golden fallback stands. Plate geometry UVs carry its
+    // cover-crop; mechanism geometry UVs carry each part's
+    // galaxy repeat — the shared texture is never stretched
+    // and never cloned.
     const galaxyTex = useEternalFlameGalaxyTexture();
-    const galaxyDiscGeo = useMemo(
-        () => galaxyCoverGeometry(
-            new THREE.CircleGeometry(ETERNAL_FLAME_GALAXY_DISC.radius, 48), 1),
-        []);
     const galaxyPlateGeo = useMemo(
         () => galaxyCoverGeometry(
             new THREE.PlaneGeometry(
@@ -122,45 +118,48 @@ export default function EternalFlame({ position, scale = 1, label = 'HUB', heart
                 wrap flowing downward (EternalFlameBase); the
                 flame itself below is untouched. */}
             <EternalFlameBase />
-            {/* Galaxy backdrop disc: the flame AREA graphic,
-                behind orb/rings/letters. Plain dark disc until
-                the shared video can play (and if it fails). */}
-            <mesh
-                key={galaxyTex ? 'galaxy' : 'plain'}
-                geometry={galaxyDiscGeo}
-                position={ETERNAL_FLAME_GALAXY_DISC.position}
-            >
-                {galaxyTex ? (
-                    <meshBasicMaterial map={galaxyTex} toneMapped={false} side={THREE.DoubleSide} />
-                ) : (
-                    <meshBasicMaterial color={ETERNAL_FLAME_GALAXY_DISC.plainColor} side={THREE.DoubleSide} />
-                )}
-            </mesh>
             <Sparkles position={[0, 8, 0]} count={150} scale={[4, 8, 4]} size={8} speed={3} color="#ffaa00" opacity={0.8} />
             <Sparkles position={[0, 9, 0]} count={100} scale={[2, 6, 2]} size={5} speed={4} color="#ff3300" opacity={0.9} />
-            {/* Cutscene: orb + gyro rings RISE out of the flame */}
+            {/* Cutscene: the mechanism (orb + arch + gyro rings,
+                galaxy-wrapped) RISES out of the flame */}
             <group position={[0, Math.max(0, Math.min(1, riseT)) * 7.5, 0]}>
-            {/* Portal arch inside the flame core — orb graphic
-                wrap, shared texture, opacity still pulses */}
+            {/* Portal arch inside the flame core — galaxy wrap
+                (golden fallback), opacity still pulses */}
             <mesh ref={archRef} position={[0, 6.4, 0]} onPointerDown={enterHub}>
-                <torusGeometry args={[1.9, 0.22, 12, 40]} onUpdate={(g) => scaleEternalFlameRingUvs(g, ARCH_RING)} />
-                <meshStandardMaterial map={tex} emissive="#ffaa00" emissiveMap={tex} emissiveIntensity={1.15} transparent opacity={0.7} roughness={0.25} metalness={0.35} />
+                <torusGeometry args={[1.9, 0.22, 12, 40]} onUpdate={(g) => scaleGalaxyMechanismUvs(g, ARCH_PART)} />
+                {galaxyTex ? (
+                    <meshStandardMaterial key="galaxy" map={galaxyTex} emissive="#ffffff" emissiveMap={galaxyTex} emissiveIntensity={1} transparent opacity={0.85} roughness={0.25} metalness={0.35} />
+                ) : (
+                    <meshStandardMaterial key="golden" map={tex} emissive="#ffaa00" emissiveMap={tex} emissiveIntensity={1.15} transparent opacity={0.7} roughness={0.25} metalness={0.35} />
+                )}
             </mesh>
-            {/* Golden centre orb in the universe wrap — tap -> hub */}
+            {/* Centre orb in the galaxy wrap — tap -> hub */}
             <mesh ref={coreRef} position={[0, 6, 0]} onPointerDown={enterHub}>
-                <sphereGeometry args={[1.5, 32, 32]} />
-                <meshStandardMaterial map={tex} emissive="#ffaa00" emissiveMap={tex} emissiveIntensity={1.15} transparent opacity={0.96} roughness={0.25} metalness={0.35} />
+                <sphereGeometry args={[1.5, 32, 32]} onUpdate={(g) => scaleGalaxyMechanismUvs(g, ORB_PART)} />
+                {galaxyTex ? (
+                    <meshStandardMaterial key="galaxy" map={galaxyTex} emissive="#ffffff" emissiveMap={galaxyTex} emissiveIntensity={1} transparent opacity={0.98} roughness={0.25} metalness={0.35} />
+                ) : (
+                    <meshStandardMaterial key="golden" map={tex} emissive="#ffaa00" emissiveMap={tex} emissiveIntensity={1.15} transparent opacity={0.96} roughness={0.25} metalness={0.35} />
+                )}
             </mesh>
-            {/* Gyroscopic rings in the orb's own wrap — same
-                shared texture, same emissive/material as the
-                orb, UVs at orb density — tap -> hub */}
+            {/* Gyroscopic rings in the same galaxy wrap — one
+                shared texture, UVs at ring-law density — tap
+                -> hub */}
             <mesh ref={ringRef} position={[0, 6, 0]} onPointerDown={enterHub}>
-                <torusGeometry args={[2.9, 0.17, 12, 64]} onUpdate={(g) => scaleEternalFlameRingUvs(g, GYRO_RING)} />
-                <meshStandardMaterial map={tex} emissive="#ffaa00" emissiveMap={tex} emissiveIntensity={1.15} roughness={0.25} metalness={0.35} />
+                <torusGeometry args={[2.9, 0.17, 12, 64]} onUpdate={(g) => scaleGalaxyMechanismUvs(g, GYRO_PART)} />
+                {galaxyTex ? (
+                    <meshStandardMaterial key="galaxy" map={galaxyTex} emissive="#ffffff" emissiveMap={galaxyTex} emissiveIntensity={1} roughness={0.25} metalness={0.35} />
+                ) : (
+                    <meshStandardMaterial key="golden" map={tex} emissive="#ffaa00" emissiveMap={tex} emissiveIntensity={1.15} roughness={0.25} metalness={0.35} />
+                )}
             </mesh>
             <mesh ref={ring2Ref} position={[0, 6, 0]} onPointerDown={enterHub}>
-                <torusGeometry args={[3.5, 0.09, 10, 64]} onUpdate={(g) => scaleEternalFlameRingUvs(g, GYRO2_RING)} />
-                <meshStandardMaterial map={tex} emissive="#ffaa00" emissiveMap={tex} emissiveIntensity={1.15} roughness={0.25} metalness={0.35} />
+                <torusGeometry args={[3.5, 0.09, 10, 64]} onUpdate={(g) => scaleGalaxyMechanismUvs(g, GYRO2_PART)} />
+                {galaxyTex ? (
+                    <meshStandardMaterial key="galaxy" map={galaxyTex} emissive="#ffffff" emissiveMap={galaxyTex} emissiveIntensity={1} roughness={0.25} metalness={0.35} />
+                ) : (
+                    <meshStandardMaterial key="golden" map={tex} emissive="#ffaa00" emissiveMap={tex} emissiveIntensity={1.15} roughness={0.25} metalness={0.35} />
+                )}
             </mesh>
             {/* Generous tap target over orb + rings */}
             <mesh position={[0, 6, 0]} onPointerDown={enterHub}>
