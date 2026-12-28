@@ -196,21 +196,29 @@ describe('wiring: host keys on the gaze, hook enforces the limit', () => {
   });
 
   it('universal hook gates GAZE before broadcast/host; CHAIN unlimited', () => {
-    const gateAt = hookSrc.indexOf('trySpendGazeUse(loadGazeUses(combatRef)');
-    const broadcastAt = hookSrc.indexOf("'olympus:medusa-gaze'");
-    assert.ok(gateAt > 0 && broadcastAt > gateAt,
+    // Dec 28 account limit: the hook asks the account first
+    // (spendGazeUseAccountFirst) and only delivers the gaze —
+    // broadcast + host call — on an ok verdict. A refusal
+    // (account cap, or device window signed out) never fires.
+    const gateAt = hookSrc.indexOf('spendGazeUseAccountFirst({');
+    const deliverAt = hookSrc.indexOf('deliverSecondary(prof, false, liveSecondary)');
+    assert.ok(gateAt > 0 && deliverAt > gateAt,
       'refused gaze never broadcasts or reaches the host');
-    assert.ok(hookSrc.includes('if (!spend.ok) { syncHud(); return false; }'));
+    assert.ok(hookSrc.includes('if (!spend.ok) { syncHud(); return; }'));
+    assert.ok(hookSrc.includes("if (isChain) return deliverSecondary(prof, true, liveSecondary);"),
+      'CHAIN secondary is not gaze-limited');
     assert.ok(hookSrc.includes('GAZE_LIMIT_STORAGE_KEY'),
-      'limit persists device-local across reload/realms');
-    assert.ok(hookSrc.includes("secondary.gaze = gazeLimitSnapshot"),
-      'orb snapshot carries remaining/cooldown');
+      'device fallback window persists across reload/realms');
+    assert.ok(hookSrc.includes('secondary.gaze = currentGazeSnapshot'),
+      'orb snapshot carries remaining/cooldown + source');
   });
 
   it('orb face shows remaining uses, then the cooldown, honestly', () => {
     assert.ok(orbSrc.includes('{secondary.gaze.label}'),
       "face reads '7/10' or the '9:32' cooldown");
-    assert.ok(orbSrc.includes('10 uses per 10 minutes, next gaze in'));
+    assert.ok(orbSrc.includes('10 uses per 10 minutes'));
+    assert.ok(orbSrc.includes('this device only'),
+      'device fallback is labelled, never passed off as account');
     assert.ok(orbSrc.includes('uses left'));
     assert.ok(orbSrc.includes("secondary.label === 'CHAIN' ? '#ff6a3c'"),
       'CHAIN face unchanged');

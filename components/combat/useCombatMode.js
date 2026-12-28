@@ -56,9 +56,12 @@ import {
 } from '@/lib/combat/elemental-attunement-store';
 import { stampWizardElementalAttack } from '@/lib/characters/wizard-elemental';
 import {
-  GAZE_LIMIT_STORAGE_KEY, gazeLimitSnapshot, parseGazeUses,
-  serializeGazeUses, trySpendGazeUse,
+  GAZE_LIMIT_STORAGE_KEY, parseGazeUses, serializeGazeUses,
 } from '@/lib/combat/medusa-gaze';
+import {
+  ageGazeSnapshot, deviceGazeSnapshot, peekGazeAccount,
+  spendGazeUseAccountFirst,
+} from '@/lib/combat/medusa-gaze-client';
 
 // Elemental attunement (Merlin, Dec 22 2026): every fire profile
 // carries the attunement summary + aura, so hosts can read it.
@@ -96,11 +99,15 @@ function stampWizard(fireProfile) {
 }
 
 // GAZE RATE LIMIT (Merlin, Dec 28 2026): 10 uses per rolling
-// 10 minutes, enforced HERE in the universal hook so every
-// realm's GAZE orb obeys it, persisted device-local so a
-// reload or realm hop never refills it. Firing is a use, hit
-// or miss. The CHAIN secondary is not limited. Law + numbers:
-// lib/combat/medusa-gaze.js.
+// 10 minutes, PER ACCOUNT (Supabase) — enforced HERE in the
+// universal hook so every realm's GAZE orb obeys it. Signed in,
+// the hook asks POST /api/combat/medusa-gaze before firing and
+// the server's verdict is final across all devices. Signed out
+// / offline / SQL not run yet: the device-local window below
+// applies and the orb labels it "this device only" honestly.
+// Firing is a use, hit or miss. The CHAIN secondary is not
+// limited. Law + numbers: lib/combat/medusa-gaze.js; account
+// flow: lib/combat/medusa-gaze-client.js.
 function loadGazeUses(ref) {
   if (ref.current.gazeUses == null) {
     let raw = null;
@@ -114,6 +121,21 @@ function saveGazeUses(ref) {
     window.localStorage.setItem(
       GAZE_LIMIT_STORAGE_KEY, serializeGazeUses(ref.current.gazeUses, Date.now()));
   } catch { /* private mode: the in-memory window still holds */ }
+}
+// Supabase bearer token for the account gaze limit, loaded on
+// demand so realms without the head never pay for the client.
+async function gazeAccessToken() {
+  try {
+    const { supabase } = await import('@/lib/supabase');
+    const { data } = await supabase.auth.getSession();
+    return (data && data.session && data.session.access_token) || null;
+  } catch { return null; }
+}
+// Orb-face snapshot: the account verdict when we have one
+// (aged honestly), else the device window, labelled as such.
+function currentGazeSnapshot(ref, nowMs) {
+  const server = ageGazeSnapshot(ref.current.gazeServer, nowMs);
+  return server || deviceGazeSnapshot(loadGazeUses(ref), nowMs);
 }
 
 export function useCombatMode({ realm = 'combat', onFire, onSecondaryFire, onJump, canFire, targetElement = null, getLockFrame = null } = {}) {
@@ -193,14 +215,16 @@ export function useCombatMode({ realm = 'combat', onFire, onSecondaryFire, onJum
     lockState: { targetId: null, seenIds: [] },
     lockInfo: null,
     lockMissAt: 0,
-    gazeUses: null, // rolling 10-per-10-min window, lazy-loaded
+    gazeUses: null, // device rolling window, lazy-loaded (fallback + mirror)
+    gazeServer: null, // last account verdict {remaining, retryInMs, atMs}
+    gazePending: false, // an account spend is in flight — no double-tap
     fireDownAt: 0,
     airborne: false,
   });
 
   // GAZE snapshot for the orb face (see secondary above).
   if (secondary && secondary.kind === 'medusa-head') {
-    secondary.gaze = gazeLimitSnapshot(loadGazeUses(combatRef), Date.now());
+    secondary.gaze = currentGazeSnapshot(combatRef, Date.now());
   }
 
   // Target-lock frame: host option wins, else the realm's
@@ -286,10 +310,14 @@ export function useCombatMode({ realm = 'combat', onFire, onSecondaryFire, onJum
     }
     const liveSecondary = activeSecondaryEntry(getBackpackRecord());
     const gazeSnap = liveSecondary && liveSecondary.kind === 'medusa-head'
-      ? gazeLimitSnapshot(loadGazeUses(combatRef), now) : null;
+      ? currentGazeSnapshot(combatRef, now) : null;
     const snap = {
       gaze: gazeSnap
-        ? { remaining: gazeSnap.remaining, retrySec: Math.ceil(gazeSnap.retryInMs / 1000) }
+        ? {
+          remaining: gazeSnap.remaining,
+          retrySec: Math.ceil(gazeSnap.retryInMs / 1000),
+          source: gazeSnap.source,
+        }
         : null,
       aiming: !!c.aim.aiming,
       mag: c.magazine.mag,
@@ -314,6 +342,26 @@ export function useCombatMode({ realm = 'combat', onFire, onSecondaryFire, onJum
       setHud(snap);
     }
   }, [refreshLock]);
+
+  // GAZE account snapshot for the orb face: peek (spends
+  // nothing) when the head becomes the active secondary, so
+  // the face shows the ACCOUNT remaining — including uses
+  // fired on other devices — not just this device's window.
+  // Signed out / offline / SQL waiting: peek returns null and
+  // the face keeps the honestly-labelled device window.
+  const secondaryKind = secondaryEntry ? secondaryEntry.kind : null;
+  useEffect(() => {
+    if (secondaryKind !== 'medusa-head') return undefined;
+    let live = true;
+    peekGazeAccount({ getToken: gazeAccessToken }).then((snap) => {
+      if (!live || !snap) return;
+      combatRef.current.gazeServer = {
+        remaining: snap.remaining, retryInMs: snap.retryInMs, atMs: Date.now(),
+      };
+      syncHud();
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [secondaryKind, syncHud]);
 
   // LOCK orb tap: acquire the looked-at target, cycle on the
   // next taps, release past the last (target-lock law).
@@ -473,24 +521,8 @@ let result = null;
   // onSecondaryFire if given, else onFire with the secondary
   // profile + entry (hosts keying profile.chain / entry.kind
   // keep working unchanged).
-  const secondaryFire = useCallback(() => {
+  const deliverSecondary = useCallback((prof, isChain, liveSecondary) => {
     const c = combatRef.current;
-    if (!c.on) return false;
-    if (canFireRef.current && !canFireRef.current()) return false;
-    const liveSecondary = activeSecondaryEntry(getBackpackRecord());
-    if (!liveSecondary) return false;
-    const prof = { ...combatProfile(liveSecondary), secondary: true };
-    const isChain = liveSecondary.kind === 'flaming-chain';
-    if (!isChain) {
-      // GAZE rate limit (Merlin Dec 28): 10 uses / rolling
-      // 10 min. Refused = no broadcast, no host call, no use
-      // spent — the orb face already shows the cooldown.
-      const spend = trySpendGazeUse(loadGazeUses(combatRef), Date.now());
-      c.gazeUses = spend.uses;
-      if (!spend.ok) { syncHud(); return false; }
-      saveGazeUses(combatRef);
-      prof.gazeRemaining = spend.snapshot.remaining;
-    }
     try {
       window.dispatchEvent(new CustomEvent(isChain ? 'olympus:chain-fire' : 'olympus:medusa-gaze', {
         detail: { realm: realmRef.current, secondary: true },
@@ -507,6 +539,53 @@ let result = null;
     syncHud();
     return true;
   }, [syncHud]);
+
+  const secondaryFire = useCallback(() => {
+    const c = combatRef.current;
+    if (!c.on) return false;
+    if (canFireRef.current && !canFireRef.current()) return false;
+    const liveSecondary = activeSecondaryEntry(getBackpackRecord());
+    if (!liveSecondary) return false;
+    const prof = { ...combatProfile(liveSecondary), secondary: true };
+    const isChain = liveSecondary.kind === 'flaming-chain';
+    if (isChain) return deliverSecondary(prof, true, liveSecondary);
+
+    // GAZE rate limit (Merlin Dec 28): 10 uses / rolling
+    // 10 min, PER ACCOUNT. Ask the server first when signed
+    // in; its refusal is final even if this device is fresh.
+    // Signed out / offline / SQL waiting: device window,
+    // honestly labelled on the orb. Refused = no broadcast,
+    // no host call, no use spent. One spend in flight at a
+    // time — a double-tap never spends two uses for one gaze.
+    if (c.gazePending) return false;
+    c.gazePending = true;
+    spendGazeUseAccountFirst({
+      getToken: gazeAccessToken,
+      localUses: loadGazeUses(combatRef),
+      nowMs: Date.now(),
+    }).then((spend) => {
+      c.gazePending = false;
+      c.gazeUses = spend.localUses;
+      saveGazeUses(combatRef);
+      c.gazeServer = spend.source === 'account'
+        ? {
+          remaining: spend.snapshot.remaining,
+          retryInMs: spend.snapshot.retryInMs,
+          atMs: Date.now(),
+        }
+        : null; // device verdict: face labels itself device-only
+      if (!spend.ok) { syncHud(); return; }
+      prof.gazeRemaining = spend.snapshot.remaining;
+      prof.gazeSource = spend.source;
+      deliverSecondary(prof, false, liveSecondary);
+    }).catch(() => {
+      // spendGazeUseAccountFirst never throws by contract; if
+      // it somehow does, refuse rather than gaze uncounted.
+      c.gazePending = false;
+      syncHud();
+    });
+    return true;
+  }, [syncHud, deliverSecondary]);
 
   const stopFire = useCallback((e) => {
     const c = combatRef.current;

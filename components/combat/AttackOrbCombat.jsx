@@ -253,8 +253,8 @@ export default function AttackOrbCombat({
           ariaLabel={secondary.label === 'CHAIN'
             ? 'Secondary fire — throw the Flaming Chain, tap again to pull and burn'
             : secondary.gaze && !secondary.gaze.ready
-              ? `Medusa's gaze spent — 10 uses per 10 minutes, next gaze in ${secondary.gaze.label}`
-              : `Secondary fire — Medusa's gaze, petrifies foes in front of you${secondary.gaze ? `, ${secondary.gaze.remaining} of ${secondary.gaze.limit} uses left` : ''}`}
+              ? `Medusa's gaze spent — 10 uses per 10 minutes${secondary.gaze.source === 'device' ? ' on this device only' : ' on your account'}, next gaze in ${secondary.gaze.label}`
+              : `Secondary fire — Medusa's gaze, petrifies foes in front of you${secondary.gaze ? `, ${secondary.gaze.remaining} of ${secondary.gaze.limit} uses left${secondary.gaze.source === 'device' ? ' (this device only — sign in and the limit follows your account)' : ' on your account'}` : ''}`}
           accent={secondary.label === 'CHAIN' ? '#ff6a3c'
             : secondary.gaze && !secondary.gaze.ready ? '#5a5a66' : '#7ee787'}
           active={secondary.label !== 'CHAIN' && !!(secondary.gaze && secondary.gaze.ready)}
@@ -265,7 +265,10 @@ export default function AttackOrbCombat({
         >
           {/* GAZE face tells the truth (Merlin Dec 28): uses
               left '7/10' under the word, the '9:32' cooldown
-              at zero. CHAIN face unchanged. */}
+              at zero. Account limit when signed in; the
+              aria label says "this device only" when the
+              device fallback is what is enforcing it.
+              CHAIN face unchanged. */}
           <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1.15 }}>
             <span style={{ fontSize: 10, letterSpacing: 0.4, whiteSpace: 'nowrap' }}>{secondary.label}</span>
             {secondary.gaze && (
