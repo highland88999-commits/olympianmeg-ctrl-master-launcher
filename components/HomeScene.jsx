@@ -2326,10 +2326,12 @@ function TextureProvider({ onLaunchExternal, appState, hubFirstFrame }) {
     ];
     
     let loadedCount = 0;
+    let settled = false;
     const loadedTextures = {};
 
     const checkComplete = () => {
-      if (loadedCount === urls.length && isMounted) {
+      if (loadedCount === urls.length && isMounted && !settled) {
+        settled = true;
         Object.values(loadedTextures).forEach(t => {
           if (t && t.isTexture) {
             t.wrapS = THREE.RepeatWrapping;
@@ -2355,21 +2357,37 @@ function TextureProvider({ onLaunchExternal, appState, hubFirstFrame }) {
       }
     };
 
+    const blankTex = () => {
+      const blank = new THREE.DataTexture(new Uint8Array([120, 120, 120, 255]), 1, 1, THREE.RGBAFormat);
+      blank.needsUpdate = true;
+      return blank;
+    };
     urls.forEach((url, i) => {
       loader.load(url, (tex) => {
+        if (settled) return;
         loadedTextures[texKeys[i]] = tex;
         loadedCount++;
         checkComplete();
       }, undefined, (err) => {
-        const blank = new THREE.DataTexture(new Uint8Array([120, 120, 120, 255]), 1, 1, THREE.RGBAFormat);
-        blank.needsUpdate = true;
-        loadedTextures[texKeys[i]] = blank;
+        if (settled) return;
+        loadedTextures[texKeys[i]] = blankTex();
         loadedCount++;
         checkComplete();
       });
     });
+    // Dec 28 2026 (hub empty-load footage): TextureProvider returns
+    // null until ALL six tower textures land — one hung request
+    // (no load, no error) left every tower/board missing forever.
+    // After 5 s, missing faces wear the honest blank and the
+    // towers mount; late textures are ignored (settled latch).
+    const hangTimer = window.setTimeout(() => {
+      if (!isMounted || settled) return;
+      texKeys.forEach((k) => { if (!loadedTextures[k]) loadedTextures[k] = blankTex(); });
+      loadedCount = urls.length;
+      checkComplete();
+    }, 5000);
 
-    return () => { isMounted = false; };
+    return () => { isMounted = false; window.clearTimeout(hangTimer); };
   }, []);
 
   // Manager-wired billboards (Merlin, 2026-10-27): the live manifest
@@ -2750,20 +2768,28 @@ function HubScene({
   // in staggered tiers after assembly so no single frame pays for
   // the whole vista and iOS memory pressure stays down.
   const [heavyTier, setHeavyTier] = useState(0);
+  const inHubIntro = appState === 'hub_intro';
   useEffect(() => {
-    if (appState === 'hub_intro') { setHeavyTier(0); return undefined; }
+    if (inHubIntro) { setHeavyTier(0); return undefined; }
     // Tiers spread wider (Dec 16): all three used to land inside
     // 1.7 s of freeroam, stacking texture/video allocation into
     // one memory spike. Lite mode caps at tier 1 (rings, towers,
     // god planets — no ports/ships/user planets/asteroids/TIE).
     const cap = hubLite ? 1 : 3;
+    // Dec 28 2026 (hub empty-load footage): tier 1 lands almost
+    // immediately after freeroam and the stagger tightens, so the
+    // hub reads populated, not empty, while still spreading the
+    // mount cost. Deps are the intro BOOLEAN, not appState: every
+    // freeroam->bike/glider change used to clear and restart all
+    // three timers, so an active user could starve tier 2/3
+    // (planets/ports/portals/moon) indefinitely.
     const timers = [
-      window.setTimeout(() => setHeavyTier((t) => Math.min(cap, Math.max(t, 1))), 600),
-      window.setTimeout(() => setHeavyTier((t) => Math.min(cap, Math.max(t, 2))), 2200),
-      window.setTimeout(() => setHeavyTier((t) => Math.min(cap, Math.max(t, 3))), 4200),
+      window.setTimeout(() => setHeavyTier((t) => Math.min(cap, Math.max(t, 1))), 150),
+      window.setTimeout(() => setHeavyTier((t) => Math.min(cap, Math.max(t, 2))), 1200),
+      window.setTimeout(() => setHeavyTier((t) => Math.min(cap, Math.max(t, 3))), 2600),
     ];
     return () => timers.forEach((id) => window.clearTimeout(id));
-  }, [appState, hubLite]);
+  }, [inHubIntro, hubLite]);
   const handleFirstFrame = useCallback(() => {
     setHubFirstFrame(true);
     onFirstFrame?.();
@@ -2948,6 +2974,12 @@ function HubScene({
         <ambientLight intensity={AMBIENT_FLOOR} color="#ffffff" />
 
         <group onClick={(e) => { if (e.point) dispatchHubTouch(e.point); }}>
+        {/* Dec 28 2026 (hub empty-load footage): each heavy group
+            below carries its OWN Suspense boundary. One shared
+            fallback={null} meant a single suspending wrap texture
+            (garland/rings/god-ring zips) blanked Earth, Mars, sun,
+            towers and planets all at once — an empty hub. Now a
+            slow group hides only itself; the rest stays populated. */}
         <Suspense fallback={null}>
           {inMars ? (
             <MarsRealmContent
@@ -3008,25 +3040,25 @@ function HubScene({
             />
           )}
           {oblivion?.active && <OblivionTimerCube remainingMs={oblivion.remainingMs} />}
-            {!['diving_to_street', 'earth_roam'].includes(appState) && <MarsBackground onSelect={appState === 'hub_freeroam' ? beginMarsDive : null} />}
+            {!['diving_to_street', 'earth_roam'].includes(appState) && (<Suspense fallback={null}><MarsBackground onSelect={appState === 'hub_freeroam' ? beginMarsDive : null} /></Suspense>)}
             {/* Hub vista hides at street level (2026-10-26, street
                 QA 3): god labels, towers, satellites and rainbow
                 rings bled through the street sky — same gate the
                 Moon and NavBeacons already used. NexusEarth itself
                 stays: it IS the street. */}
-            {heavyTier >= 2 && !['diving_to_street', 'earth_roam'].includes(appState) && <BackdropPlanets onPlanetSelect={appState === 'hub_freeroam' ? beginPlanetDive : null} />}
+            {heavyTier >= 2 && !['diving_to_street', 'earth_roam'].includes(appState) && (<Suspense fallback={null}><BackdropPlanets onPlanetSelect={appState === 'hub_freeroam' ? beginPlanetDive : null} /></Suspense>)}
             {/* SHIPS part (Blade Runner / spacecraft push, Merlin Dec 6, 2026;
                 symmetry round, Dec 8, 2026): the space port — 4 structures,
                 evenly spaced on the last ring (ring 4). Port #1 (index 0,
                 straight ahead) carries the dock row. */}
             {heavyTier >= 2 && !['diving_to_street', 'earth_roam'].includes(appState) && (
-              <OrbitPortsGroup>
+              <Suspense fallback={null}><OrbitPortsGroup>
                 {[0, 1, 2, 3].map((i) => (
                   <VenusPort key={`space-port-${i}`} anchor={spacePortAnchor(i)} index={i} />
                 ))}
                 <ShipsDock mountedShip={mountedShip} onRequestExit={onRequestShipExit} onBoardShip={onBoardShip} onInteriorReady={onShipInteriorReady} />
                 <SpawnLever />
-              </OrbitPortsGroup>
+              </OrbitPortsGroup></Suspense>
             )}
             <HubTouchGlow />
             {/* SHIPS part (ships foundation, Merlin Dec 7, 2026):
@@ -3034,11 +3066,11 @@ function HubScene({
                 platform, so the player can see what they are building
                 toward. Same gate as the Venus port. */}
             {/* User-forged planets on the outward spiral (Merlin, 2026-10-30) */}
-            {heavyTier >= 2 && !['diving_to_street', 'earth_roam'].includes(appState) && <UserPlanets />}
+            {heavyTier >= 2 && !['diving_to_street', 'earth_roam'].includes(appState) && (<Suspense fallback={null}><UserPlanets /></Suspense>)}
             {/* The planetary system's grand rainbow rings — fixed frame
                 around the planets, outside the satellite hollow. */}
-            {heavyTier >= 1 && !['diving_to_street', 'earth_roam'].includes(appState) && <SystemRings />}
-            {heavyTier >= 1 && !['diving_to_street', 'earth_roam'].includes(appState) && <TextureProvider onLaunchExternal={onLaunchExternal} appState={appState} hubFirstFrame={hubFirstFrame} />}
+            {heavyTier >= 1 && !['diving_to_street', 'earth_roam'].includes(appState) && (<Suspense fallback={null}><SystemRings /></Suspense>)}
+            {heavyTier >= 1 && !['diving_to_street', 'earth_roam'].includes(appState) && (<Suspense fallback={null}><TextureProvider onLaunchExternal={onLaunchExternal} appState={appState} hubFirstFrame={hubFirstFrame} /></Suspense>)}
             {/* Hub satellite constellation — 24 god planets on ring 3.
                 The floating video button's satellite menu is the single way
                 into programs — except APOLLO (god-planet realms, Round 1,
@@ -3046,14 +3078,14 @@ function HubScene({
                 realm. The click is gated to hub_freeroam, the same gate as
                 the ring-1 planet dives; the other 23 planets have no
                 handler, exactly as before. */}
-            {heavyTier >= 1 && !['diving_to_street', 'earth_roam'].includes(appState) && <HubMessages />}
-            {heavyTier >= 1 && !['diving_to_street', 'earth_roam'].includes(appState) && <GodOrbitRings angleViewRef={angleViewRef} onGodSelect={['hub_freeroam', 'on_bike', 'on_glider'].includes(appState) ? onGodRealmSelect : null} />}
+            {heavyTier >= 1 && !['diving_to_street', 'earth_roam'].includes(appState) && (<Suspense fallback={null}><HubMessages /></Suspense>)}
+            {heavyTier >= 1 && !['diving_to_street', 'earth_roam'].includes(appState) && (<Suspense fallback={null}><GodOrbitRings angleViewRef={angleViewRef} onGodSelect={['hub_freeroam', 'on_bike', 'on_glider'].includes(appState) ? onGodRealmSelect : null} /></Suspense>)}
             {/* THE HUB PORTALS (Merlin, 2026-11-13): two horizontal
                 nanite discs — Heaven above the tower top (locked
                 until 1 Nether Realm visit), Nether below Earth.
                 Same street-level gate as the rest of the vista. */}
             {heavyTier >= 3 && !['diving_to_street', 'earth_roam'].includes(appState) && (
-              <HubPortals heavenUnlocked={heavenUnlocked} onPortalClick={onHubPortal} />
+              <Suspense fallback={null}><HubPortals heavenUnlocked={heavenUnlocked} onPortalClick={onHubPortal} /></Suspense>
             )}
             {/* The Moon, the asteroid belt, and the waypoint beacons.
                 The Moon hides at street level (2026-10-26 outage
@@ -3061,18 +3093,18 @@ function HubScene({
                 sky as a faint "MOON" in Merlin's footage — same gate
                 as NavBeacons below, orbit views keep it. */}
             {heavyTier >= 3 && !['diving_to_street', 'earth_roam'].includes(appState) && (
-              <HubMoon
+              <Suspense fallback={null}><HubMoon
                 freeroam={appState === 'hub_freeroam' || appState === 'on_bike' || appState === 'on_glider'}
                 onSelect={appState === 'hub_freeroam' || appState === 'on_bike' || appState === 'on_glider' ? onMoonClick : null}
-              />
+              /></Suspense>
             )}
-            {heavyTier >= 3 && !['diving_to_street', 'earth_roam'].includes(appState) && <AsteroidField />}
+            {heavyTier >= 3 && !['diving_to_street', 'earth_roam'].includes(appState) && (<Suspense fallback={null}><AsteroidField /></Suspense>)}
             {/* Occasional twin-panel fighter fly-throughs across the
                 front vista (Merlin, 2026-10-23) — the lane, schedule
                 and clearance proof live in lib/hub-flight.js. */}
-            {heavyTier >= 3 && !['diving_to_street', 'earth_roam'].includes(appState) && <HubTieFlight />}
+            {heavyTier >= 3 && !['diving_to_street', 'earth_roam'].includes(appState) && (<Suspense fallback={null}><HubTieFlight /></Suspense>)}
             {/* Hide waypoint beacons at street level (they're orbit navigation aids) */}
-            {heavyTier >= 3 && !['diving_to_street', 'earth_roam'].includes(appState) && <NavBeacons />}
+            {heavyTier >= 3 && !['diving_to_street', 'earth_roam'].includes(appState) && (<Suspense fallback={null}><NavBeacons /></Suspense>)}
             {/* HUB BASEBALL (Merlin, Nov 26, 2026): the ball, home plate,
                 black holes and scoreboard. Same street-level gate as the
                 rest of the vista — hidden in diving_to_street/earth_roam
@@ -3081,14 +3113,14 @@ function HubScene({
                 SequenceController so its useFrame runs first each frame:
                 'end' fires before the camera handoff reads it. */}
             {heavyTier >= 3 && !['diving_to_street', 'earth_roam'].includes(appState) && (
-              <Baseball
+              <Suspense fallback={null}><Baseball
                 baseballBoard={baseballBoard}
                 baseballHudRef={baseballHudRef}
                 flightRef={baseballFlightRef}
-              />
+              /></Suspense>
             )}
             {heavyTier >= 3 && !['diving_to_street', 'earth_roam'].includes(appState) && (
-              <BaseballController
+              <Suspense fallback={null}><BaseballController
                 appState={appState}
                 controlsRef={controlsRef}
                 flightAxis={flightAxis}
@@ -3096,7 +3128,7 @@ function HubScene({
                 baseballHudRef={baseballHudRef}
                 onBaseballUpdate={onBaseballUpdate}
                 flightRef={baseballFlightRef}
-              />
+              /></Suspense>
             )}
           <StaticColliders earthGone={oblivion?.active} />
           {/* NOTE (declutter, 2026-09-29): the persistent space-portal gate

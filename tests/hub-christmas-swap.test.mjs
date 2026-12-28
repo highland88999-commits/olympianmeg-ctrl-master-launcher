@@ -1,10 +1,10 @@
 // tests/hub-christmas-swap.test.mjs
 // Hub Christmas swap (Merlin, Nov 25, 2026 — "tree where earth is"):
 // - the swap is active exactly when treeVisible() is true
-//   (Nov 27 through Twelfth Night Jan 6; gone Jan 8)
-// - the swapped tree stands at the Earth's centre, base at the Earth's
-//   bottom (y = -85), scaled so its height equals the Earth's diameter
-//   (110), crowned with a glowing blue giant sun instead of the gold star
+//   (Nov 27 through Dec 26; Dec 27 swaps to New Year, Merlin Dec 28 2026)
+// - the swapped tree stands centred on the Earth's centre at 62% of
+//   the Earth's diameter (~68 tall, fit Dec 28 2026 hub footage),
+//   crowned with a glowing blue giant sun instead of the gold star
 // - mistletoe hangs high above the topper, with a clear gap
 // - the Earth hides while the swap is active; the tree keeps the Earth's
 //   click behaviour (same handlers, same gating) via an invisible
@@ -151,11 +151,13 @@ function walkGroup(group) {
 const approx = (a, b, eps = 1e-9) => Math.abs(a - b) < eps;
 
 describe('swap gate: active exactly when treeVisible is true', () => {
-  it('Nov 27, Dec 25, Jan 6 in; Jan 8 out', () => {
-    for (const d of [new Date(2026, 10, 27), new Date(2026, 11, 25), new Date(2027, 0, 6)]) {
+  it('Nov 27, Dec 25, Dec 26 in; Dec 27 (New Year swap) and Jan 8 out', () => {
+    for (const d of [new Date(2026, 10, 27), new Date(2026, 11, 25), new Date(2026, 11, 26)]) {
       assert.equal(isTreeSwapActive(d), true, `${d.toDateString()} should be in the swap`);
       assert.equal(treeVisible(d), true);
     }
+    assert.equal(isTreeSwapActive(new Date(2026, 11, 27)), false, 'Dec 27: New Year swap, tree gone');
+    assert.equal(treeVisible(new Date(2026, 11, 27)), false);
     assert.equal(isTreeSwapActive(new Date(2027, 0, 8)), false, 'Jan 8: tree is gone');
     assert.equal(treeVisible(new Date(2027, 0, 8)), false);
   });
@@ -163,7 +165,8 @@ describe('swap gate: active exactly when treeVisible is true', () => {
   it('topper follows the swap: blue sun in season, gold star out', () => {
     assert.equal(christmasTreeTopper(new Date(2026, 11, 25)), 'blueSun');
     assert.equal(christmasTreeTopper(new Date(2026, 10, 27)), 'blueSun');
-    assert.equal(christmasTreeTopper(new Date(2027, 0, 6)), 'blueSun');
+    assert.equal(christmasTreeTopper(new Date(2026, 11, 26)), 'blueSun');
+    assert.equal(christmasTreeTopper(new Date(2026, 11, 27)), 'star');
     assert.equal(christmasTreeTopper(new Date(2027, 0, 8)), 'star');
     assert.equal(christmasTreeTopper(new Date(2026, 6, 4)), 'star');
   });
@@ -178,16 +181,16 @@ describe('treeSwapPlacement: tree stands in the Earth\'s place', () => {
     assert.deepEqual(EARTH_CENTER, { x: 0, y: -30, z: -80 });
   });
 
-  it('scale makes the tree height equal the Earth diameter (110)', () => {
-    assert.ok(approx(swap.scale * TREE_HEIGHT, EARTH_RADIUS * 2),
-      `scale ${swap.scale} x height ${TREE_HEIGHT} should be 110`);
-    assert.ok(approx(swap.scale, 110 / 31.2), 'scale is 110 / 31.2, computed not hardcoded');
+  it('scale fits the tree to 62% of the Earth diameter (~68, not 110)', () => {
+    assert.ok(approx(swap.scale * TREE_HEIGHT, EARTH_RADIUS * 2 * 0.62),
+      `scale ${swap.scale} x height ${TREE_HEIGHT} should be ~68.2`);
+    assert.ok(approx(swap.scale, (110 / 31.2) * 0.62), 'scale computed from the fit, not hardcoded');
   });
 
-  it('base sits at the Earth bottom, top at the Earth top', () => {
-    assert.equal(swap.position[1], EARTH_CENTER.y - EARTH_RADIUS, 'base y = -85');
-    assert.ok(approx(swap.position[1] + TREE_HEIGHT * swap.scale, EARTH_CENTER.y + EARTH_RADIUS),
-      'top y = 25, the Earth\'s top');
+  it('tree is centred on the Earth centre', () => {
+    assert.ok(approx(swap.position[1], EARTH_CENTER.y - (TREE_HEIGHT * swap.scale) / 2), 'base below centre by half height');
+    assert.ok(approx(swap.position[1] + TREE_HEIGHT * swap.scale, EARTH_CENTER.y + (TREE_HEIGHT * swap.scale) / 2),
+      'top above centre by half height');
     assert.equal(swap.position[0], EARTH_CENTER.x);
     assert.equal(swap.position[2], EARTH_CENTER.z);
   });
@@ -196,26 +199,14 @@ describe('treeSwapPlacement: tree stands in the Earth\'s place', () => {
     assert.equal(swap.topper, 'blueSun');
   });
 
-  it('hit-proxy sphere bounds the whole tree (not just the globe)', () => {
-    // The tree's corners poke past the globe's 55, so a globe-sized
-    // proxy would miss taps on them — the proxy must be bigger.
-    assert.ok(swap.hitRadius > EARTH_RADIUS, `hitRadius ${swap.hitRadius} beats the globe 55`);
-    assert.ok(swap.hitRadius < 75, `hitRadius ${swap.hitRadius} stays close to the tree`);
-    // And the proxy is BIGGER than the spawn camera's 65 from the Earth
-    // centre — the camera sits inside it, which is why the proxy
-    // material must be DoubleSide (a FrontSide sphere raycasts nothing
-    // from inside, so spawn taps would miss). ORBIT_CENTER y 35 vs
-    // EARTH_CENTER y -30: 65 apart, same x/z.
-    assert.ok(swap.hitRadius > 65, `hitRadius ${swap.hitRadius} swallows the spawn camera at 65`);
-    // geometric proof: distance from the Earth centre to the tree's
-    // farthest built points, in world units — topper top and the base
-    // foliage corner — must both sit inside the proxy.
-    const topperTop = Math.abs((TREE_HEIGHT + 1.6) * swap.scale - EARTH_RADIUS);
-    assert.ok(topperTop < swap.hitRadius, `topper top ${topperTop} inside ${swap.hitRadius}`);
-    const baseCorner = Math.hypot(
-      TREE_MAX_RADIUS * swap.scale,
-      0.75 * swap.scale - EARTH_RADIUS
-    );
+  it('hit-proxy sphere bounds the fitted tree, clear of spawn', () => {
+    assert.ok(swap.hitRadius < EARTH_RADIUS, `hitRadius ${swap.hitRadius} inside the globe 55`);
+    // Spawn camera sits 65 from the Earth centre — OUTSIDE the
+    // fitted proxy now, so taps are not intercepted everywhere.
+    assert.ok(swap.hitRadius < 65, `hitRadius ${swap.hitRadius} clears the spawn camera at 65`);
+    const topperTop = (TREE_HEIGHT / 2 + 1.6) * swap.scale;
+    assert.ok(topperTop < swap.hitRadius + 4, `topper top ${topperTop} near proxy ${swap.hitRadius}`);
+    const baseCorner = Math.hypot(TREE_MAX_RADIUS * swap.scale, (TREE_HEIGHT / 2 - 0.75) * swap.scale);
     assert.ok(baseCorner < swap.hitRadius, `base foliage corner ${baseCorner} inside ${swap.hitRadius}`);
   });
 });

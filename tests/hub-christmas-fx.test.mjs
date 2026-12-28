@@ -27,12 +27,14 @@ import {
   christmasPresentLayout,
 } from '../lib/seasonal/hub-christmas-fx.js';
 
-// The live swap numbers: EARTH_CENTER (0,-30,-80), EARTH_RADIUS 55,
-// treeSwapPlacement scale = 110 / 31.2, hitRadius = scale * hypot(15.6, 12.5).
+// The live swap numbers (fit Dec 28 2026): EARTH_CENTER (0,-30,-80),
+// EARTH_RADIUS 55, treeSwapPlacement scale = (110 / 31.2) * 0.62,
+// hitRadius = scale * hypot(15.6, 12.5), base centred on Earth centre.
 const EARTH_CENTER = { x: 0, y: -30, z: -80 };
 const EARTH_RADIUS = 55;
-const TREE_SCALE = 110 / 31.2;
+const TREE_SCALE = (110 / 31.2) * 0.62;
 const HIT_RADIUS = TREE_SCALE * Math.hypot(31.2 / 2, 12.5);
+const BASE_Y = EARTH_CENTER.y - (31.2 * TREE_SCALE) / 2;
 
 describe('30 s glow pulse', () => {
   it('period is 30 s and the Interceptor accent is the Dart green', () => {
@@ -145,6 +147,7 @@ describe('Christmas present layout (20 presents, 1 aether each)', () => {
       earthRadius: EARTH_RADIUS,
       scale: TREE_SCALE,
       hitRadius: HIT_RADIUS,
+      baseY: BASE_Y,
     });
     assert.equal(layout.length, 20);
     for (const p of layout) {
@@ -160,17 +163,18 @@ describe('Christmas present layout (20 presents, 1 aether each)', () => {
       earthRadius: EARTH_RADIUS,
       scale: TREE_SCALE,
       hitRadius: HIT_RADIUS,
+      baseY: BASE_Y,
     });
     for (const p of layout) {
       const horizontal = Math.hypot(p.position[0] - EARTH_CENTER.x, p.position[2] - EARTH_CENTER.z);
-      // Foliage skirt ends at ~44 world units from the axis; presents sit beyond it.
-      assert.ok(horizontal > 48, `${p.id}: horizontal ${horizontal.toFixed(1)} — inside the foliage`);
+      // Foliage skirt ends at ~27 world units from the axis; presents sit beyond it.
+      assert.ok(horizontal > 30, `${p.id}: horizontal ${horizontal.toFixed(1)} — inside the foliage`);
       // And at the tree's base level, not floating up the trunk.
-      assert.ok(Math.abs(p.position[1] - (EARTH_CENTER.y - EARTH_RADIUS)) < 12, `${p.id}: y off the base`);
+      assert.ok(Math.abs(p.position[1] - BASE_Y) < 8, `${p.id}: y off the base`);
     }
   });
   it('layout is deterministic (same input, same output)', () => {
-    const args = { earthCenter: EARTH_CENTER, earthRadius: EARTH_RADIUS, scale: TREE_SCALE, hitRadius: HIT_RADIUS };
+    const args = { earthCenter: EARTH_CENTER, earthRadius: EARTH_RADIUS, scale: TREE_SCALE, hitRadius: HIT_RADIUS, baseY: BASE_Y };
     assert.deepEqual(christmasPresentLayout(args), christmasPresentLayout(args));
   });
 });

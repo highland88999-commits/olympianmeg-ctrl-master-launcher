@@ -4,7 +4,7 @@
 //
 // Seasonal decoration cycle for the launcher hub. Reads the calendar date
 // once on mount, builds the matching procedural decoration set from
-// lib/seasonal/decorations.js, and — Nov 27 through Twelfth Night — plants
+// lib/seasonal/decorations.js, and — Nov 27 through Dec 26 — plants
 // Merlin's perfected Christmas tree (lib/seasonal/tree.js, ported from his
 // perfected-tree.html) front-and-center among the satellites.
 //
@@ -202,7 +202,7 @@ export function TrophyOverlay() {
 // the real day texture, gold ring, atmosphere rim — acting as
 // the hub Earth: tapping it runs the same earth dive as the
 // globe (and the tree keeps that tap too).
-function HubEarthAtTree({ onSelect }) {
+function HubEarthAtTree({ onSelect, onGlobeClick = null }) {
   const place = useMemo(
     () => hubEarthAtTreePlacement(EARTH_CENTER, EARTH_RADIUS), []);
   const spinRef = useRef(null);
@@ -230,7 +230,18 @@ function HubEarthAtTree({ onSelect }) {
         onPointerOut={() => { document.body.style.cursor = ''; }}
         onClick={(e) => {
           e.stopPropagation();
-          if (onSelect) onSelect();
+          if (onSelect) { onSelect(); return; }
+          // Earth-1 pick mode (onSelect null): tapping this globe
+          // spawns where tapped, same { lat, lon } object contract
+          // as NexusEarth -> app/page.jsx handleEarthGlobeClick.
+          // Before Dec 28 2026 this tap did nothing in pick mode
+          // and the tree proxy passed (lat, lon) as two numbers,
+          // so the dive read undefined lat/lon — wrong sequence.
+          if (onGlobeClick && e.point) {
+            const ll = globeWorldPointToLatLon(e.point,
+              { x: place.position[0], y: place.position[1], z: place.position[2] }, null);
+            if (ll) onGlobeClick(ll);
+          }
         }}>
         <sphereGeometry args={[place.radius, 48, 32]} />
         {tex
@@ -283,10 +294,9 @@ export default function SeasonalDecor({ onTreeSelect = null, onTreeGlobeClick = 
       extras.meteorShower = shower;
     }
     if (showTree) {
-      // Christmas swap (Merlin, Nov 25, 2026 — "tree where earth is"):
-      // the tree stands at the Earth's centre, base at the Earth's
-      // bottom, scaled so its height equals the Earth's diameter,
-      // crowned with the blue giant sun for the season.
+      // Christmas swap (Merlin, Nov 25, 2026 — "tree where earth is";
+      // fit Dec 28 2026): centred on the Earth's centre at 62% of
+      // the diameter, crowned with the blue giant sun.
       const swap = treeSwapPlacement(EARTH_CENTER, EARTH_RADIUS);
       const tree = buildChristmasTree(THREE, { topper: swap.topper });
       tree.group.position.set(swap.position[0], swap.position[1], swap.position[2]);
@@ -306,7 +316,7 @@ export default function SeasonalDecor({ onTreeSelect = null, onTreeGlobeClick = 
       const platMat = new THREE.MeshStandardMaterial({ color: 0xdfe9f5, roughness: 0.95 });
       wireWrapTexture(THREE, new THREE.TextureLoader(), platMat, 'decor-tree-platform');
       const plat = new THREE.Mesh(
-        new THREE.CircleGeometry(9, 40),
+        new THREE.CircleGeometry(13.5 * swap.scale, 40),
         platMat
       );
       plat.rotation.x = -Math.PI / 2;
@@ -360,7 +370,7 @@ export default function SeasonalDecor({ onTreeSelect = null, onTreeGlobeClick = 
     <>
       <primitive object={built.group} />
       {showTree && <ChristmasPresents built={built} />}
-      {showTree && <HubEarthAtTree onSelect={onTreeSelect} />}
+      {showTree && <HubEarthAtTree onSelect={onTreeSelect} onGlobeClick={onTreeGlobeClick} />}
       {season === 'halloween' && built.proxies && (
         <PumpkinHarvest built={built} onToast={seasonToast} onTrophy={announceTrophy} />
       )}
@@ -391,7 +401,7 @@ export default function SeasonalDecor({ onTreeSelect = null, onTreeGlobeClick = 
             }
             if (onTreeGlobeClick && earthQuatRef && earthQuatRef.current) {
               const ll = globeWorldPointToLatLon(e.point, GLOBE_CENTER, earthQuatRef.current);
-              if (ll) onTreeGlobeClick(ll.lat, ll.lon);
+              if (ll) onTreeGlobeClick(ll); // { lat, lon } — page contract
             }
           }}
         >

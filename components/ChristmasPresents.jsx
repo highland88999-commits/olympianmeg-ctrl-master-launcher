@@ -133,6 +133,7 @@ export default function ChristmasPresents({ built }) {
         earthRadius: EARTH_RADIUS,
         scale: swap.scale,
         hitRadius: swap.hitRadius,
+        baseY: swap.position ? swap.position[1] : null,
       }),
     };
   }, [built]);

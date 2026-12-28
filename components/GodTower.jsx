@@ -697,10 +697,13 @@ function BillboardNumberBadge({ number }) {
   const label = String(number);
   const plateW = label.length * 0.36 + 0.3;
   return (
-    // Top of the tall face: the face's top edge is FACE_PLANE_H / 2
-    // (13.67 local); the badge sits 0.55 below it, as the old badge
-    // sat 0.55 below the old face's top edge.
-    <group position={[0, 13.12, 0.3]}>
+    // Above the tall face, never on it (Merlin, Dec 28 2026 hub
+    // footage: overlaps): the plate used to sit over the top of
+    // the Omega video. Face top is FACE_PLANE_H / 2 (13.67 local),
+    // backing top 13.73; badge centre 14.25 puts its bottom edge
+    // (14.25 - 0.37) clear above the backing, z proud of the face
+    // and clear of the propeller blade tip (see tower geometry).
+    <group position={[0, 14.25, 0.3]}>
       <mesh>
         <planeGeometry args={[plateW, 0.74]} />
         <meshBasicMaterial color="#000000" />
@@ -950,7 +953,11 @@ function GodTower({ god, color, position, onLaunchExternal, textures, panels = p
       // Bob around the mount point (inner group is already inside the
       // positioned outer group — offsetting by position[1] again would float
       // the tower at twice its height, away from its collider).
-      satelliteRef.current.position.y = Math.sin(state.clock.elapsedTime + position[0]) * 0.5;
+      // One shared phase for every tower (Dec 28 2026 footage:
+      // boards tilt/uneven): per-tower phase (elapsed + position[0])
+      // bobbed each board to a different height, so the board row
+      // read tilted. Same phase = the whole ring breathes level.
+      satelliteRef.current.position.y = Math.sin(state.clock.elapsedTime) * 0.5;
     }
   });
 
