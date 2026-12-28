@@ -8,6 +8,7 @@ import {
     STREETLIGHT_HALO,
     streetlightHaloOpacityAt,
     streetlightFlowOffsetY,
+    streetlightCoversLobbyBanner,
 } from '@/lib/skyscraper/streetlight-wrap';
 
 // Street lamps: post + plinth base + glowing bulb head. The blue
@@ -39,6 +40,12 @@ export default function StreetLights({ gridSize = 40, blockSize = 100 }) {
                 if (x % blockSize === 0 || z % blockSize === 0) {
                     // Prevent lamps from clipping into the Omega Tower at the exact dead center
                     if (Math.abs(x) < 50 && Math.abs(z) < 50) continue;
+
+                    // Merlin Dec 28: no lamp covering an Omega
+                    // lobby banner — the (-44, 6) lamp stood in
+                    // front of the gold omega (red X screenshot),
+                    // its (56, 6) twin cut the right banner.
+                    if (streetlightCoversLobbyBanner(x + 6, z + 6)) continue;
 
                     // Offset by 6 units so they sit on the edge of the sidewalk, not the road center
                     pos.push(new THREE.Vector3(x + 6, 0, z + 6));
