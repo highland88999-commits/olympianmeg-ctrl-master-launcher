@@ -4,7 +4,7 @@ import CharacterDroneSwarm from '@/components/drones/CharacterDroneSwarm'; // dr
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { EffectComposer, Bloom } from '@react-three/postprocessing';
-import { Html } from '@react-three/drei';
+import { Html, useVideoTexture } from '@react-three/drei';
 
 import Exterior, { SKY_DROP_PORTAL } from './Exterior';
 import Elevator from './Elevator';
@@ -534,6 +534,33 @@ export default function NexusEngine({
     const staffRef = useRef();
     const trailRefs = useRef([]);
     const trailHistoryRef = useRef([]);
+    // Merlin Dec 27 2026 20:21 CST: the gold pill on the
+    // character is the super-speed effect — give the character
+    // an AURA wearing the light-loop graphic, and that aura is
+    // the phasing sequence while running in super speed, same
+    // motion as the towers' wrap. ONE load instance here feeds
+    // the aura, the trail ghosts, AND the four node towers
+    // (passed to Exterior as towerWrapTex); every consumer
+    // clones the texture handle on the same decoded source.
+    const lightLoopTex = useVideoTexture('/media/skyscraper/light-loop-wrap.mp4', { muted: true, loop: true, playsInline: true });
+    lightLoopTex.colorSpace = THREE.SRGBColorSpace;
+    const auraRef = useRef();
+    const auraMat = useMemo(() => {
+        const tex = lightLoopTex.clone();
+        tex.wrapS = THREE.MirroredRepeatWrapping;
+        tex.wrapT = THREE.MirroredRepeatWrapping;
+        tex.repeat.set(2, 2);
+        tex.needsUpdate = true;
+        return new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+    }, [lightLoopTex]);
+    const trailMats = useMemo(() => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
+        const tex = lightLoopTex.clone();
+        tex.wrapS = THREE.MirroredRepeatWrapping;
+        tex.wrapT = THREE.MirroredRepeatWrapping;
+        tex.repeat.set(2, 2);
+        tex.needsUpdate = true;
+        return new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.42 - i * 0.045, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+    }), [lightLoopTex]);
     const orbRef = useRef();
     const upgradeOrbRefs = useRef({});
     const upgradeCollectedUntilRef = useRef({});
@@ -1303,6 +1330,23 @@ export default function NexusEngine({
             mesh.visible = !!h;
             if (h) { mesh.position.set(h.x, h.y + 1, h.z); mesh.rotation.y = h.ry; }
         });
+        // Phasing aura: the light-loop capsule hugs the character
+        // only while actually running in super speed, breathing
+        // in/out of phase (opacity + scale pulse) with the same
+        // flowing motion as the wrap on the towers.
+        if (auraRef.current) {
+            const phasing = speedMult > 2 && animState === 'FREE_ROAM';
+            auraRef.current.visible = phasing;
+            if (phasing) {
+                const t = state.clock.elapsedTime;
+                const pulse = Math.sin(t * 16);
+                auraRef.current.position.set(playerPos.current.x, playerPos.current.y + hopRef.current.y + 1, playerPos.current.z);
+                auraRef.current.rotation.y = headingRef.current;
+                const s = 1 + pulse * 0.07;
+                auraRef.current.scale.set(s, 1 + pulse * 0.03, s);
+                auraMat.opacity = 0.38 + pulse * 0.18;
+            }
+        }
         // Arms: martial strikes swing the taught limb; stowed
         // weapon rides back/hip/side, drawn weapon in hand.
         const cv = combatVisualRef ? combatVisualRef.current : null;
@@ -2244,7 +2288,7 @@ export default function NexusEngine({
 
             {currentFloor === 0 && (
                 <>
-                    <Exterior 
+                    <Exterior towerWrapTex={lightLoopTex}
                         currentFloor={currentFloor} setCurrentFloor={setCurrentFloor} 
                         animState={animState} setAnimState={setAnimState} 
                         setActivePlot={setActivePlot} inMilesRoom={inMilesRoom} 
@@ -2397,11 +2441,18 @@ export default function NexusEngine({
                     </group>
                 ))}
             </group>
-            {/* Super-speed trail ghosts */}
+            {/* Super-speed phasing aura (Merlin Dec 27 2026
+                20:21 CST): light-loop capsule around the
+                character while running in super speed — replaces
+                the plain gold pill. Driven in useFrame above. */}
+            <mesh ref={auraRef} visible={false} material={auraMat}>
+                <capsuleGeometry args={[0.58, 1.3, 6, 16]} />
+            </mesh>
+            {/* Super-speed trail ghosts — same light-loop graphic,
+                fading down the phasing sequence behind. */}
             {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
-                <mesh key={`trail-${i}`} ref={(el) => { trailRefs.current[i] = el; }} visible={false}>
+                <mesh key={`trail-${i}`} ref={(el) => { trailRefs.current[i] = el; }} visible={false} material={trailMats[i]}>
                     <capsuleGeometry args={[0.38, 1.15, 4, 8]} />
-                    <meshBasicMaterial color="#ffd76a" transparent opacity={0.30 - i * 0.032} depthWrite={false} />
                 </mesh>
             ))}
             {/* Super Speed glowing orb — underground riding area,

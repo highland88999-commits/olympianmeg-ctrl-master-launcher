@@ -620,7 +620,7 @@ CityNpcs.displayName = 'CityNpcs';
 export default function Exterior({ 
     currentFloor, setCurrentFloor, animState, setAnimState, setActivePlot, 
     inMilesRoom, setInMilesRoom, setShowMilesModal, isGhostMode, isDead, setShowRestrictedModal,
-    onDropToCity, onFlameActivate = null, flameRiseT = 0
+    onDropToCity, onFlameActivate = null, flameRiseT = 0, towerWrapTex = null
 }) {
     const videoTex = useVideoTexture('/media/skyscraper/0ihsu0.mp4', { muted: true, loop: true, playsInline: true });
     videoTex.colorSpace = THREE.SRGBColorSpace;
@@ -631,10 +631,11 @@ export default function Exterior({
     portalVidTex.colorSpace = THREE.SRGBColorSpace;
 
     // Merlin Dec 27 2026 20:06 CST: light-loop wrap for the four
-    // tensegrity node towers — loaded ONCE here, copies wrap
-    // Node Alpha/Beta/Gamma/Delta (see TensegrityBuilding).
-    const towerWrapTex = useVideoTexture('/media/skyscraper/light-loop-wrap.mp4', { muted: true, loop: true, playsInline: true });
-    towerWrapTex.colorSpace = THREE.SRGBColorSpace;
+    // tensegrity node towers, copies wrap Node Alpha/Beta/
+    // Gamma/Delta (see TensegrityBuilding). Dec 27 20:21 CST:
+    // the ONE load instance moved up to NexusEngine, which also
+    // feeds the super-speed phasing aura + trail ghosts from
+    // the same decoded source; it arrives here as towerWrapTex.
 
     const underworldRef = useRef();
     const windCloudRef = useRef();

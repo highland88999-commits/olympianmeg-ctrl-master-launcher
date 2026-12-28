@@ -10,10 +10,13 @@ import { join } from 'node:path';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const exterior = readFileSync(join(ROOT, 'app/skyscraper/components/Exterior.jsx'), 'utf8');
+const engine = readFileSync(join(ROOT, 'app/skyscraper/components/NexusEngine.jsx'), 'utf8');
 
 describe('tower light-loop wrap (Merlin Dec 27 2026)', () => {
   it('video loads exactly once', () => {
-    const loads = exterior.match(/useVideoTexture\('\/media\/skyscraper\/light-loop-wrap\.mp4'/g) || [];
+    // Dec 27 20:21 CST: the one load moved up to NexusEngine
+    // (aura + trails + towers share it); still exactly one.
+    const loads = (engine + exterior).match(/useVideoTexture\('\/media\/skyscraper\/light-loop-wrap\.mp4'/g) || [];
     assert.equal(loads.length, 1);
   });
 
