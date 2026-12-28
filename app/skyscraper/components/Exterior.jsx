@@ -49,6 +49,23 @@ import {
 // Plaza portals (Merlin, Dec 28 2026)
 import { PLAZA_PORTALS } from '@/lib/skyscraper/plaza-portals';
 import { useMilesVaultSurfaceTexture } from '@/lib/miles-vault/surface.js';
+import DiscoveryRings from './DiscoveryRings';
+
+// Merlin Dec 28 2026: "Make sure these are all wrapped" — one
+// shared plaza wrap material: collection graphic, mirrored on
+// every edge, emissive so it reads in the dark city.
+const plazaWrapMat = (path, { repeat = [2, 2], emissiveIntensity = 0.75, color = '#ffffff', transparent = false, opacity = 1, side } = {}) => {
+    const tex = new THREE.TextureLoader().load(path);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.MirroredRepeatWrapping;
+    tex.wrapT = THREE.MirroredRepeatWrapping;
+    tex.repeat.set(repeat[0], repeat[1]);
+    return new THREE.MeshStandardMaterial({
+        map: tex, color, emissive: '#ffffff', emissiveMap: tex,
+        emissiveIntensity, roughness: 0.35, metalness: 0.2,
+        transparent, opacity, ...(side ? { side } : {}),
+    });
+};
 
 const BLOCK_SIZE = 100; 
 
@@ -314,6 +331,7 @@ const NeonTunnel = memo(({ startPos, color, isUnderworld, wrapTex = null }) => {
 NeonTunnel.displayName = 'NeonTunnel';
 
 const BillboardNode = memo(({ onActivate, videoTex }) => {
+    const poleMat = useMemo(() => plazaWrapMat(PLAZA_PORTALS.billboards.wrap), []);
     return (
         <group position={[0, 0, 0]}>
             <ScrollingHalo text={PLAZA_PORTALS.billboards.halo} height={2} color="#00e5ff" yOffset={18} speed={0.15} />
@@ -326,9 +344,8 @@ const BillboardNode = memo(({ onActivate, videoTex }) => {
                     <planeGeometry args={[16.5, 9.5]} />
                     <meshBasicMaterial color="#00e5ff" wireframe />
                 </mesh>
-                <mesh position={[0, 2, 0]} dispose={null}>
+                <mesh position={[0, 2, 0]} material={poleMat} dispose={null}>
                     <cylinderGeometry args={[0.5, 0.5, 4]} />
-                    <meshStandardMaterial color="#222" metalness={0.9} />
                 </mesh>
             </group>
             <Sparkles count={80} scale={[20, 20, 5]} color="#00e5ff" size={6} position={[0, 8, 0]} speed={2} />
@@ -364,11 +381,15 @@ const ForestNode = memo(({ onActivate }) => {
 ForestNode.displayName = 'ForestNode';
 
 const DragonNode = memo(({ onActivate }) => {
+    const coreMat = useMemo(() => plazaWrapMat(PLAZA_PORTALS.dragon.wrap, { emissiveIntensity: 0.9 }), []);
     return (
         <group position={[0, 0, 0]}>
             <ScrollingHalo text={PLAZA_PORTALS.dragon.halo} height={2} color="#ffffff" yOffset={18} speed={0.15} />
             <group onPointerDown={(e) => { e.stopPropagation(); onActivate(); }} style={{ cursor: 'pointer' }}>
-                <mesh name="PORTAL_Dragon" position={[0, 5, 0]} dispose={null}>
+                <mesh name="PORTAL_Dragon" position={[0, 5, 0]} material={coreMat} dispose={null}>
+                    <octahedronGeometry args={[5.7, 0]} />
+                </mesh>
+                <mesh position={[0, 5, 0]} dispose={null}>
                     <octahedronGeometry args={[6, 0]} />
                     <meshStandardMaterial color="#00ffff" wireframe emissive="#00ffff" emissiveIntensity={2} />
                 </mesh>
@@ -381,21 +402,21 @@ DragonNode.displayName = 'DragonNode';
 
 // 🚀 NEW: ANUBIS STATUE PORTAL NODE
 const AnubisNode = memo(({ onActivate }) => {
+    const bodyMat = useMemo(() => plazaWrapMat(PLAZA_PORTALS.hamunaptra.wrap, { color: '#cbb98f', emissiveIntensity: 0.55 }), []);
+    const baseMat = useMemo(() => plazaWrapMat(PLAZA_PORTALS.hamunaptra.platformWrap, { emissiveIntensity: 0.5 }), []);
+    const headMat = useMemo(() => plazaWrapMat(PLAZA_PORTALS.hamunaptra.wrapAlt, { color: '#cbb98f', emissiveIntensity: 0.55 }), []);
     return (
         <group position={[0, 0, 0]}>
             <ScrollingHalo text="CITY OF THE DEAD" height={2} color="#d4af37" yOffset={28} speed={0.15} />
             <group onPointerDown={(e) => { e.stopPropagation(); onActivate(); }} style={{ cursor: 'pointer' }}>
-                <mesh position={[0, 2, 0]} dispose={null}>
+                <mesh position={[0, 2, 0]} material={baseMat} dispose={null}>
                     <boxGeometry args={[14, 4, 14]} />
-                    <meshStandardMaterial color="#111" metalness={0.8} />
                 </mesh>
-                <mesh position={[0, 12, 0]} dispose={null} castShadow>
+                <mesh position={[0, 12, 0]} material={bodyMat} dispose={null} castShadow>
                     <capsuleGeometry args={[3, 14, 4, 8]} />
-                    <meshStandardMaterial color="#050505" metalness={0.9} roughness={0.2} />
                 </mesh>
-                <mesh position={[0, 22, 3]} rotation={[Math.PI/2, 0, 0]} dispose={null} castShadow>
+                <mesh position={[0, 22, 3]} rotation={[Math.PI/2, 0, 0]} material={headMat} dispose={null} castShadow>
                     <coneGeometry args={[3.5, 12, 4]} />
-                    <meshStandardMaterial color="#000" metalness={0.9} roughness={0.1} />
                 </mesh>
                 <pointLight position={[1.5, 22, 6]} color="#ff0000" intensity={50} distance={15} />
                 <pointLight position={[-1.5, 22, 6]} color="#ff0000" intensity={50} distance={15} />
@@ -504,15 +525,28 @@ const colosseumCoreGeo = new THREE.OctahedronGeometry(2, 0);
 const colosseumCoreMat = new THREE.MeshStandardMaterial({ color: "#ffffff", emissive: "#ffffff", emissiveIntensity: 2, wireframe: true });
 
 const ColosseumNode = memo(({ onActivate }) => {
+    // Merlin Dec 28 2026: plaza Colosseum wrapped like the pit,
+    // wrap flowing DOWNWARD at the Fortress beam rate (0.12/s,
+    // lib/colosseum/wraps COLOSSEUM_WRAP_FLOW_DOWN).
+    const mats = useMemo(() => ({
+        ring: plazaWrapMat(PLAZA_PORTALS.colosseum.wrap, { repeat: [6, 1], emissiveIntensity: 0.9, side: THREE.DoubleSide }),
+        base: plazaWrapMat(PLAZA_PORTALS.colosseum.wrapAlt, { emissiveIntensity: 0.5 }),
+        core: plazaWrapMat(PLAZA_PORTALS.colosseum.platformWrap, { emissiveIntensity: 1 }),
+    }), []);
+    useFrame((_, delta) => {
+        for (const m of [mats.ring, mats.base, mats.core]) {
+            if (m.map) m.map.offset.y = (m.map.offset.y + 0.12 * delta) % 1;
+        }
+    });
     return (
         <group position={[0, 0.5, 0]}>
             <ScrollingHalo text="THE COLOSSEUM" height={2} color="#00ffff" yOffset={25} speed={0.2} />
             <group onPointerDown={(e) => { e.stopPropagation(); onActivate(); }}>
                 {colosseumRings.map((r, i) => (
-                    <mesh key={i} position={[0, r.y, 0]} rotation={[-Math.PI / 2, 0, 0]} geometry={r.geo} material={r.mat} dispose={null} />
+                    <mesh key={i} position={[0, r.y, 0]} rotation={[-Math.PI / 2, 0, 0]} geometry={r.geo} material={mats.ring} dispose={null} />
                 ))}
-                <mesh position={[0, 0.5, 0]} geometry={colosseumBaseGeo} material={colosseumBaseMat} dispose={null} />
-                <mesh name="PORTAL_Colosseum" position={[0, 4, 0]} geometry={colosseumCoreGeo} material={colosseumCoreMat} dispose={null} />
+                <mesh position={[0, 0.5, 0]} geometry={colosseumBaseGeo} material={mats.base} dispose={null} />
+                <mesh name="PORTAL_Colosseum" position={[0, 4, 0]} geometry={colosseumCoreGeo} material={mats.core} dispose={null} />
             </group>
             <Sparkles count={150} scale={[25, 20, 25]} size={4} color="#ffd700" position={[0, 10, 0]} speed={1} />
         </group>
@@ -528,7 +562,7 @@ const saberBladeGeo = new THREE.CylinderGeometry(0.3, 0.3, 20, 16);
 // breathing on the clock — emissive/additive only, no new lights.
 const saberGlowInnerGeo = new THREE.CylinderGeometry(0.58, 0.58, 20.4, 16, 1, true);
 const saberGlowOuterGeo = new THREE.CylinderGeometry(1.0, 1.0, 21, 16, 1, true);
-const saberHiltMat = new THREE.MeshStandardMaterial({ color: "#222", metalness: 0.9 });
+// Hilt wrap material is built in SaberForgeNode (Dec 28 2026).
 // Merlin Dec 27 2026 21:36 CST: blades glow and be seen from a
 // distance — distance glow law (floor close, max moving away,
 // lib/skyscraper/saber-distance-glow) and fog OFF on core + sheaths
@@ -545,6 +579,9 @@ const saberBlueInnerMat = saberGlowMat("#1a88ff", 0.55);
 const saberBlueOuterMat = saberGlowMat("#1a88ff", 0.16);
 
 const SaberForgeNode = memo(({ onActivate }) => {
+    // Hilts wear the knurled saber-body graphic (Merlin Dec 28
+    // 2026, all wrapped); blades keep their red/blue glow.
+    const saberHiltMat = useMemo(() => plazaWrapMat(PLAZA_PORTALS.saber.wrap, { repeat: [2, 3], emissiveIntensity: 0.45 }), []);
     const nodeRef = useRef(null);
     const redCoreRef = useRef(null);
     const blueCoreRef = useRef(null);
@@ -618,14 +655,19 @@ const hoodieGoldMat = new THREE.MeshStandardMaterial({ color: "#FFD700", emissiv
 const hoodieBlackMat = new THREE.MeshBasicMaterial({ color: "#000000" });
 
 const GiantGoldHoodie = memo(({ onActivate }) => {
+    // Midas wears the store hero graphic gold-tinted, so the
+    // statue stays gold and the portal is wrapped (Dec 28 2026).
+    const goldWrapMat = useMemo(() => plazaWrapMat(PLAZA_PORTALS.store.wrap, {
+        color: '#FFD700', emissiveIntensity: 0.5, side: THREE.DoubleSide,
+    }), []);
     return (
         <group onPointerDown={(e) => { e.stopPropagation(); onActivate(); }} position={[0, 0, 0]} scale={[1.5, 1.5, 1.5]}>
-            <mesh name="PORTAL_Hoodie" position={[0, 4, 0]} geometry={hoodieBodyGeo} material={hoodieGoldMat} dispose={null} />
-            <mesh position={[0, 8.5, -0.5]} rotation={[-0.2, 0, 0]} geometry={hoodieHoodGeo} material={hoodieGoldMat} dispose={null} />
+            <mesh name="PORTAL_Hoodie" position={[0, 4, 0]} geometry={hoodieBodyGeo} material={goldWrapMat} dispose={null} />
+            <mesh position={[0, 8.5, -0.5]} rotation={[-0.2, 0, 0]} geometry={hoodieHoodGeo} material={goldWrapMat} dispose={null} />
             <mesh position={[0, 8.3, 0.2]} geometry={hoodieInsideGeo} material={hoodieBlackMat} dispose={null} />
-            <mesh position={[-3.2, 4.5, 0]} rotation={[0, 0, -0.4]} geometry={hoodieSleeveGeo} material={hoodieGoldMat} dispose={null} />
-            <mesh position={[3.2, 4.5, 0]} rotation={[0, 0, 0.4]} geometry={hoodieSleeveGeo} material={hoodieGoldMat} dispose={null} />
-            <mesh position={[0, 2.5, 2.8]} rotation={[0.2, 0, 0]} geometry={hoodiePocketGeo} material={hoodieGoldMat} dispose={null} />
+            <mesh position={[-3.2, 4.5, 0]} rotation={[0, 0, -0.4]} geometry={hoodieSleeveGeo} material={goldWrapMat} dispose={null} />
+            <mesh position={[3.2, 4.5, 0]} rotation={[0, 0, 0.4]} geometry={hoodieSleeveGeo} material={goldWrapMat} dispose={null} />
+            <mesh position={[0, 2.5, 2.8]} rotation={[0.2, 0, 0]} geometry={hoodiePocketGeo} material={goldWrapMat} dispose={null} />
         </group>
     );
 });
@@ -704,7 +746,8 @@ const HermesMallPortal = memo(() => {
             membraneTex: memTex,
             displayMat: new THREE.MeshBasicMaterial({ map: displayTex }),
             backingMat: new THREE.MeshStandardMaterial({
-                color: HERMES_PORTAL_WRAP.signBackground, roughness: 0.6, metalness: 0.3,
+                map: borderTex, emissive: '#ffffff', emissiveMap: borderTex,
+                emissiveIntensity: 0.45, roughness: 0.6, metalness: 0.3,
             }),
         };
     }, []);
@@ -755,6 +798,30 @@ const HermesMallPortal = memo(() => {
     );
 });
 HermesMallPortal.displayName = 'HermesMallPortal';
+
+// Omega Arch (Merlin, Dec 28 2026): arch, feet and membrane
+// wrapped in Omega graphics, gold tint kept.
+const OmegaArchNode = memo(({ onActivate }) => {
+    const archMat = useMemo(() => plazaWrapMat(PLAZA_PORTALS.omega.wrap, {
+        color: '#ffcc88', repeat: [6, 1], emissiveIntensity: 0.85,
+    }), []);
+    const membraneMat = useMemo(() => plazaWrapMat(PLAZA_PORTALS.omega.membraneWrap, {
+        emissiveIntensity: 0.9, transparent: true, opacity: 0.88, side: THREE.DoubleSide,
+    }), []);
+    return (
+        <group position={[0, 0, 0]} onPointerDown={(e) => { e.stopPropagation(); onActivate(); }}>
+            <ScrollingHalo text="THE OMEGA ARCH" height={2.5} color="#cc0000" yOffset={28} speed={0.15} />
+            <group position={[0, 10.09, 0]}>
+                <mesh name="IGNORE_OmegaArch" rotation={[0, 0, -Math.PI * 0.3]} material={archMat} dispose={null}><torusGeometry args={[10, 2, 16, 64, Math.PI * 1.6]} /></mesh>
+                <mesh position={[8.37, -8.09, 0]} rotation={[0, 0, Math.PI / 2]} material={archMat} dispose={null}><cylinderGeometry args={[2, 2, 5, 16]} /></mesh>
+                <mesh position={[-8.37, -8.09, 0]} rotation={[0, 0, Math.PI / 2]} material={archMat} dispose={null}><cylinderGeometry args={[2, 2, 5, 16]} /></mesh>
+                <mesh name="PORTAL_Arch" position={[0, 0, 0]} material={membraneMat} dispose={null}><circleGeometry args={[7, 32]} /></mesh>
+            </group>
+            <Sparkles position={[0, 10, 0]} count={100} scale={[20, 20, 4]} color="#ffaa00" size={5} speed={1.5} />
+        </group>
+    );
+});
+OmegaArchNode.displayName = 'OmegaArchNode';
 
 // Excalibur (Merlin, Dec 28 2026): Camelot knighting, lightning wrap.
 const ExcaliburNode = memo(() => {
@@ -810,9 +877,8 @@ const DescensionPortal = memo(({ onDropToCity }) => {
             <mesh name="PORTAL_Descend" rotation={[-Math.PI/2, 0, 0]} material={mat} onPointerDown={(e) => { e.stopPropagation(); if (onDropToCity) onDropToCity(); }} dispose={null}>
                 <circleGeometry args={[4, 32]} />
             </mesh>
-            <mesh rotation={[-Math.PI/2, 0, 0]} position={[0, 0.05, 0]} dispose={null}>
+            <mesh rotation={[-Math.PI/2, 0, 0]} position={[0, 0.05, 0]} material={mat} dispose={null}>
                 <ringGeometry args={[4, 4.35, 32]} />
-                <meshStandardMaterial color="#00ffff" emissive="#00ffff" emissiveIntensity={2.5} transparent opacity={0.9} side={THREE.DoubleSide} />
             </mesh>
             <Sparkles count={60} scale={[8, 10, 8]} size={4} color="#00ffff" speed={2} position={[0, 4, 0]} />
         </group>
@@ -1186,6 +1252,10 @@ export default function Exterior({
                 (lib/skyscraper/plaza-earth.js placement law). */}
             <PlazaEarth onActivate={onFlameActivate} />
             <CityNpcs />
+            {/* Discovery rings (Merlin Dec 28 2026): every other
+                program wrapped out on the infinite land, rings
+                every direction, further out more to find. */}
+            <DiscoveryRings />
             {/* Destination: the tower entrance reads from spawn.
                 Dec 28 omega-words: OMEGA TOWER lettering wrapped
                 (omega-letter over gold, frameless omega backing,
@@ -1230,7 +1300,7 @@ export default function Exterior({
                 </group>
             </Plot>
 
-            <Plot gridX={-4} gridZ={0} name="BillboardMatrix" mapName="Billboard Request" mapColor="#00e5ff">
+            <Plot gridX={-4} gridZ={0} name="BillboardMatrix" mapName="Billboard Request" mapColor="#00e5ff" platformWrap={PLAZA_PORTALS.billboards.platformWrap}>
                 <BillboardNode onActivate={() => window.location.assign(PLAZA_PORTALS.billboards.route)} videoTex={videoTex} />
             </Plot>
 
@@ -1242,11 +1312,11 @@ export default function Exterior({
             </Plot>
 
             {/* 🚀 HAMUNAPTRA NODE PLACED 1 PARCEL AWAY */}
-            <Plot gridX={-1} gridZ={0} name="Hamunaptra" mapName="Hamunaptra" mapColor="#d4af37">
+            <Plot gridX={-1} gridZ={0} name="Hamunaptra" mapName="Hamunaptra" mapColor="#d4af37" platformWrap={PLAZA_PORTALS.hamunaptra.platformWrap}>
                 <AnubisNode onActivate={() => window.location.assign(PLAZA_PORTALS.hamunaptra.route)} />
             </Plot>
 
-            <Plot gridX={4} gridZ={0} name="MiddleEarth" mapName={PLAZA_PORTALS.middleEarth.mapName} mapColor="#39ff14">
+            <Plot gridX={4} gridZ={0} name="MiddleEarth" mapName={PLAZA_PORTALS.middleEarth.mapName} mapColor="#39ff14" platformWrap={PLAZA_PORTALS.middleEarth.platformWrap}>
                 <ForestNode onActivate={() => window.location.assign(PLAZA_PORTALS.middleEarth.route)} />
             </Plot>
 
@@ -1257,7 +1327,7 @@ export default function Exterior({
                 store-hero-plate: golden merchant hall, hoodies
                 and mugs), mirrored every edge + emissive via
                 Plot's platformWrap, so it glows readable. */}
-            <Plot gridX={-3} gridZ={-3} name="Apparel" mapName="Olympus Store" mapColor="#FFD700" platformWrap="/textures/store/hero-plate.jpg">
+            <Plot gridX={-3} gridZ={-3} name="Apparel" mapName="Olympus Store" mapColor="#FFD700" platformWrap={PLAZA_PORTALS.store.platformWrap}>
                 <group position={[0, 1, 0]}>
                     <ScrollingHalo text="OLYMPUS STORE" height={2} color="#FFD700" yOffset={22} speed={0.15} />
                     <GiantGoldHoodie onActivate={() => window.location.assign('/store')} />
@@ -1266,26 +1336,17 @@ export default function Exterior({
                 </group>
             </Plot>
 
-            <Plot gridX={3} gridZ={-3} name="SaberForge" mapName="Saber Forge" mapColor="#ff0000" platformWrap="/art/star-wars/galaxy.jpg">
+            <Plot gridX={3} gridZ={-3} name="SaberForge" mapName="Saber Forge" mapColor="#ff0000" platformWrap={PLAZA_PORTALS.saber.platformWrap}>
                 {/* Crossed sabers (Merlin Dec 27 2026): entry now goes to our native saber forge, not the external lightsaber company uplink. */}
                 <SaberForgeNode onActivate={() => setActivePlot('SABER_FORGE_CUTSCENE')} />
             </Plot>
 
-            <Plot gridX={-4} gridZ={4} spanX={2} spanZ={2} name="Colosseum" mapName="The Colosseum" mapColor="#00ffff">
+            <Plot gridX={-4} gridZ={4} spanX={2} spanZ={2} name="Colosseum" mapName="The Colosseum" mapColor="#00ffff" platformWrap={PLAZA_PORTALS.colosseum.platformWrap}>
                 <ColosseumNode onActivate={() => setActivePlot('COLOSSEUM')} />
             </Plot>
 
-            <Plot gridX={4} gridZ={4} name="OmegaArch" mapName="Omega Arch" mapColor="#ffaa00">
-                <group position={[0, 0, 0]} onPointerDown={(e) => { e.stopPropagation(); setActivePlot('OMEGA_ARCH'); }}>
-                    <ScrollingHalo text="THE OMEGA ARCH" height={2.5} color="#cc0000" yOffset={28} speed={0.15} />
-                    <group position={[0, 10.09, 0]}>
-                        <mesh name="IGNORE_OmegaArch" rotation={[0, 0, -Math.PI * 0.3]} dispose={null}><torusGeometry args={[10, 2, 16, 64, Math.PI * 1.6]} /><meshStandardMaterial color="#ffaa00" emissive="#ffaa00" emissiveIntensity={0.8} /></mesh>
-                        <mesh position={[8.37, -8.09, 0]} rotation={[0, 0, Math.PI / 2]} dispose={null}><cylinderGeometry args={[2, 2, 5, 16]} /><meshStandardMaterial color="#ffaa00" emissive="#ffaa00" emissiveIntensity={0.8} /></mesh>
-                        <mesh position={[-8.37, -8.09, 0]} rotation={[0, 0, Math.PI / 2]} dispose={null}><cylinderGeometry args={[2, 2, 5, 16]} /><meshStandardMaterial color="#ffaa00" emissive="#ffaa00" emissiveIntensity={0.8} /></mesh>
-                        <mesh name="PORTAL_Arch" position={[0, 0, 0]} dispose={null}><circleGeometry args={[7, 32]} /><meshBasicMaterial color="#000" transparent opacity={0.6} side={THREE.DoubleSide} /></mesh>
-                    </group>
-                    <Sparkles position={[0, 10, 0]} count={100} scale={[20, 20, 4]} color="#ffaa00" size={5} speed={1.5} />
-                </group>
+            <Plot gridX={4} gridZ={4} name="OmegaArch" mapName="Omega Arch" mapColor="#ffaa00" platformWrap={PLAZA_PORTALS.omega.platformWrap}>
+                <OmegaArchNode onActivate={() => setActivePlot('OMEGA_ARCH')} />
             </Plot>
 
             {/* Hermes Mall portal (Merlin, Dec 28 2026): display
@@ -1300,11 +1361,11 @@ export default function Exterior({
                 <ExcaliburNode />
             </Plot>
 
-            <Plot gridX={0} gridZ={6} name="IceDragon" mapName="Ice Dragon" mapColor="#ffffff">
+            <Plot gridX={0} gridZ={6} name="IceDragon" mapName="Ice Dragon" mapColor="#ffffff" platformWrap={PLAZA_PORTALS.dragon.platformWrap}>
                 <DragonNode onActivate={() => window.location.assign(PLAZA_PORTALS.dragon.route)} />
             </Plot>
             
-            <Plot gridX={0} gridZ={-6} name="MilesRoom" mapName="Miles Planet" mapColor="#0088ff">
+            <Plot gridX={0} gridZ={-6} name="MilesRoom" mapName="Miles Planet" mapColor="#0088ff" platformWrap={PLAZA_PORTALS.miles.platformWrap}>
                 <MilesPortalNode />
             </Plot>
 
