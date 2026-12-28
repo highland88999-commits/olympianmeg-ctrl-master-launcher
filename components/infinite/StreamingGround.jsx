@@ -42,6 +42,7 @@ export default function StreamingGround({
   name = 'endless-ground',
   receiveShadow = true,
   focusRef = null,
+  skipRects = null,
 }) {
   const groupRef = useRef();
   const { camera } = useThree();
@@ -50,7 +51,11 @@ export default function StreamingGround({
     radius,
     budget,
     onLoad: (key, cx, cz) => {
-      const { x0, z0 } = chunkBounds(cx, cz);
+      const { x0, z0, x1, z1 } = chunkBounds(cx, cz);
+      // Chunks intersecting a skip rect never build (the city
+      // floor's tunnel openings: no chunk sheet may show
+      // through the hole across the tunnel interior).
+      if (skipRects && skipRects.some((r) => x0 < r.x1 && x1 > r.x0 && z0 < r.z1 && z1 > r.z0)) return null;
       const mesh = new THREE.Mesh(chunkGroundGeometry(cx, cz, tileM, originX, originZ), material);
       mesh.position.set(x0, y, z0);
       mesh.receiveShadow = receiveShadow;
@@ -63,7 +68,7 @@ export default function StreamingGround({
       if (groupRef.current) groupRef.current.remove(mesh);
       mesh.geometry.dispose();
     },
-  }), [material, tileM, originX, originZ, y, radius, budget, name, receiveShadow]);
+  }), [material, tileM, originX, originZ, y, radius, budget, name, receiveShadow, skipRects]);
 
   useEffect(() => () => ring.disposeAll(), [ring]);
 

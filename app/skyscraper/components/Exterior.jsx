@@ -27,6 +27,7 @@ import {
     TUNNEL_TUBE_REPEAT, TUNNEL_TUBE_ROTATION,
     TUNNEL_DECK_REPEAT, TUNNEL_RAMP_REPEAT,
 } from '@/lib/skyscraper/tunnel-wrap';
+import { tunnelSheetHoles, tunnelSheetHoleBounds } from '@/lib/skyscraper/tunnel';
 import { saberDistanceGlowFactor, saberGlowAt } from '@/lib/skyscraper/saber-distance-glow';
 import {
     PLAZA_FLOOR_WRAP, PLAZA_FLOOR_SPAWN_DIRECTION,
@@ -209,6 +210,43 @@ const cloneTunnelWrap = (wrapTex, repeat, rotation = 0) => {
     return tex;
 };
 
+// Floor/ceiling sheets with REAL openings where the tunnels
+// pierce them (Merlin Dec 28 footage: tunnel under the city
+// still blocked him + error glitch). The 4000 m city floor
+// (y=-480) and underworld ceiling (y=-480.05) had no holes:
+// the sheet sliced across the tunnel interior at deck height
+// — a solid wall/floor inside the tube. ShapeGeometry with
+// the tube-footprint holes from lib/skyscraper/tunnel; UVs
+// rescaled to the old plane's 0..1 so the wrap is unchanged.
+// flipZ: city floor mesh rotation-x=-PI/2 maps shape Y to
+// world -Z; the ceiling's extra group rotation-x=PI maps it
+// to world +Z. Streamed city chunks under a hole are skipped
+// (skipRects) so no chunk sheet shows through the opening.
+const sheetGeometryWithTunnelHoles = (planeY, flipZ) => {
+    const shape = new THREE.Shape();
+    shape.moveTo(-2000, -2000); shape.lineTo(2000, -2000);
+    shape.lineTo(2000, 2000); shape.lineTo(-2000, 2000);
+    shape.closePath();
+    for (const poly of tunnelSheetHoles(planeY)) {
+        const hole = new THREE.Path();
+        poly.forEach(([x, z], i) => {
+            const y = flipZ ? -z : z;
+            if (i === 0) hole.moveTo(x, y); else hole.lineTo(x, y);
+        });
+        hole.closePath();
+        shape.holes.push(hole);
+    }
+    const g = new THREE.ShapeGeometry(shape);
+    const uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) {
+        uv.setXY(i, (uv.getX(i) + 2000) / 4000, (uv.getY(i) + 2000) / 4000);
+    }
+    return g;
+};
+const cityFloorGeo = sheetGeometryWithTunnelHoles(-480, true);
+const underCeilingGeo = sheetGeometryWithTunnelHoles(-480.05, false);
+const cityChunkSkipRects = tunnelSheetHoleBounds(-480);
+
 const NeonTunnel = memo(({ startPos, color, isUnderworld, wrapTex = null }) => {
     const tubeGeo = useMemo(() => {
         const curve = new THREE.CatmullRomCurve3([
@@ -257,6 +295,18 @@ const NeonTunnel = memo(({ startPos, color, isUnderworld, wrapTex = null }) => {
     const wireMat = useMemo(() => new THREE.MeshBasicMaterial({
         color: color, wireframe: true, transparent: true, opacity: 0.08
     }), [color]);
+    // Wire shell sits 0.15 m proud of the tube — sharing the
+    // tube geometry put every wire exactly on the surface and
+    // the two z-fought (flicker glitch in the tunnel).
+    const wireGeo = useMemo(() => {
+        const curve = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 4, 180),
+            new THREE.Vector3(60, 60, 380), new THREE.Vector3(150, 150, 450),
+            new THREE.Vector3(450, 300, 450), new THREE.Vector3(600, 150, 300),
+            new THREE.Vector3(600, 0, -100)
+        ], false, 'catmullrom', 0.5);
+        return new THREE.TubeGeometry(curve, 100, 16.15, 16, false);
+    }, []);
 
     // Inside deck: a ribbon through the tube centre at ground level
     // (axis y=0 is the ground) so the inside ride has a floor the
@@ -297,7 +347,11 @@ const NeonTunnel = memo(({ startPos, color, isUnderworld, wrapTex = null }) => {
         const pos = [], idx = [], uv = [], steps = 36;
         for (let i = 0; i <= steps; i++) {
             const z = RAMP_FUNNEL_Z_MIN + (RAMP_FUNNEL_Z_MAX - RAMP_FUNNEL_Z_MIN) * (i / steps);
-            const y = rampLocalY(0, z) ?? 0;
+            // Past the mouth the ramp sheet drops 0.35 under
+            // the deck ribbon — the two surfaces ran 0.15 apart
+            // with different wraps and shimmered (glitch).
+            // Visual only; rampLocalY ground law is unchanged.
+            const y = (rampLocalY(0, z) ?? 0) - (z > 0 ? 0.35 * Math.min(1, z / 6) : 0);
             pos.push(-RAMP_HALF_WIDTH, y, z, RAMP_HALF_WIDTH, y, z);
             uv.push(0, i / steps, 1, i / steps);
             if (i > 0) { const a = (i - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
@@ -331,11 +385,11 @@ const NeonTunnel = memo(({ startPos, color, isUnderworld, wrapTex = null }) => {
                 <boxGeometry args={[0.5, 0.7, 52]} />
                 <meshBasicMaterial color={color} transparent opacity={0.8} />
             </mesh>
-            <SignText position={[0, 3.5, -34]} fontSize={2.8} color={color}>▼ INSIDE LANE ▼</SignText>
+            <SignText position={[0, 10, -34]} fontSize={2.8} color={color}>▼ INSIDE LANE ▼</SignText>
             <mesh name="DRIVE_Ramp" geometry={rampGeo} material={rampMat} dispose={null} />
             <mesh name="DRIVE_TunnelDeck" geometry={deckGeo} material={deckMat} dispose={null} />
             <mesh name="DRIVE_Tunnel" geometry={tubeGeo} material={tubeMat} dispose={null} />
-            <mesh name="IGNORE_TunnelWire" geometry={tubeGeo} material={wireMat} dispose={null} />
+            <mesh name="IGNORE_TunnelWire" geometry={wireGeo} material={wireMat} dispose={null} />
         </group>
     );
 });
@@ -1206,11 +1260,12 @@ export default function Exterior({
                 <PortalWarp name="PORTAL_WarpB" position={[200, 7.5, 0]} color="#ff0044" />
 
                 <group position={[0, 69.95, 0]} rotation={[Math.PI, 0, 0]}>
-                    <mesh rotation-x={-Math.PI / 2} dispose={null}>
-                        <planeGeometry args={[4000, 4000]} />
+                    {/* Holed where the tunnels pierce it — the
+                        solid sheet (and its grid lines) sliced
+                        across the tube and blocked the ride. */}
+                    <mesh name="IGNORE_UnderCeiling" rotation-x={-Math.PI / 2} geometry={underCeilingGeo} dispose={null}>
                         <meshBasicMaterial color="#020005" side={THREE.FrontSide} />
                     </mesh>
-                    <gridHelper args={[4000, 100, '#a200ff', '#4b0082']} position={[0, -0.05, 0]} />
                 </group>
             </group>
 
@@ -1224,14 +1279,14 @@ export default function Exterior({
             <mesh position={[0, -240, -20]} onPointerDown={(e) => e.stopPropagation()} dispose={null}><boxGeometry args={[160, 480, 30]} /><meshBasicMaterial map={videoTex} side={THREE.FrontSide} /></mesh>
             
             <mesh name="DRIVE_CloudFloor" rotation-x={-Math.PI / 2} position-y={0} onPointerDown={(e) => e.stopPropagation()} dispose={null}><planeGeometry args={[4000, 4000]} /><meshStandardMaterial color="#020202" roughness={1} metalness={0} side={THREE.FrontSide} /></mesh>
-            <mesh name="DRIVE_CityFloor" rotation-x={-Math.PI / 2} position-y={-480} onPointerDown={(e) => e.stopPropagation()} material={plazaFloorMat} dispose={null}><planeGeometry args={[4000, 4000]} /></mesh>
+            <mesh name="DRIVE_CityFloor" rotation-x={-Math.PI / 2} position-y={-480} onPointerDown={(e) => e.stopPropagation()} material={plazaFloorMat} geometry={cityFloorGeo} dispose={null} />
             {/* ENDLESS (Wave 4): both exterior levels stream past the
                 4000 m home floors — the bike is fast, so these rings
                 build 8 chunks/frame. The underworld level streams
                 invisibly on the same terms (see the underworldRef
                 group above — its floor is raycast-only too). */}
             <StreamingGround material={cloudFloorChunkMat} tileM={1} y={-0.02} radius={3} budget={8} name="DRIVE_CloudFloor" />
-            <StreamingGround material={plazaFloorChunkMat} tileM={PLAZA_FLOOR_WRAP.tileM} y={-480.02} radius={3} budget={8} name="DRIVE_CityFloor" />
+            <StreamingGround material={plazaFloorChunkMat} tileM={PLAZA_FLOOR_WRAP.tileM} y={-480.02} radius={3} budget={8} name="DRIVE_CityFloor" skipRects={cityChunkSkipRects} />
             <StreamingGround material={underFloorChunkMat} tileM={1} y={-550.02} radius={3} budget={8} name="DRIVE_FloorUnder" receiveShadow={false} />
             
             <group position={[0, -479.9, 0]}>
