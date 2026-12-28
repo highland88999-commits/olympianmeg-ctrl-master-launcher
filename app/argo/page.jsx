@@ -53,6 +53,21 @@
 // persistent yaw/pitch, swipe look with pointer ownership
 // (joystick finger never rotates the camera), camera-relative
 // true directions, Skyscraper template framing scaled to Argon.
+//
+// Dec 28 2026 second round (Merlin): CAMERA FIX — speeder/helm
+// steering was heading-relative while the look is user-owned, so
+// stick-up drove across/toward the screen after a swipe and you
+// fought the camera; drive is camera-true now (stick up = where
+// the camera looks, craft heading eases to travel, camera never
+// chases), camera distance/lift ease instead of snapping between
+// modes, canvas owns its touch (no scroll/zoom gesture fight),
+// ATTACK faces the camera. SPEEDER SECONDARY FIRE: LASERS orb in
+// the chain/GAZE secondary slot (HUD_RIGHT.secondary), shown only
+// while riding, twin bolts aimed where the camera looks, hold to
+// keep firing. SHIP HEALTH, NO VISIBLE BARS: every ship (own,
+// hauler, pirate raid ship, peer) carries internal hull and sinks
+// at zero; no bar sprite and no hull number anywhere — damage
+// reads as words + the ship listing as she takes water.
 
 'use client';
 
@@ -79,6 +94,9 @@ import {
   rectCollider, circleCollider, ringCollider, pushOutOfColliders,
   shipGroundAt, shipWorld, pushOutOfHull, WATER_FLOW, waterOffset,
   boardingMenuVerdict, FREE_ROAM_RAID, SPEEDER, speederOrbVerdict,
+  cameraTrueDrive, turnCraftToward, dampValue,
+  SPEEDER_LASER, laserVolley, laserOrbRect,
+  RAID_SHIP_HULL, SHIP_SINK, applyShipDamage, shipListAngle,
 } from '@/lib/argon/boarding';
 import {
   createCameraState, dragCamera, dampCamera, cameraRelativeMove,
@@ -603,6 +621,20 @@ export default function ArgonPage() {
   });
 
   const patch = useCallback((p) => setHud((h) => ({ ...h, ...p })), []);
+  // Viewport for the LASERS secondary slot (portrait = chain/GAZE
+  // slot, compact/landscape = clear bottom slot, no overlaps).
+  const [viewport, setViewport] = useState({ width: 390, height: 844 });
+  useEffect(() => {
+    const measure = () => setViewport({ width: window.innerWidth, height: window.innerHeight });
+    measure();
+    window.addEventListener('resize', measure);
+    window.addEventListener('orientationchange', measure);
+    return () => {
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('orientationchange', measure);
+    };
+  }, []);
+  const laserSlot = laserOrbRect(viewport.width, viewport.height);
 
   const recordFall = useCallback(async () => {
     const res = applyFallToSouls(loadSouls());
@@ -641,6 +673,9 @@ export default function ArgonPage() {
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5)); // crash hardening: full-DPR + antialias OOMs phones in a 270-building world
     renderer.setSize(mount.clientWidth, mount.clientHeight);
+    // Camera no-fight: the canvas owns its touch outright — no
+    // scroll/zoom gesture stealing the look drag mid-swipe.
+    renderer.domElement.style.touchAction = 'none';
     mount.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
     scene.fog = new THREE.Fog(0x0b1026, 900, 7000);
@@ -821,12 +856,20 @@ export default function ArgonPage() {
       scene.add(fig);
       return {
         spec, fig, t: (i * 0.17) % 1, dir: 1, hull: NPC_HULL,
+        maxHull: NPC_HULL, sinkStart: 0,
         slowUntil: 0, drift: new THREE.Vector3(), sunkUntil: 0,
       };
     });
 
     const peers = new Map(); // pilotId -> { fig, state, seenAt }
     const projectiles = [];
+    // Speeder laser bolts: shared geometry/material, elongated
+    // along travel — no per-shot GPU upload, nothing to dispose.
+    const laserGeo = new THREE.CapsuleGeometry(0.32, 5.2, 3, 8);
+    const laserMat = new THREE.MeshStandardMaterial({
+      color: 0xa5f3fc, emissive: new THREE.Color('#22d3ee'),
+      emissiveIntensity: 2.2, roughness: 0.2, metalness: 0,
+    });
     const tracerMat = new THREE.MeshStandardMaterial({
       color: 0xd4af37, metalness: 0.9, roughness: 0.2,
       emissive: new THREE.Color('#fbbf24'), emissiveIntensity: 0.9,
@@ -857,6 +900,10 @@ export default function ArgonPage() {
       raidReturn: 'sailing', nextRaidAt: 0,
       speederFig: null, speederPos: new THREE.Vector3(), speederHeading: 0,
       speederSpeed: 0, speederHijacked: false, enemySpeeders: [],
+      // Internal ship health (no visible bars): pirate raid ship
+      // hull, laser state, smoothed camera framing.
+      pirateHull: RAID_SHIP_HULL, pirateMaxHull: RAID_SHIP_HULL,
+      laserHeld: false, lastLaser: 0, camDistLive: 34, camLiftLive: 5,
     };
     stateRef.current = S;
     myShip.position.copy(dockPos(S.at));
@@ -949,12 +996,12 @@ export default function ArgonPage() {
         spawnTracer(
           new THREE.Vector3(payload.x, payload.y, payload.z),
           new THREE.Vector3(payload.dx, payload.dy, payload.dz),
-          payload.pilot,
+          payload.pilot, { kind: payload.kind === 'laser' ? 'laser' : 'gun' },
         );
       });
       channel.on('broadcast', { event: 'hit' }, ({ payload }) => {
         if (!payload || payload.target !== S.pilot) return;
-        takeRouteHit(payload.fromName || 'Another captain');
+        takeRouteHit(payload.fromName || 'Another captain', payload.damage);
       });
       channel.on('broadcast', { event: 'sword-hit' }, ({ payload }) => {
         if (!payload || payload.target !== S.pilot) return;
@@ -974,27 +1021,48 @@ export default function ArgonPage() {
       patch({ lobby: 'lobby unreachable right now — NPC traffic still sails' });
     }
 
-    function spawnTracer(origin, dir, owner) {
-      const mesh = new THREE.Mesh(new THREE.SphereGeometry(1.1, 10, 10), tracerMat);
+    function spawnTracer(origin, dir, owner, opts = {}) {
+      const kind = opts.kind === 'laser' ? 'laser' : 'gun';
+      const mesh = kind === 'laser'
+        ? new THREE.Mesh(laserGeo, laserMat)
+        : new THREE.Mesh(new THREE.SphereGeometry(1.1, 10, 10), tracerMat);
       mesh.position.copy(origin);
+      const d = dir.clone().normalize();
+      if (kind === 'laser') {
+        // Capsule axis is Y: lay it along the bolt's travel.
+        mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
+      }
       scene.add(mesh);
+      const speed = kind === 'laser' ? SPEEDER_LASER.speedMps : SHIP_GUN.projectileSpeedMps;
+      const range = kind === 'laser' ? SPEEDER_LASER.rangeM : SHIP_GUN.rangeM;
       projectiles.push({
-        mesh, owner,
-        vel: dir.clone().normalize().multiplyScalar(SHIP_GUN.projectileSpeedMps),
-        life: SHIP_GUN.rangeM / SHIP_GUN.projectileSpeedMps,
+        mesh, owner, kind,
+        damageShip: Number.isFinite(opts.damageShip) ? opts.damageShip
+          : kind === 'laser' ? SPEEDER_LASER.shipDamage : ROUTE_HIT_LAW.hullDamage,
+        damagePerson: Number.isFinite(opts.damagePerson) ? opts.damagePerson
+          : kind === 'laser' ? SPEEDER_LASER.riderDamage : ROUTE_HIT_LAW.hullDamage,
+        vel: d.multiplyScalar(speed),
+        life: range / speed,
       });
     }
 
-    function takeRouteHit(fromName) {
-      S.hull = Math.max(0, S.hull - ROUTE_HIT_LAW.hullDamage);
+    // Internal hull damage, no visible bar, no number: the words
+    // + her list carry it. Sinking at zero is fallOverboard.
+    function takeRouteHit(fromName, damage) {
+      const out = applyShipDamage(
+        S.hull,
+        Number.isFinite(damage) ? damage : ROUTE_HIT_LAW.hullDamage,
+        SHIP_CLASSES[S.shipClass].hull,
+      );
+      S.hull = out.hull;
       S.slowUntil = performance.now() / 1000 + ROUTE_HIT_LAW.slowSeconds;
       const side = new THREE.Vector3(Math.cos(S.heading), 0, -Math.sin(S.heading));
       S.drift.addScaledVector(side, ROUTE_HIT_LAW.driftM);
       patch({
         hull: S.hull,
-        message: `${fromName} put a shot into you — hull ${S.hull}, slowed, knocked off your line. Mess them back.`,
+        message: `${fromName} put a shot into you — ${S.shipName} is ${out.words}, slowed, knocked off your line. Mess them back.`,
       });
-      if (S.hull <= 0) fallOverboard(`${fromName} sank you`);
+      if (out.sunk) fallOverboard(`${fromName} sank you`);
     }
 
     function takeSwordHit(fromName, damage, moveLabel) {
@@ -1020,6 +1088,7 @@ export default function ArgonPage() {
       S.pirates = [];
       S.phase = 'docked';
       S.mode = 'foot';
+      S.laserHeld = false;
       S.aboard = 'land';
       S.playerHp = FIGHT_LAW.playerHealth;
       S.hull = SHIP_CLASSES[S.shipClass].hull;
@@ -1162,6 +1231,7 @@ export default function ArgonPage() {
       });
       S.pirateHp = S.pirates.reduce((n, x) => n + x.hp, 0);
       pirateShip.visible = true;
+      S.pirateHull = RAID_SHIP_HULL; // internal only, never a bar
       grappleLine.visible = true;
       patch({
         phase: 'raid', pirate: S.crew, pirateHp: S.pirateHp,
@@ -1199,11 +1269,58 @@ export default function ArgonPage() {
           : `${S.crew.ship} breaks off and runs! Cargo safe for the rest of the crossing.`);
     };
 
+    // Pirate ship shot out from under her crew (gun or speeder
+    // lasers): she goes down, raid over. No souls for the hull —
+    // souls are for crew killed by hand (derived, to ratify). If
+    // you were standing on her deck you scramble back to your own.
+    const sinkPirateShip = () => {
+      const name = S.crew ? S.crew.ship : 'The pirate ship';
+      if (S.aboard === 'pirate') {
+        S.aboard = 'own';
+        S.playerPos.copy(myShip.position);
+        S.playerPos.y = myShip.position.y + deckYOf(S.shipClass);
+        S.vy = 0; S.grounded = true;
+      }
+      S.raidWaves.shift();
+      resumeVoyage(`${name} breaks in two and goes down — crew and cargo with her. The water is yours again.`);
+    };
+
+    // SPEeder SECONDARY FIRE — LASERS (Merlin Dec 28): twin bolts
+    // from the nose, aimed where the camera looks, hold the LASERS
+    // orb (chain/GAZE secondary slot) to keep firing. ATTACK while
+    // riding fires them too — a sword lunge off a moving speeder
+    // was dead weight. Damage lands on internal ship hull (sink,
+    // no bar), speeder riders and pirates (their bars are theirs).
+    S.speederLasers = () => {
+      if (S.mode !== 'speeder') return;
+      const now = performance.now();
+      if (now - S.lastLaser < SPEEDER_LASER.cooldownMs) return;
+      S.lastLaser = now;
+      const volley = laserVolley(S.speederPos, S.camTarget.yaw, S.camTarget.pitch);
+      const dir = new THREE.Vector3(volley.dir.x, volley.dir.y, volley.dir.z);
+      for (const o of volley.origins) {
+        const origin = new THREE.Vector3(o.x, o.y, o.z);
+        spawnTracer(origin, dir, S.pilot, { kind: 'laser' });
+        broadcast('shot', {
+          x: origin.x, y: origin.y, z: origin.z,
+          dx: dir.x, dy: dir.y, dz: dir.z, kind: 'laser',
+        });
+      }
+    };
+    S.setLaserHeld = (held) => {
+      S.laserHeld = !!held && S.mode === 'speeder';
+      if (S.laserHeld) S.speederLasers();
+    };
+
     // ATTACK on foot: one sword held, style combo + abilities.
     // Nearest living pirate (or captain) inside the move's arc
     // takes it; kills pay souls into the same ledger.
     S.attack = () => {
       if (S.mode === 'helm') { S.fire(); return; }
+      if (S.mode === 'speeder') { S.speederLasers(); return; }
+      // True directions: the cut goes where the CAMERA looks, not
+      // wherever the last run happened to face you.
+      S.playerYaw = Math.atan2(-Math.cos(S.camTarget.yaw), -Math.sin(S.camTarget.yaw));
       const now = performance.now() / 1000;
       if (now - S.swingAt < 0.32) return;
       if (now - S.comboAt > (S.skills.comboWindowMs || 2200) / 1000) S.comboStep = 0;
@@ -1408,6 +1525,7 @@ export default function ArgonPage() {
       });
       if (verdict.action === 'dismount') {
         S.mode = 'foot';
+        S.laserHeld = false;
         S.playerPos.set(
           S.speederPos.x + Math.cos(S.speederHeading + Math.PI / 2) * 6,
           S.speederPos.y, S.speederPos.z + Math.sin(S.speederHeading + Math.PI / 2) * 6,
@@ -1444,13 +1562,13 @@ export default function ArgonPage() {
         S.speederSpeed = 0;
         S.mode = 'speeder';
         S.aboard = 'land';
-        patch({ mode: 'speeder', aboard: 'land', speeder: 'dismount' });
+        patch({ mode: 'speeder', aboard: 'land', speeder: 'dismount', message: 'Riding her. LASERS orb fires where the camera looks — ships sink, no bars to read. SPEEDER orb dismounts.' });
         return;
       }
       if (verdict.action === 'mount') {
         S.mode = 'speeder';
         S.speederSpeed = 0;
-        patch({ mode: 'speeder', speeder: 'dismount', message: 'On the speeder. Joystick drives and steers — land, sea, decks, anywhere. SPEEDER orb dismounts.' });
+        patch({ mode: 'speeder', speeder: 'dismount', message: 'On the speeder. Joystick drives where the camera looks — land, sea, decks, anywhere. LASERS orb is your secondary fire; SPEEDER orb dismounts.' });
         return;
       }
       // Summon: she drops in beside you, wherever you stand.
@@ -1600,15 +1718,22 @@ export default function ArgonPage() {
       const now = performance.now();
       if (now - S.lastShot < SHIP_GUN.cooldownMs) return;
       S.lastShot = now;
-      const dir = new THREE.Vector3(Math.cos(S.heading), 0.02, Math.sin(S.heading));
+      // Turret gun aims where the camera looks (true direction),
+      // not only over the bow.
+      const dir = new THREE.Vector3(
+        -Math.sin(S.camTarget.yaw), Math.sin(S.camTarget.pitch) * 0.6,
+        -Math.cos(S.camTarget.yaw),
+      ).normalize();
       const origin = myShip.position.clone().addScaledVector(dir, 16);
       origin.y += 9;
-      spawnTracer(origin, dir, S.pilot);
+      spawnTracer(origin, dir, S.pilot, { kind: 'gun' });
       broadcast('shot', {
         x: origin.x, y: origin.y, z: origin.z,
-        dx: dir.x, dy: dir.y, dz: dir.z,
+        dx: dir.x, dy: dir.y, dz: dir.z, kind: 'gun',
       });
-      if (myShip.userData.turret) myShip.userData.turret.rotation.y = -S.heading + myShip.rotation.y;
+      if (myShip.userData.turret) {
+        myShip.userData.turret.rotation.y = -Math.atan2(dir.z, dir.x) + myShip.rotation.y;
+      }
     };
 
     // Universal user-look (Merlin Dec 28, Skyscraper template):
@@ -1629,7 +1754,7 @@ export default function ArgonPage() {
       const dx = e.clientX - lookLast.x;
       const dy = e.clientY - lookLast.y;
       lookLast = { x: e.clientX, y: e.clientY };
-      S.camTarget = dragCamera(S.camTarget, dx, dy, window.innerWidth || mount.clientWidth);
+      S.camTarget = dragCamera(S.camTarget, dx, dy, mount.clientWidth || window.innerWidth);
     };
     const onUp = (e) => {
       if (lookOwner.release(e.pointerId)) lookLast = null;
@@ -1646,6 +1771,7 @@ export default function ArgonPage() {
       if (e.key.toLowerCase() === 'g') S.grappleShip();
       if (e.key.toLowerCase() === 'e') S.toggleHelm();
       if (e.key.toLowerCase() === 'q') S.parry();
+      if (e.key.toLowerCase() === 'l') S.speederLasers();
     };
     const onKeyUp = (e) => { keys[e.key.toLowerCase()] = false; };
     window.addEventListener('keyup', onKeyUp);
@@ -1695,7 +1821,23 @@ export default function ArgonPage() {
       // NPC haulers run their routes; hits slow them and knock
       // them off line, sinking sends them back to port to run again.
       for (const npc of npcs) {
-        if (nowS < npc.sunkUntil) { npc.fig.visible = false; continue; }
+        if (nowS < npc.sunkUntil) {
+          // Sinking: she goes down by the bow, listing hard, then
+          // is gone until her owners send another hull. Internal
+          // health only — no bar ever showed the damage coming.
+          const down = npc.sinkStart ? (nowS - npc.sinkStart) / SHIP_SINK.sinkSeconds : 1;
+          npc.fig.visible = down < 1;
+          if (npc.fig.visible) {
+            npc.fig.position.y -= dt * 7;
+            npc.fig.rotation.z += dt * 0.22;
+            npc.fig.rotation.x += dt * 0.1;
+          }
+          continue;
+        }
+        if (npc.sinkStart) { // respawn fresh on her route
+          npc.sinkStart = 0; npc.hull = npc.maxHull;
+          npc.t = 0; npc.dir = 1; npc.fig.rotation.x = 0;
+        }
         npc.fig.visible = true;
         const a = dockPos(npc.spec.from); const b = dockPos(npc.spec.to);
         const secs = voyageSeconds(npc.spec.from, npc.spec.to, 'transport');
@@ -1709,7 +1851,7 @@ export default function ArgonPage() {
         npc.fig.position.copy(pos).add(npc.drift);
         const dirSign = npc.dir;
         npc.fig.rotation.y = -Math.atan2((b.z - a.z) * dirSign, (b.x - a.x) * dirSign);
-        npc.fig.rotation.z = Math.sin(time * 1.1 + npc.t * 7) * 0.04;
+        npc.fig.rotation.z = Math.sin(time * 1.1 + npc.t * 7) * 0.04 + shipListAngle(npc.hull, npc.maxHull);
       }
 
       // Other captains in the open lobby.
@@ -1738,37 +1880,112 @@ export default function ArgonPage() {
 
       // Projectiles: only my shots resolve hits on my screen;
       // a hit on another captain is broadcast and they apply it.
+      // Ship hits land on INTERNAL hull (sink at zero, no bar, no
+      // number); rider/pirate hits land on their own health bars.
       for (let i = projectiles.length - 1; i >= 0; i--) {
         const p = projectiles[i];
         p.life -= dt;
         p.mesh.position.addScaledVector(p.vel, dt);
         let dead = p.life <= 0;
         if (!dead && p.owner === S.pilot) {
+          const at = p.mesh.position;
+          // NPC haulers.
           for (const npc of npcs) {
-            if (!npc.fig.visible) continue;
-            if (p.mesh.position.distanceTo(npc.fig.position) < 46) {
-              npc.hull -= ROUTE_HIT_LAW.hullDamage;
+            if (!npc.fig.visible || npc.sinkStart) continue;
+            if (at.distanceTo(npc.fig.position) < 46) {
+              const out = applyShipDamage(npc.hull, p.damageShip, npc.maxHull);
+              npc.hull = out.hull;
               npc.slowUntil = nowS + ROUTE_HIT_LAW.slowSeconds;
               npc.drift.add(new THREE.Vector3(
                 (Math.random() - 0.5) * ROUTE_HIT_LAW.driftM * 2, 0,
                 (Math.random() - 0.5) * ROUTE_HIT_LAW.driftM * 2,
               ));
               dead = true;
-              if (npc.hull <= 0) {
-                npc.hull = NPC_HULL;
-                npc.sunkUntil = nowS + 20;
-                npc.t = 0; npc.dir = 1;
-                patch({ message: `${npc.spec.name} goes down in a shower of cargo. She will be back on her route soon enough.` });
+              if (out.sunk) {
+                npc.sinkStart = nowS;
+                npc.sunkUntil = nowS + SHIP_SINK.sinkSeconds + SHIP_SINK.respawnSeconds;
+                patch({ message: `${npc.spec.name} is going down in a shower of cargo. Her owners will send another hull down the lane soon enough.` });
               } else {
-                patch({ message: `Hit ${npc.spec.name} — slowed and knocked off her route. Hull ${npc.hull}.` });
+                patch({ message: `Hit ${npc.spec.name} — she is ${out.words}, slowed and knocked off her route.` });
               }
               break;
             }
           }
+          // Pirate raid ship.
+          if (!dead && pirateShip.visible && S.phase === 'raid'
+            && at.distanceTo(pirateShip.position) < 52) {
+            const out = applyShipDamage(S.pirateHull, p.damageShip, S.pirateMaxHull);
+            S.pirateHull = out.hull;
+            dead = true;
+            if (out.sunk) sinkPirateShip();
+            else patch({ message: `${S.crew ? S.crew.ship : 'The pirate ship'} takes it in the hull — she is ${out.words}.` });
+          }
+          // Enemy speeder riders (their bar, their souls).
+          if (!dead) {
+            for (const es of S.enemySpeeders) {
+              if (es.hijacked || !es.alive || !es.rider.visible) continue;
+              if (at.distanceTo(es.rider.position) < 9) {
+                es.hp = Math.max(0, es.hp - p.damagePerson);
+                es.swingAt = nowS;
+                es.bar.userData.draw(es.hp, es.maxHp);
+                dead = true;
+                if (es.hp <= 0) {
+                  es.alive = false;
+                  es.mounted = false;
+                  es.rider.visible = false;
+                  const res = recordKillSouls(SPEEDER.riderSouls);
+                  patch({ message: `Lasers drop the speeder pirate — +${SPEEDER.riderSouls} souls. ${soulDebtLine(res.after)}. His speeder is yours: SPEEDER orb hijacks her.` });
+                } else {
+                  patch({ message: `Laser hit on the speeder pirate — health ${es.hp}/${es.maxHp}.` });
+                }
+                break;
+              }
+            }
+          }
+          // Pirates on deck.
+          if (!dead) {
+            for (const pirate of S.pirates) {
+              if (!pirate.alive || !pirate.fig.visible) continue;
+              if (at.distanceTo(pirate.fig.position) < 9) {
+                const out = damagePirate(pirate, p.damagePerson);
+                Object.assign(pirate, out.pirate);
+                pirate.bar.userData.draw(pirate.hp, pirate.maxHp);
+                dead = true;
+                S.pirateHp = S.pirates.reduce((n, x) => n + x.hp, 0);
+                const left = S.pirates.filter((x) => x.alive).length;
+                if (out.killed) {
+                  pirate.fig.visible = false;
+                  const res = recordKillSouls(out.soulsAwarded);
+                  patch({
+                    pirateHp: S.pirateHp, piratesLeft: left,
+                    message: `Lasers kill ${characterName(pirate.id)} — +${out.soulsAwarded} souls. ${soulDebtLine(res.after)}.${left ? ` ${left} pirate${left === 1 ? '' : 's'} still standing.` : ''}`,
+                  });
+                  if (crewCleared(S.pirates)) raidCleared();
+                } else {
+                  patch({
+                    pirateHp: S.pirateHp, piratesLeft: left,
+                    message: `Laser hit on ${characterName(pirate.id)} — health ${pirate.hp}/${pirate.maxHp}.`,
+                  });
+                }
+                break;
+              }
+            }
+          }
+          // Peer captains: ship hull + avatar, applied their side.
           if (!dead) {
             for (const [id, peer] of peers) {
-              if (p.mesh.position.distanceTo(peer.fig.position) < 46) {
-                broadcast('hit', { target: id, fromName: myName() });
+              if (peer.avatar && at.distanceTo(peer.avatar.position) < 9) {
+                broadcast('sword-hit', {
+                  target: id, fromName: myName(),
+                  damage: p.damagePerson,
+                  moveLabel: p.kind === 'laser' ? 'speeder lasers' : 'vehicle gun',
+                });
+                dead = true;
+                patch({ message: `Hit ${peer.state.name || 'another captain'} — that one stung.` });
+                break;
+              }
+              if (at.distanceTo(peer.fig.position) < 46) {
+                broadcast('hit', { target: id, fromName: myName(), damage: p.damageShip });
                 dead = true;
                 patch({ message: `Hit ${peer.state.name || 'another captain'} — their route just got messy.` });
                 break;
@@ -1778,9 +1995,13 @@ export default function ArgonPage() {
         }
         if (dead) {
           scene.remove(p.mesh);
+          if (p.kind !== 'laser') p.mesh.geometry.dispose();
           projectiles.splice(i, 1);
         }
       }
+
+      // Hold LASERS: keep firing on the cooldown while held.
+      if (S.laserHeld && S.mode === 'speeder') S.speederLasers();
 
       if (S.phase === 'sailing') {
         S.t += (dt / S.seconds) * speedFactor;
@@ -1819,18 +2040,22 @@ export default function ArgonPage() {
         // At the helm you can still drive/fight your ship through
         // the raid; on foot she holds station while you fight.
         if (S.mode === 'helm') {
-          S.heading += (S.moveInput.x || 0) * dt * 0.55;
-          S.helmThrottle = Math.max(-0.35, Math.min(1, S.moveInput.y || 0));
+          // Camera-true helm: stick points the course where the
+          // camera looks; the ship swings to it, never the reverse.
+          const drive = cameraTrueDrive(S.camTarget.yaw, S.moveInput, { speed: 1 });
+          S.helmThrottle = drive ? drive.throttle : 0;
+          if (drive) S.heading = turnCraftToward(S.heading, drive.heading, dt, 0.55);
           const spd = SHIP_CLASSES[S.shipClass].speedMps * speedFactor * S.helmThrottle;
           myShip.position.x += Math.cos(S.heading) * spd * dt;
           myShip.position.z += Math.sin(S.heading) * spd * dt;
           myShip.rotation.y = -S.heading;
         }
+        myShip.rotation.z = Math.sin(time * 1.1) * 0.04;
         const side = new THREE.Vector3(Math.sin(myShip.rotation.y), 0, Math.cos(myShip.rotation.y));
         pirateShip.position.copy(myShip.position).addScaledVector(side, 78);
         pirateShip.position.y = myShip.position.y + Math.sin(time * 1.7) * 2;
         pirateShip.rotation.y = myShip.rotation.y;
-        pirateShip.rotation.z = Math.sin(time * 1.3) * 0.05;
+        pirateShip.rotation.z = Math.sin(time * 1.3) * 0.05 + shipListAngle(S.pirateHull, S.pirateMaxHull);
         const pts = grappleGeo.attributes.position;
         pts.setXYZ(0, S.playerPos.x, S.playerPos.y + 6, S.playerPos.z);
         pts.setXYZ(1, pirateShip.position.x, pirateShip.position.y + 36, pirateShip.position.z);
@@ -1844,10 +2069,16 @@ export default function ArgonPage() {
           S.cargoFrom = S.at; S.cargoDest = S.dest;
           startRaid();
         }
-        // Helm free-sail, any ship: joystick X steers, Y drives.
+        // Helm free-sail, any ship: camera-true course (stick up
+        // sails where the camera looks, ship swings to the course).
         if (S.mode === 'helm') {
-          S.heading += (S.moveInput.x || 0) * dt * 0.55;
-          S.helmThrottle = Math.max(-0.35, Math.min(1, S.moveInput.y || 0));
+          const kx = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0);
+          const ky = (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0);
+          const drive = cameraTrueDrive(S.camTarget.yaw, {
+            x: (S.moveInput.x || 0) + kx, y: (S.moveInput.y || 0) + ky,
+          }, { speed: 1 });
+          S.helmThrottle = drive ? drive.throttle : 0;
+          if (drive) S.heading = turnCraftToward(S.heading, drive.heading, dt, 0.55);
         }
         const speed = SHIP_CLASSES[S.shipClass].speedMps * speedFactor * (S.mode === 'helm' ? S.helmThrottle : 0);
         myShip.position.x += Math.cos(S.heading) * speed * dt;
@@ -1859,8 +2090,12 @@ export default function ArgonPage() {
         myShip.rotation.z = Math.sin(time * 1.6) * 0.06;
       } else if (S.phase === 'docked') {
         myShip.position.y = 8 + Math.sin(time * 1.2) * 1.6;
+        myShip.rotation.z = Math.sin(time * 1.2) * 0.03;
         S.heading = -myShip.rotation.y;
       }
+      // Damage list: she rolls harder as her internal hull fails.
+      // Visible damage, never a health bar.
+      myShip.rotation.z += shipListAngle(S.hull, SHIP_CLASSES[S.shipClass].hull);
 
       // --- On foot: free roam land + decks, carried by your ship --
       const shipDelta = myShip.position.clone().sub(S.lastShipPos);
@@ -1901,18 +2136,30 @@ export default function ArgonPage() {
           if (S.phase !== 'raid') grappleLine.visible = false;
         }
       } else if (S.mode === 'speeder') {
-        // Speeder drive: joystick X steers (right = right), Y
-        // throttles; hover follows land / sea / deck, buildings
-        // stay solid, JUMP hops. Camera stays user-owned.
+        // Speeder drive, CAMERA-TRUE (Dec 28 camera fix): stick
+        // up rides where the camera looks, right rides right of
+        // view — at any look angle. The speeder heading eases to
+        // the travel direction; the camera never chases it, so
+        // there is nothing to fight. Hover follows land/sea/deck,
+        // buildings stay solid, JUMP hops.
         const kx = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0);
         const ky = (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0);
         const ix = Math.max(-1, Math.min(1, (S.moveInput.x || 0) + kx));
-        const iy = Math.max(-1, Math.min(1, (S.moveInput.y || 0) + ky));
-        S.speederHeading += ix * dt * 1.35;
-        const targetSpeed = iy * SPEEDER.speedMps;
+        const drive = cameraTrueDrive(S.camTarget.yaw, {
+          x: ix, y: Math.max(-1, Math.min(1, (S.moveInput.y || 0) + ky)),
+        }, { speed: SPEEDER.speedMps });
+        const targetSpeed = drive ? drive.speed : 0;
+        if (drive) {
+          S.speederHeading = turnCraftToward(S.speederHeading, drive.heading, dt, 2.6);
+        }
         S.speederSpeed += (targetSpeed - S.speederSpeed) * Math.min(1, dt * 2.2);
-        S.speederPos.x += Math.cos(S.speederHeading) * S.speederSpeed * dt;
-        S.speederPos.z += Math.sin(S.speederHeading) * S.speederSpeed * dt;
+        // Travel along the TRUE stick direction while the nose
+        // swings to it — no sideways slide, no reversed stick.
+        if (drive && drive.speed > 0.01) {
+          const k = S.speederSpeed / drive.speed;
+          S.speederPos.x += drive.vx * k * dt;
+          S.speederPos.z += drive.vz * k * dt;
+        }
         const pushed = pushOutOfColliders(S.speederPos, colliders, 3.4);
         S.speederPos.x = pushed.x; S.speederPos.z = pushed.z;
         let hoverGround = Math.hypot(S.speederPos.x, S.speederPos.z) < 2940 ? 0 : -2.5;
@@ -2219,7 +2466,7 @@ export default function ArgonPage() {
         S.broadcastAt = nowS;
         broadcast('ship', {
           name: myName(), shipClass: S.shipClass, phase: S.phase,
-          at: S.at, dest: S.dest, hull: S.hull,
+          at: S.at, dest: S.dest,
           x: myShip.position.x, y: myShip.position.y, z: myShip.position.z,
           rotY: myShip.rotation.y,
           px: S.playerPos.x, py: S.playerPos.y, pz: S.playerPos.z,
@@ -2240,11 +2487,16 @@ export default function ArgonPage() {
       const fx = -Math.sin(camYaw); const fz = -Math.cos(camYaw);
       const rx = Math.cos(camYaw); const rz = -Math.sin(camYaw);
       const focus = S.mode === 'helm' ? myShip.position : S.playerPos;
-      const camDist = S.mode === 'speeder' ? 38
+      // Framing EASES between modes (foot/speeder/helm/raid)
+      // instead of snapping — a snap reads as camera fight.
+      const camDistTarget = S.mode === 'speeder' ? 38
         : S.mode === 'foot' ? (S.phase === 'raid' ? 62 : 34)
         : S.phase === 'raid' ? 190
         : S.shipClass === 'transport' ? 250 : 120;
-      const focusLift = S.mode === 'helm' ? 20 : 5;
+      S.camDistLive = dampValue(S.camDistLive, camDistTarget, dt, 3.2);
+      S.camLiftLive = dampValue(S.camLiftLive, S.mode === 'helm' ? 20 : 5, dt, 3.2);
+      const camDist = S.camDistLive;
+      const focusLift = S.camLiftLive;
       if (S.viewMode === 'first' && S.mode !== 'helm') {
         camera.position.set(
           S.playerPos.x + fx * 1.2, S.playerPos.y + 5.4, S.playerPos.z + fz * 1.2,
@@ -2262,6 +2514,11 @@ export default function ArgonPage() {
           Math.max(2.2, focus.y + focusLift + camDist * 0.34 - Math.sin(camPitch) * camDist * 0.42),
           focus.z - fz * backFlat + rz * shoulder,
         );
+        // Camera never sits inside a building/tree/landmark:
+        // push out of the same colliders the player respects.
+        const camPushed = pushOutOfColliders(camera.position, colliders, 2);
+        camera.position.x = camPushed.x;
+        camera.position.z = camPushed.z;
         camera.lookAt(
           focus.x + fx * Math.cos(camPitch) * camDist * 0.35 + rx * shoulder * 0.35,
           focus.y + focusLift + Math.sin(camPitch) * camDist * 0.35,
@@ -2337,7 +2594,7 @@ export default function ArgonPage() {
         <div style={{ fontSize: 12.5, color: '#e2e8f0', maxWidth: 640, margin: '2px auto' }}>{hud.message}</div>
         <div style={{ fontSize: 12.5, fontWeight: 700 }}>
           ♥ {Math.floor(hud.playerHp)} · {hud.styleName} · {aboardLabel}
-          {' · '}{hud.shipName} ({spec.name}) Hull {hud.hull}
+          {' · '}{hud.shipName} ({spec.name})
           {' · '}{argonCityByKey(hud.at).name} → {argonCityByKey(hud.dest).name}
           {hud.phase === 'sailing' && hud.eta > 0 && ` · ${Math.floor(hud.eta / 60)}m ${hud.eta % 60}s out`}
           {' · '}{soulDebtLine(hud.souls)}
@@ -2433,7 +2690,7 @@ export default function ArgonPage() {
         onCharacterPick={(id) => stateRef.current?.setCharacter(id)}
         viewMode={hud.viewMode}
         onToggleView={() => stateRef.current?.toggleView()}
-        hint="Swipe look (stays where you put it) · joystick walks / sails / rides · BOARD opens destinations · SPEEDER summons or hijacks · GRAPPLE onto another ship"
+        hint="Swipe look (stays where you put it) · joystick walks / sails / rides where the camera looks · BOARD opens destinations · SPEEDER summons or hijacks, LASERS fires while riding · GRAPPLE onto another ship"
         infoTitle="ARGON"
         info={(
           <p style={{ margin: '8px 0 0' }}>
@@ -2448,7 +2705,10 @@ export default function ArgonPage() {
             another captain. Clear a pirate crew and HIJACK her (double cargo pay);
             a hauler&apos;s helm is unguarded. SPEEDER summons your hover speeder —
             ride land and sea — or hijacks a red pirate speeder that strays close
-            (kill the rider for souls, or throw him off). Sword play runs three styles — Rapier
+            (kill the rider for souls, or throw him off). While riding, the LASERS
+            secondary orb fires twin bolts where the camera looks. Every ship
+            carries hull health inside and sinks when it runs out — no health
+            bars on ships, ever; a hurt ship lists and groans instead. Sword play runs three styles — Rapier
             Duelist, Saber Flow, Cutlass Boarding — and your picked character brings
             their own style and signature; STYLE in the REALM orb cycles them,
             PARRY opens the counter. Gunships carry a vehicle gun with unlimited
@@ -2469,6 +2729,36 @@ export default function ArgonPage() {
           () => (hud.phase === 'free' ? stateRef.current?.dock() : stateRef.current?.sail()),
           hud.phase === 'sailing' || hud.phase === 'free')}
       </ControlsCore>
+      {/* SPEeder SECONDARY FIRE — LASERS (Merlin Dec 28): plain
+          circle orb in the chain/GAZE secondary slot
+          (HUD_RIGHT.secondary), shown ONLY while riding, the same
+          pattern as CHAIN/GAZE. Hold to keep firing; own pointer,
+          so joystick + look + lasers multitouch together. */}
+      {hud.mode === 'speeder' && (
+        <button
+          type="button"
+          aria-label="Secondary fire — speeder lasers, aimed where the camera looks"
+          onPointerDown={(e) => { e.preventDefault(); stateRef.current?.setLaserHeld(true); }}
+          onPointerUp={() => stateRef.current?.setLaserHeld(false)}
+          onPointerLeave={() => stateRef.current?.setLaserHeld(false)}
+          onPointerCancel={() => stateRef.current?.setLaserHeld(false)}
+          onContextMenu={(e) => e.preventDefault()}
+          style={{
+            position: 'fixed',
+            ...(laserSlot.left != null ? { left: laserSlot.left } : { right: laserSlot.right }),
+            bottom: laserSlot.bottom,
+            width: laserSlot.size, height: laserSlot.size,
+            borderRadius: '50%', zIndex: 31, cursor: 'pointer',
+            border: '2px solid rgba(103,232,249,0.95)',
+            background: 'rgba(8,47,73,0.88)', color: '#a5f3fc',
+            fontWeight: 900, fontSize: 10, letterSpacing: 0.5,
+            touchAction: 'none', userSelect: 'none',
+            WebkitUserSelect: 'none', WebkitTouchCallout: 'none',
+          }}
+        >
+          LASERS
+        </button>
+      )}
     </div>
   );
 }
