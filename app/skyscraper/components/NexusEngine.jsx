@@ -1439,7 +1439,7 @@ export default function NexusEngine({
         if (drawnWeaponRef.current) {
             drawnWeaponRef.current.visible = !!(cv && cv.on && cv.weaponClass && cv.weaponClass !== 'unarmed' && cv.weaponClass !== 'builtin');
             showWeaponVariant(drawnWeaponRef.current, cv ? cv.weaponClass : null);
-            const accS = isYoda(walkerCharacterId) ? 0.33 : 1; drawnWeaponRef.current.position.set(0.48 * accS, (1.05 + dual.main.y) * accS, (-0.35 + dual.main.z) * accS);
+            const accS = isYoda(walkerCharacterId) ? 0.33 : 1; drawnWeaponRef.current.position.set(0.48 * accS, (1.05 + dual.main.y) * accS, (-0.35 + dual.main.z) * accS); // fallback only; grip re-parks on hand bone below
             // SWORD OPERATION (Dec 28 footage): a drawn saber/blade
             // swings its STYLE combo form (saber-flow for a
             // lightsaber, the character's Argon cutlass/rapier
@@ -1453,12 +1453,28 @@ export default function NexusEngine({
                 ageS: strikeAgeS,
                 guarding: !!(cv && cv.on && aimingRef.current),
             });
-            if (swordOp) {
+            if (swordOp && swordOp.blade) {
+                // SABER ARC (Dec 28): the weapon group takes the
+                // form's full blade Euler in YXZ (yaw sweeps the
+                // arc, pitch = blade height, roll = diagonal
+                // plane). The old XYZ compose of the scaled ARM
+                // angles (-0.18+rx, ry, 0.12+rz*0.8) twisted the
+                // plane and wagged out-and-back; the arm bones
+                // still pose from swordOp.arm via the driver,
+                // and the grip origin parks on that hand below,
+                // so hilt stays in the fist through the combo.
                 drawnWeaponRef.current.rotation.set(
-                    -0.18 + swordOp.arm.rx, swordOp.arm.ry,
-                    0.12 + swordOp.arm.rz * 0.8);
+                    swordOp.blade.rx, swordOp.blade.ry,
+                    swordOp.blade.rz, 'YXZ');
+                // Capsule/no-bone fallback hand path follows the
+                // arc's hand offsets (bone attach overrides).
+                drawnWeaponRef.current.position.set(
+                    (0.48 + swordOp.arm.x) * accS,
+                    (1.05 + swordOp.arm.y) * accS,
+                    (-0.35 + swordOp.arm.z) * accS);
             } else {
-                drawnWeaponRef.current.rotation.set(dual.main.rx, 0, dual.main.rz);
+                drawnWeaponRef.current.rotation.set(
+                    dual.main.rx, dual.main.ry || 0, dual.main.rz, 'YXZ');
             }
         }
         const yoda = isYoda(walkerCharacterId);

@@ -32,7 +32,7 @@ test('forms cover guards, swings, blocks, spins', () => {
   assert.equal(spin.form, 'horizontal-spin');
   assert.ok(Math.abs(spin.bodyYaw) > 1, 'spin turns the body');
   const diag = swordPose({ move: 'light', step: 0, ageS: 0.19 });
-  assert.ok(diag.phase > 0.9 && diag.arm.rz < -1, 'diagonal sweeps');
+  assert.ok(diag.phase > 0.9 && diag.blade.rz > 0.2, 'diagonal crossed through at mid-swing (arc, not wag)');
 });
 
 test('NYC + Paris NPCs have 100 health', () => {

@@ -2086,8 +2086,8 @@ export default function ArgonPage() {
         const parts = es.rider.userData.parts;
         if (parts && es.alive) {
           const pose = swordOperatorPose({ characterId: null, weaponClass: 'blade', styleKey: 'cutlass-boarding', step: 0, ageS: nowS - es.swingAt });
-          parts.armR.rotation.z = -0.5 + pose.arm.rz * 0.8;
-          parts.armR.rotation.x = pose.arm.rx;
+          parts.armR.rotation.z = 0.32 - pose.arm.rz * 0.5;
+          parts.armR.rotation.x = -pose.arm.rx * 0.75;
           parts.legL.rotation.x = es.mounted ? -1.15 : Math.sin(time * 7) * 0.5;
           parts.legR.rotation.x = es.mounted ? -1.15 : -Math.sin(time * 7) * 0.5;
         }
@@ -2143,8 +2143,8 @@ export default function ArgonPage() {
             styleKey: prof.styleKey, step: (pirate.swingStep || 1) - 1,
             ageS: nowS - pirate.swingAt,
           });
-          parts.armR.rotation.z = -0.5 + pose.arm.rz * 0.8;
-          parts.armR.rotation.x = pose.arm.rx;
+          parts.armR.rotation.z = 0.32 - pose.arm.rz * 0.5;
+          parts.armR.rotation.x = -pose.arm.rx * 0.75;
           parts.armL.rotation.x = Math.sin(time * 6 + pirate.slot * 2) * 0.5;
           parts.legL.rotation.x = Math.sin(time * 7 + pirate.slot) * 0.55;
           parts.legR.rotation.x = -Math.sin(time * 7 + pirate.slot) * 0.55;
@@ -2178,8 +2178,11 @@ export default function ArgonPage() {
           parts.legR.rotation.x = S.mode === 'speeder' ? -1.15 : -gait * 0.65;
           parts.armL.rotation.x = -gait * 0.55;
           // Sword arm: guard anchor, moves ONLY with the swing.
-          parts.armR.rotation.z = -0.5 + pose.arm.rz * 0.85;
-          parts.armR.rotation.x = pose.arm.rx + (moving ? gait * 0.06 : 0);
+          // Signs (Dec 28 arc fix): z+ = hand out right (old
+          // -0.5 anchor pulled it through the torso), x from
+          // -arm.rx = forward (old +arm.rx swung it back).
+          parts.armR.rotation.z = 0.32 - pose.arm.rz * 0.5;
+          parts.armR.rotation.x = -pose.arm.rx * 0.75 + (moving ? gait * 0.06 : 0);
           playerFig.rotation.y += pose.bodyYaw * 0.6;
           // Head looks toward travel / nearest pirate.
           let lookYaw = 0;
