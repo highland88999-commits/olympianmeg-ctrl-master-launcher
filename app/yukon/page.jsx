@@ -2,9 +2,12 @@
 
 // app/yukon/page.jsx — Yukon true-size mirror
 // (REM register on 1 unit = 1 metre terrain, scale-to-fit zoom).
-import TrueSizeProvincePage from '@/components/provinces/TrueSizeProvincePage';
-import { YUKON_TRUE_SIZE } from '@/lib/yukon/true-size';
+// Lazy region data (Dec 28 2026): slug only — LazyTrueSizeProvincePage
+// fetches /region-data/yukon.json (build-generated from
+// lib/yukon/data.js) so region data stays out of the
+// webpack graph. Same data, same factory, same page.
+import LazyTrueSizeProvincePage from '@/components/provinces/LazyTrueSizeProvincePage';
 
 export default function Page() {
-  return <TrueSizeProvincePage data={YUKON_TRUE_SIZE} />;
+  return <LazyTrueSizeProvincePage slug="yukon" />;
 }

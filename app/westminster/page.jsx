@@ -6,9 +6,12 @@
 // (1 unit = 1 metre) with scale-to-fit zoom, same stack as the
 // Canada province / USA state / Mexico worlds. ENTER from
 // Master World view / search.
-import TrueSizeProvincePage from '@/components/provinces/TrueSizeProvincePage';
-import { GBW6_TRUE_SIZE } from '@/lib/westminster/true-size';
+// Lazy region data (Dec 28 2026): slug only — LazyTrueSizeProvincePage
+// fetches /region-data/westminster.json (build-generated from
+// lib/westminster/data.js) so region data stays out of the
+// webpack graph. Same data, same factory, same page.
+import LazyTrueSizeProvincePage from '@/components/provinces/LazyTrueSizeProvincePage';
 
 export default function WestminsterPage() {
-  return <TrueSizeProvincePage data={GBW6_TRUE_SIZE} />;
+  return <LazyTrueSizeProvincePage slug="westminster" />;
 }

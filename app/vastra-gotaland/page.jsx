@@ -6,9 +6,12 @@
 // (1 unit = 1 metre) with scale-to-fit zoom, same stack as the
 // Canada province / USA state / Mexico worlds. ENTER from
 // Master World view / search.
-import TrueSizeProvincePage from '@/components/provinces/TrueSizeProvincePage';
-import { SEVG_TRUE_SIZE } from '@/lib/vastra-gotaland/true-size';
+// Lazy region data (Dec 28 2026): slug only — LazyTrueSizeProvincePage
+// fetches /region-data/vastra-gotaland.json (build-generated from
+// lib/vastra-gotaland/data.js) so region data stays out of the
+// webpack graph. Same data, same factory, same page.
+import LazyTrueSizeProvincePage from '@/components/provinces/LazyTrueSizeProvincePage';
 
 export default function VastraGotalandPage() {
-  return <TrueSizeProvincePage data={SEVG_TRUE_SIZE} />;
+  return <LazyTrueSizeProvincePage slug="vastra-gotaland" />;
 }

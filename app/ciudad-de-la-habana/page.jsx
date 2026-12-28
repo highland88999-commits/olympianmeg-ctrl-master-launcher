@@ -6,9 +6,12 @@
 // (1 unit = 1 metre) with scale-to-fit zoom, same stack as the
 // Canada province / USA state / Mexico worlds. ENTER from
 // Master World view / search.
-import TrueSizeProvincePage from '@/components/provinces/TrueSizeProvincePage';
-import { CULH_TRUE_SIZE } from '@/lib/ciudad-de-la-habana/true-size';
+// Lazy region data (Dec 28 2026): slug only — LazyTrueSizeProvincePage
+// fetches /region-data/ciudad-de-la-habana.json (build-generated from
+// lib/ciudad-de-la-habana/data.js) so region data stays out of the
+// webpack graph. Same data, same factory, same page.
+import LazyTrueSizeProvincePage from '@/components/provinces/LazyTrueSizeProvincePage';
 
 export default function CiudadDeLaHabanaPage() {
-  return <TrueSizeProvincePage data={CULH_TRUE_SIZE} />;
+  return <LazyTrueSizeProvincePage slug="ciudad-de-la-habana" />;
 }

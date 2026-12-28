@@ -6,9 +6,12 @@
 // (1 unit = 1 metre) with scale-to-fit zoom, same stack as the
 // Canada province / USA state / Mexico worlds. ENTER from
 // Master World view / search.
-import TrueSizeProvincePage from '@/components/provinces/TrueSizeProvincePage';
-import { GBA6_TRUE_SIZE } from '@/lib/ards/true-size';
+// Lazy region data (Dec 28 2026): slug only — LazyTrueSizeProvincePage
+// fetches /region-data/ards.json (build-generated from
+// lib/ards/data.js) so region data stays out of the
+// webpack graph. Same data, same factory, same page.
+import LazyTrueSizeProvincePage from '@/components/provinces/LazyTrueSizeProvincePage';
 
 export default function ArdsPage() {
-  return <TrueSizeProvincePage data={GBA6_TRUE_SIZE} />;
+  return <LazyTrueSizeProvincePage slug="ards" />;
 }

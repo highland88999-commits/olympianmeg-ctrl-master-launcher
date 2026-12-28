@@ -6,9 +6,12 @@
 // (1 unit = 1 metre) with scale-to-fit zoom, same stack as the
 // Canada province / USA state / Mexico worlds. ENTER from
 // Master World view / search.
-import TrueSizeProvincePage from '@/components/provinces/TrueSizeProvincePage';
-import { CLLI_TRUE_SIZE } from '@/lib/libertador-general-bernardo-o-higgins/true-size';
+// Lazy region data (Dec 28 2026): slug only — LazyTrueSizeProvincePage
+// fetches /region-data/libertador-general-bernardo-o-higgins.json (build-generated from
+// lib/libertador-general-bernardo-o-higgins/data.js) so region data stays out of the
+// webpack graph. Same data, same factory, same page.
+import LazyTrueSizeProvincePage from '@/components/provinces/LazyTrueSizeProvincePage';
 
 export default function LibertadorGeneralBernardoOHigginsPage() {
-  return <TrueSizeProvincePage data={CLLI_TRUE_SIZE} />;
+  return <LazyTrueSizeProvincePage slug="libertador-general-bernardo-o-higgins" />;
 }

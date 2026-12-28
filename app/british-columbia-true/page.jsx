@@ -6,9 +6,12 @@
 // scale-to-fit zoom province->street and Map Node search /
 // target-lock / zoom-flight (Merlin, Dec 22-23 2026). Compressed
 // Alias of /british-columbia, which now renders this true version.
-import TrueSizeProvincePage from '@/components/provinces/TrueSizeProvincePage';
-import { BC_TRUE_SIZE } from '@/lib/british-columbia/true-size';
+// Lazy region data (Dec 28 2026): slug only — LazyTrueSizeProvincePage
+// fetches /region-data/british-columbia.json (build-generated from
+// lib/british-columbia/data.js) so region data stays out of the
+// webpack graph. Same data, same factory, same page.
+import LazyTrueSizeProvincePage from '@/components/provinces/LazyTrueSizeProvincePage';
 
 export default function BritishColumbiaTruePage() {
-  return <TrueSizeProvincePage data={BC_TRUE_SIZE} />;
+  return <LazyTrueSizeProvincePage slug="british-columbia" />;
 }

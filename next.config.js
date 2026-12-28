@@ -99,6 +99,11 @@ const nextConfig = {
   },
 
   experimental: {
+    // Lazy region data round (Dec 28 2026): keep the webpack graph
+    // memory-flat as Master World countries land — one build CPU
+    // and webpack memory optimizations after two production builds
+    // OOM-killed. Region data itself now loads lazily as JSON.
+    cpus: 1,
     // Trim the three.js / icon / motion barrel imports that bloat every route.
     optimizePackageImports: [
       '@react-three/drei',

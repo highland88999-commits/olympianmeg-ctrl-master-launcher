@@ -6,9 +6,12 @@
 // (1 unit = 1 metre) with scale-to-fit zoom, same stack as the
 // Canada province / USA state / Mexico worlds. ENTER from
 // Master World view / search.
-import TrueSizeProvincePage from '@/components/provinces/TrueSizeProvincePage';
-import { DOAZ_TRUE_SIZE } from '@/lib/azua/true-size';
+// Lazy region data (Dec 28 2026): slug only — LazyTrueSizeProvincePage
+// fetches /region-data/azua.json (build-generated from
+// lib/azua/data.js) so region data stays out of the
+// webpack graph. Same data, same factory, same page.
+import LazyTrueSizeProvincePage from '@/components/provinces/LazyTrueSizeProvincePage';
 
 export default function AzuaPage() {
-  return <TrueSizeProvincePage data={DOAZ_TRUE_SIZE} />;
+  return <LazyTrueSizeProvincePage slug="azua" />;
 }

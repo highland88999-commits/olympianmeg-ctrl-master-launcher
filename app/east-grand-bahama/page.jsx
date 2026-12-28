@@ -6,9 +6,12 @@
 // (1 unit = 1 metre) with scale-to-fit zoom, same stack as the
 // Canada province / USA state / Mexico worlds. ENTER from
 // Master World view / search.
-import TrueSizeProvincePage from '@/components/provinces/TrueSizeProvincePage';
-import { BSEG_TRUE_SIZE } from '@/lib/east-grand-bahama/true-size';
+// Lazy region data (Dec 28 2026): slug only — LazyTrueSizeProvincePage
+// fetches /region-data/east-grand-bahama.json (build-generated from
+// lib/east-grand-bahama/data.js) so region data stays out of the
+// webpack graph. Same data, same factory, same page.
+import LazyTrueSizeProvincePage from '@/components/provinces/LazyTrueSizeProvincePage';
 
 export default function EastGrandBahamaPage() {
-  return <TrueSizeProvincePage data={BSEG_TRUE_SIZE} />;
+  return <LazyTrueSizeProvincePage slug="east-grand-bahama" />;
 }

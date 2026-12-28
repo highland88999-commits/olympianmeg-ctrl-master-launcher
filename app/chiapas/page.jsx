@@ -6,9 +6,12 @@
 // true-size terrain (1 unit = 1 metre) with scale-to-fit zoom,
 // same stack as the Canada province / USA state worlds. ENTER
 // from Master World Mexico view / search.
-import TrueSizeProvincePage from '@/components/provinces/TrueSizeProvincePage';
-import { CHP_TRUE_SIZE } from '@/lib/chiapas/true-size';
+// Lazy region data (Dec 28 2026): slug only — LazyTrueSizeProvincePage
+// fetches /region-data/chiapas.json (build-generated from
+// lib/chiapas/data.js) so region data stays out of the
+// webpack graph. Same data, same factory, same page.
+import LazyTrueSizeProvincePage from '@/components/provinces/LazyTrueSizeProvincePage';
 
 export default function ChiapasPage() {
-  return <TrueSizeProvincePage data={CHP_TRUE_SIZE} />;
+  return <LazyTrueSizeProvincePage slug="chiapas" />;
 }

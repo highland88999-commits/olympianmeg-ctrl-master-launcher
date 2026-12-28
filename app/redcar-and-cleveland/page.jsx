@@ -6,9 +6,12 @@
 // (1 unit = 1 metre) with scale-to-fit zoom, same stack as the
 // Canada province / USA state / Mexico worlds. ENTER from
 // Master World view / search.
-import TrueSizeProvincePage from '@/components/provinces/TrueSizeProvincePage';
-import { GBRAC_TRUE_SIZE } from '@/lib/redcar-and-cleveland/true-size';
+// Lazy region data (Dec 28 2026): slug only — LazyTrueSizeProvincePage
+// fetches /region-data/redcar-and-cleveland.json (build-generated from
+// lib/redcar-and-cleveland/data.js) so region data stays out of the
+// webpack graph. Same data, same factory, same page.
+import LazyTrueSizeProvincePage from '@/components/provinces/LazyTrueSizeProvincePage';
 
 export default function RedcarAndClevelandPage() {
-  return <TrueSizeProvincePage data={GBRAC_TRUE_SIZE} />;
+  return <LazyTrueSizeProvincePage slug="redcar-and-cleveland" />;
 }

@@ -6,9 +6,12 @@
 // (1 unit = 1 metre) with scale-to-fit zoom, same stack as the
 // Canada province / USA state / Mexico worlds. ENTER from
 // Master World view / search.
-import TrueSizeProvincePage from '@/components/provinces/TrueSizeProvincePage';
-import { GDSP_TRUE_SIZE } from '@/lib/saint-patrick-grenada/true-size';
+// Lazy region data (Dec 28 2026): slug only — LazyTrueSizeProvincePage
+// fetches /region-data/saint-patrick-grenada.json (build-generated from
+// lib/saint-patrick-grenada/data.js) so region data stays out of the
+// webpack graph. Same data, same factory, same page.
+import LazyTrueSizeProvincePage from '@/components/provinces/LazyTrueSizeProvincePage';
 
 export default function SaintPatrickGrenadaPage() {
-  return <TrueSizeProvincePage data={GDSP_TRUE_SIZE} />;
+  return <LazyTrueSizeProvincePage slug="saint-patrick-grenada" />;
 }

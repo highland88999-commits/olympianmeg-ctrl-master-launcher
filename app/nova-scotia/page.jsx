@@ -4,9 +4,12 @@
 // (Dec 23 2026): REM register verbatim + official patches plotted
 // on true-size landmass/terrain (1 unit = 1 metre) with
 // scale-to-fit zoom, layer by layer same as completed BC.
-import TrueSizeProvincePage from '@/components/provinces/TrueSizeProvincePage';
-import { NOVA_SCOTIA_TRUE_SIZE } from '@/lib/nova-scotia/true-size';
+// Lazy region data (Dec 28 2026): slug only — LazyTrueSizeProvincePage
+// fetches /region-data/nova-scotia.json (build-generated from
+// lib/nova-scotia/data.js) so region data stays out of the
+// webpack graph. Same data, same factory, same page.
+import LazyTrueSizeProvincePage from '@/components/provinces/LazyTrueSizeProvincePage';
 
 export default function NovaScotiaPage() {
-  return <TrueSizeProvincePage data={NOVA_SCOTIA_TRUE_SIZE} />;
+  return <LazyTrueSizeProvincePage slug="nova-scotia" />;
 }

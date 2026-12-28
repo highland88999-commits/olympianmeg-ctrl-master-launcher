@@ -21,3 +21,5 @@ npm-debug.log*
 
 # vercel
 .vercel
+# Generated at build time by scripts/build-region-data.mjs (lazy region data, Dec 28 2026)
+public/region-data/

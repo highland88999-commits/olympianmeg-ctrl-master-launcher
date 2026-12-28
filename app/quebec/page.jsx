@@ -6,9 +6,12 @@
 // Airports + REM connected, scale-to-fit zoom province to
 // street, Map Node search / target-lock / zoom-flight
 // (Merlin, Dec 23 2026).
-import TrueSizeProvincePage from '@/components/provinces/TrueSizeProvincePage';
-import { QC_TRUE_SIZE } from '@/lib/quebec/true-size';
+// Lazy region data (Dec 28 2026): slug only — LazyTrueSizeProvincePage
+// fetches /region-data/quebec.json (build-generated from
+// lib/quebec/data.js) so region data stays out of the
+// webpack graph. Same data, same factory, same page.
+import LazyTrueSizeProvincePage from '@/components/provinces/LazyTrueSizeProvincePage';
 
 export default function QuebecPage() {
-  return <TrueSizeProvincePage data={QC_TRUE_SIZE} />;
+  return <LazyTrueSizeProvincePage slug="quebec" />;
 }

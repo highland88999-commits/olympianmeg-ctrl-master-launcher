@@ -6,9 +6,12 @@
 // true-size terrain (1 unit = 1 metre) with scale-to-fit zoom,
 // same stack as the Canada province / USA state worlds. ENTER
 // from Master World Mexico view / search.
-import TrueSizeProvincePage from '@/components/provinces/TrueSizeProvincePage';
-import { JAL_TRUE_SIZE } from '@/lib/jalisco/true-size';
+// Lazy region data (Dec 28 2026): slug only — LazyTrueSizeProvincePage
+// fetches /region-data/jalisco.json (build-generated from
+// lib/jalisco/data.js) so region data stays out of the
+// webpack graph. Same data, same factory, same page.
+import LazyTrueSizeProvincePage from '@/components/provinces/LazyTrueSizeProvincePage';
 
 export default function JaliscoPage() {
-  return <TrueSizeProvincePage data={JAL_TRUE_SIZE} />;
+  return <LazyTrueSizeProvincePage slug="jalisco" />;
 }
