@@ -400,25 +400,52 @@ ColosseumNode.displayName = 'ColosseumNode';
 
 const saberHiltGeo = new THREE.CylinderGeometry(0.5, 0.5, 4, 16);
 const saberBladeGeo = new THREE.CylinderGeometry(0.3, 0.3, 20, 16);
+// Merlin Dec 27 2026 21:34 CST: wrap the crossed sabers in a red
+// and blue glow. Each blade is now a white-hot core inside two
+// additive glow sheaths (inner + outer halo) in its own colour,
+// breathing on the clock — emissive/additive only, no new lights.
+const saberGlowInnerGeo = new THREE.CylinderGeometry(0.58, 0.58, 20.4, 16, 1, true);
+const saberGlowOuterGeo = new THREE.CylinderGeometry(1.0, 1.0, 21, 16, 1, true);
 const saberHiltMat = new THREE.MeshStandardMaterial({ color: "#222", metalness: 0.9 });
-const saberRedMat = new THREE.MeshStandardMaterial({ color: "#ff0000", emissive: "#ff0000", emissiveIntensity: 5 });
-const saberBlueMat = new THREE.MeshStandardMaterial({ color: "#0088ff", emissive: "#0088ff", emissiveIntensity: 5 });
+const saberCoreMat = new THREE.MeshBasicMaterial({ color: "#ffffff" });
+const saberGlowMat = (color, opacity) => new THREE.MeshBasicMaterial({
+    color, transparent: true, opacity, blending: THREE.AdditiveBlending,
+    depthWrite: false, side: THREE.DoubleSide,
+});
+const saberRedInnerMat = saberGlowMat("#ff1a1a", 0.55);
+const saberRedOuterMat = saberGlowMat("#ff1a1a", 0.16);
+const saberBlueInnerMat = saberGlowMat("#1a88ff", 0.55);
+const saberBlueOuterMat = saberGlowMat("#1a88ff", 0.16);
 
 const SaberForgeNode = memo(({ onActivate }) => {
+    // Glow breathes: inner sheath brightens while the outer halo
+    // swells, red and blue half a cycle apart so the cross pulses.
+    useFrame(({ clock }) => {
+        const t = clock.elapsedTime * 2.2;
+        saberRedInnerMat.opacity = 0.5 + Math.sin(t) * 0.14;
+        saberRedOuterMat.opacity = 0.15 + Math.sin(t) * 0.06;
+        saberBlueInnerMat.opacity = 0.5 + Math.sin(t + Math.PI) * 0.14;
+        saberBlueOuterMat.opacity = 0.15 + Math.sin(t + Math.PI) * 0.06;
+    });
     return (
         <group position={[0, 1, 0]}>
             <ScrollingHalo text="SABER FORGE" height={2} color="#ff0000" yOffset={32} speed={0.2} />
             <group position={[0, 12, 0]} onPointerDown={(e) => { e.stopPropagation(); onActivate(); }}>
                 <group rotation={[0, 0, Math.PI / 4]} position={[-3, -3, 0]}>
                     <mesh position={[0, -8, 0]} geometry={saberHiltGeo} material={saberHiltMat} dispose={null} />
-                    <mesh name="PORTAL_SaberRed" position={[0, 4, 0]} geometry={saberBladeGeo} material={saberRedMat} dispose={null} />
+                    <mesh name="PORTAL_SaberRed" position={[0, 4, 0]} geometry={saberBladeGeo} material={saberCoreMat} dispose={null} />
+                    <mesh position={[0, 4, 0]} geometry={saberGlowInnerGeo} material={saberRedInnerMat} dispose={null} />
+                    <mesh position={[0, 4, 0]} geometry={saberGlowOuterGeo} material={saberRedOuterMat} dispose={null} />
                 </group>
                 <group rotation={[0, 0, -Math.PI / 4]} position={[3, -3, 0]}>
                     <mesh position={[0, -8, 0]} geometry={saberHiltGeo} material={saberHiltMat} dispose={null} />
-                    <mesh name="PORTAL_SaberBlue" position={[0, 4, 0]} geometry={saberBladeGeo} material={saberBlueMat} dispose={null} />
+                    <mesh name="PORTAL_SaberBlue" position={[0, 4, 0]} geometry={saberBladeGeo} material={saberCoreMat} dispose={null} />
+                    <mesh position={[0, 4, 0]} geometry={saberGlowInnerGeo} material={saberBlueInnerMat} dispose={null} />
+                    <mesh position={[0, 4, 0]} geometry={saberGlowOuterGeo} material={saberBlueOuterMat} dispose={null} />
                 </group>
             </group>
-            <Sparkles count={100} scale={[20, 30, 20]} size={6} color="#ff00ff" position={[0, 15, 0]} speed={2} />
+            <Sparkles count={60} scale={[14, 30, 14]} size={6} color="#ff3344" position={[-4, 15, 0]} speed={2} />
+            <Sparkles count={60} scale={[14, 30, 14]} size={6} color="#3399ff" position={[4, 15, 0]} speed={2} />
         </group>
     );
 });
@@ -530,8 +557,25 @@ const TowerCrownBeacon = memo(() => {
 });
 TowerCrownBeacon.displayName = 'TowerCrownBeacon';
 
-const Plot = memo(({ gridX, gridZ, spanX = 1, spanZ = 1, name, mapName, mapColor = '#ffffff', children }) => {
+const Plot = memo(({ gridX, gridZ, spanX = 1, spanZ = 1, name, mapName, mapColor = '#ffffff', platformWrap = null, children }) => {
     const { registerPlot, unregisterPlot } = useMapObjects();
+
+    // Merlin Dec 27 2026 21:34 CST: the platform under the crossed
+    // sabers wears a Star Wars space graphic. Opt-in per plot —
+    // every other plot keeps the shared plaza slab. Mirrored on
+    // every edge; emissiveMap so the galaxy reads in the dark city.
+    const platformMaterial = useMemo(() => {
+        if (!platformWrap) return slabMaterial;
+        const tex = new THREE.TextureLoader().load(platformWrap);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = THREE.MirroredRepeatWrapping;
+        tex.wrapT = THREE.MirroredRepeatWrapping;
+        tex.repeat.set(2, 2);
+        return new THREE.MeshStandardMaterial({
+            map: tex, emissive: "#ffffff", emissiveMap: tex, emissiveIntensity: 0.55,
+            roughness: 0.4, metalness: 0.2,
+        });
+    }, [platformWrap]);
 
     const { posX, posZ, layers, parcelWidth, parcelDepth } = useMemo(() => {
         const pX = gridX * BLOCK_SIZE + ((spanX - 1) * BLOCK_SIZE) / 2;
@@ -566,7 +610,7 @@ const Plot = memo(({ gridX, gridZ, spanX = 1, spanZ = 1, name, mapName, mapColor
         <group position={[posX, -479.75, posZ]} name={`Plot_${name}`}>
             {layers.map((layer, idx) => (
                 <group key={`layer-${idx}`}>
-                    <mesh position={[0, layer.y, 0]} geometry={layer.geo} material={slabMaterial} receiveShadow dispose={null} />
+                    <mesh position={[0, layer.y, 0]} geometry={layer.geo} material={platformMaterial} receiveShadow dispose={null} />
                     <lineSegments position={[0, layer.edgeY, 0]} geometry={layer.edges} material={lineMaterial} dispose={null} />
                 </group>
             ))}
@@ -846,7 +890,7 @@ export default function Exterior({
                 </group>
             </Plot>
 
-            <Plot gridX={3} gridZ={-3} name="SaberForge" mapName="Saber Forge" mapColor="#ff0000">
+            <Plot gridX={3} gridZ={-3} name="SaberForge" mapName="Saber Forge" mapColor="#ff0000" platformWrap="/art/star-wars/galaxy.jpg">
                 {/* Crossed sabers (Merlin Dec 27 2026): entry now goes to our native saber forge, not the external lightsaber company uplink. */}
                 <SaberForgeNode onActivate={() => window.location.assign('/saber-forge')} />
             </Plot>
