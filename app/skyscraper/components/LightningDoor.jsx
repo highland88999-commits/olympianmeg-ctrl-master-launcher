@@ -58,10 +58,16 @@ function sharedDoor() {
 // Trigger the door sequence. onPass fires once at the blinding
 // peak (or on video end if it ends early — never trapped).
 // playOnly: passage already happened (walk-on ring), just play.
-export function triggerLightningDoor(onPass, playOnly = false) {
+export function triggerLightningDoor(onPass, playOnly = false, sensor = false) {
     const d = sharedDoor();
-    const r = stepLightningDoor(d.state, 'trigger', performance.now(), playOnly);
-    if (r.state === d.state) return false; // already opening
+    const r = stepLightningDoor(d.state, 'trigger', performance.now(), playOnly, sensor);
+    if (r.state === d.state) {
+        // Already opening (e.g. sensor): a click/walk-through
+        // now registers its pass instead of being ignored —
+        // never trapped at an open door.
+        if (onPass && !playOnly && !sensor) return reachLightningDoor(onPass);
+        return false;
+    }
     d.state = r.state;
     if (onPass && !playOnly) {
         const once = () => { d.listeners.delete(once); onPass(); };
@@ -74,6 +80,24 @@ export function triggerLightningDoor(onPass, playOnly = false) {
         d.state = e.state;
         if (e.pass) for (const fn of [...d.listeners]) fn();
     });
+    return true;
+}
+
+// Walker reached the door / white light during a sensor
+// opening: register the pass (fires at the blinding peak,
+// or now if it already passed). If the door was still
+// looping (spawn-side approach, exit walk-through), this
+// starts the sequence as a plain walk-through instead.
+export function reachLightningDoor(onPass) {
+    const d = sharedDoor();
+    if (d.state.phase === 'loop') return triggerLightningDoor(onPass);
+    if (onPass) {
+        const once = () => { d.listeners.delete(once); onPass(); };
+        d.listeners.add(once);
+    }
+    const r = stepLightningDoor(d.state, 'reach', performance.now());
+    d.state = r.state;
+    if (r.pass) for (const fn of [...d.listeners]) fn();
     return true;
 }
 
@@ -125,10 +149,20 @@ export default function LightningDoor({
         const onEvent = (e) => {
             const detail = (e && e.detail) || {};
             if (detail.id && detail.id !== id) return;
-            triggerLightningDoor(
-                detail.playOnly ? null : () => { if (onPassRef.current) onPassRef.current(); },
-                !!detail.playOnly,
-            );
+            const pass = () => { if (onPassRef.current) onPassRef.current(); };
+            if (detail.mode === 'sensor') {
+                // Motion sensor: door opens on approach; the
+                // pass registers only when the walker reaches
+                // the white light (mode 'reach').
+                triggerLightningDoor(null, false, true);
+            } else if (detail.mode === 'reach') {
+                reachLightningDoor(pass);
+            } else {
+                triggerLightningDoor(
+                    detail.playOnly ? null : pass,
+                    !!detail.playOnly,
+                );
+            }
         };
         window.addEventListener(LIGHTNING_DOOR.eventName, onEvent);
         return () => window.removeEventListener(LIGHTNING_DOOR.eventName, onEvent);

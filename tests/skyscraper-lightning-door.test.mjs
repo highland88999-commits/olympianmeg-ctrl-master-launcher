@@ -1,6 +1,7 @@
 import assert from 'node:assert';
 import {
     LIGHTNING_DOOR, createLightningDoor, stepLightningDoor, lightningDoorMix,
+    lightningSensorFire, lightningDoorDist,
 } from '../lib/skyscraper/lightning-door.js';
 
 let n = 0;
@@ -56,5 +57,36 @@ ok(lightningDoorMix('opening', LIGHTNING_DOOR.fadeS) === 1, 'fade-in ends open')
 ok(lightningDoorMix('loop', 0) === 1, 'fade-back starts open');
 ok(lightningDoorMix('loop', LIGHTNING_DOOR.fadeS) === 0, 'fade-back ends loop');
 ok(lightningDoorMix('opening', 99) === 1, 'mix clamps');
+
+// Motion sensor 20 m (Merlin Dec 28 2026): approach opens,
+// standing at spawn (inside 20 m) never does, behind never.
+ok(LIGHTNING_DOOR.sensorM === 20, 'sensor 20m');
+ok(lightningSensorFire(25, 19.9, true), 'crossing in opens');
+ok(lightningSensorFire(12.5, 12.4, true), 'approach from spawn opens');
+ok(!lightningSensorFire(12.5, 12.5, true), 'standing still no open');
+ok(!lightningSensorFire(12.5, 13, true), 'walking away no open');
+ok(!lightningSensorFire(25, 19.9, false), 'behind tower no open');
+ok(!lightningSensorFire(30, 25, true), 'outside 20m no open');
+ok(Math.abs(lightningDoorDist(0, 15.1) - 20) < 0.001, 'door dist');
+
+// Sensor opening: no pass until walker reaches white light
+s = stepLightningDoor(createLightningDoor(), 'trigger', 0, false, true).state;
+ok(!stepLightningDoor(s, 'tick', 99999).pass, 'sensor approach alone no pass');
+r = stepLightningDoor(s, 'ended', 7000);
+ok(!r.pass && r.state.phase === 'loop', 'sensor door shuts, no pass');
+// Reach before blinding: pass at peak tick
+s = stepLightningDoor(createLightningDoor(), 'trigger', 0, false, true).state;
+r = stepLightningDoor(s, 'reach', 2000);
+ok(!r.pass && r.state.reached, 'reach registers');
+r = stepLightningDoor(r.state, 'tick', LIGHTNING_DOOR.passAtS * 1000);
+ok(r.pass, 'reached sensor pass at blinding');
+// Reach after blinding: pass immediately into the white
+s = stepLightningDoor(createLightningDoor(), 'trigger', 0, false, true).state;
+r = stepLightningDoor(s, 'reach', 3600);
+ok(r.pass, 'late reach passes now');
+// Reached but video ends first: still passes, never trapped
+s = stepLightningDoor(createLightningDoor(), 'trigger', 0, false, true).state;
+s = stepLightningDoor(s, 'reach', 1000).state;
+ok(stepLightningDoor(s, 'ended', 2000).pass, 'reached early end passes');
 
 console.log(`skyscraper-lightning-door: ${n} checks pass`);

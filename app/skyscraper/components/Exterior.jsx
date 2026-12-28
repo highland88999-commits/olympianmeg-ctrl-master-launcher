@@ -1099,7 +1099,7 @@ Plot.displayName = 'Plot';
 
 // Labelled city life near spawn: who they are, in the world.
 const CITY_NPCS = [
-    { name: 'MARA · GUIDE', pos: [6, -479.9, 22], color: '#00f0ff', line: 'Tower entrance is north — step on the pink ring, or tap ENTER TOWER.' },
+    { name: 'MARA · GUIDE', pos: [6, -479.9, 22], color: '#00f0ff', line: 'Tower entrance is north — the lightning door senses you coming. Walk into the white light.' },
     { name: 'JUN · MECHANIC', pos: [-7, -479.9, 12], color: '#ffd700', line: 'Lightcycle is parked by spawn. Tunnels ride inside or outside — your approach picks.' },
     { name: 'VESK · COURIER', pos: [10, -479.9, -2], color: '#39ff14', line: 'Elevator button is on Floor 1, red square. GROUND brings you back out here.' },
     { name: 'ORA · KEEPER', pos: [-10, -479.9, -8], color: '#ff00ff', line: 'Floors 1 to 4 are built. Higher floors are honest construction voids — for now.' },
@@ -1159,10 +1159,6 @@ export default function Exterior({
     // inside the door facing the elevator.
     const doorWrapMat = useMemo(() => plazaWrapMat(TOWER_DOOR_PORTAL.wrap, {
         repeat: [3, 2], emissiveIntensity: 1.15,
-    }), []);
-    const doorRingMat = useMemo(() => plazaWrapMat(TOWER_DOOR_PORTAL.wrapAlt, {
-        repeat: [2, 2], emissiveIntensity: 1.35, transparent: true, opacity: 0.92,
-        side: THREE.DoubleSide,
     }), []);
     const enterTower = () => {
         if (onEnterTower) onEnterTower();
@@ -1460,20 +1456,12 @@ export default function Exterior({
 
             <group position={[0, 0, -4.5]}>
                 <group position={[0, -479.9, 0]}>
-                    <ScrollingHalo text="ASCENSION PORTAL" height={1.5} color="#ff00ff" yOffset={5} speed={0.2} />
-                    {/* DOOR PORTAL (Dec 28): wrapped disc + ring
-                        at the tower door — walk on (arm-on-exit
-                        in the engine) or tap to re-enter. */}
-                    <mesh name="PORTAL_Ascend" rotation={[-Math.PI/2, 0, 0]} position={[0, 0.06, 0]}
-                        material={doorRingMat}
-                        onPointerDown={(e) => { e.stopPropagation(); enterTower(); }} dispose={null}>
-                        <circleGeometry args={[TOWER_DOOR_PORTAL.r, 48]} />
-                    </mesh>
-                    <mesh rotation={[-Math.PI/2, 0, 0]} position={[0, 0.09, 0]}
-                        material={doorWrapMat}
-                        onPointerDown={(e) => { e.stopPropagation(); enterTower(); }} dispose={null}>
-                        <ringGeometry args={[TOWER_DOOR_PORTAL.r, TOWER_DOOR_PORTAL.r + 0.4, 48]} />
-                    </mesh>
+                    {/* Entrance (Merlin Dec 28 2026): the
+                        lightning video IS the door and the
+                        label — no halo, no ground ring/disc,
+                        no ENTER TOWER sign, no button. Motion
+                        sensor 20 m out opens it (engine);
+                        walk into the white light to enter. */}
                     {/* wrapped door frame against the tower front
                         (z=-0.4 local = -4.9 world, clear of the
                         sign above and the green button right) */}
@@ -1498,7 +1486,6 @@ export default function Exterior({
                         <LightningDoor id="outside" width={5.7} height={5.9}
                             onPass={enterTower} />
                     </group>
-                    <Sparkles count={60} scale={[8, 10, 8]} size={4} color="#ff00ff" speed={2} position={[0, 4, 0]} />
                 </group>
 
                 <DescensionPortal onDropToCity={onDropToCity} />
@@ -1523,41 +1510,17 @@ export default function Exterior({
                 <Sparkles count={60} scale={[9, 10, 9]} size={4} color="#00ffff" speed={2} position={[0, 3, 0]} />
             </group>
 
-            {/* City-level entrance sign: the ENTER TOWER panel
-                below sits at cloud level (y 5), invisible from
-                spawn on the city floor — this sign + tap target
-                stands over the ascension ring where the walker
-                actually arrives. */}
-            <group position={[0, -479.9, -4.5]}>
-                <SignText position={[0, 7, 0]} fontSize={2.2} color="#00ffff">ENTER TOWER</SignText>
-                <mesh position={[4, 3, 0]} onPointerDown={(e) => { e.stopPropagation(); enterTower(); }} dispose={null}>
-                    <boxGeometry args={[1.4, 1.8, 0.3]} />
-                    <meshStandardMaterial color="#39ff14" emissive="#39ff14" emissiveIntensity={2} />
-                </mesh>
-            </group>
-
-            {/* DOOR PORTAL, cloud level (Dec 28): the ENTER
-                TOWER panel wears the mirrored Omega wrap with
-                a glowing ring; tap anywhere on the door to
-                re-enter the tower inside the door. */}
-            <group position={[0, 0, -4.9]}>
-                <mesh name="PORTAL_TowerDoor" position={[0, 5, 0]} material={doorWrapMat}
-                    onPointerDown={(e) => { e.stopPropagation(); enterTower(); }} dispose={null}>
-                    <boxGeometry args={[12, 10, 0.5]} />
-                </mesh>
-                <group position={[0, 5, 0.27]}>
-                    <LightningDoor id="outside" width={11.6} height={9.6}
-                        onPass={enterTower} />
-                </group>
-                <mesh position={[0, 5, 0.42]} material={doorRingMat}
-                    onPointerDown={(e) => { e.stopPropagation(); enterTower(); }} dispose={null}>
-                    <torusGeometry args={[4.2, 0.18, 12, 56]} />
-                </mesh>
-                <mesh position={[4, 5, 0.46]} onPointerDown={(e) => { e.stopPropagation(); enterTower(); }} dispose={null}>
-                    <boxGeometry args={[1, 1.5, 0.2]} />
-                    <meshStandardMaterial color="#39ff14" emissive="#39ff14" emissiveIntensity={2} />
-                </mesh>
-                <SignText position={[0, 5, 0.48]} fontSize={2} color="#00ffff">ENTER TOWER</SignText>
+            {/* Entrance, cloud level (Merlin Dec 28 2026):
+                the lightning video fills the whole outlined
+                front (12 x 10, ground to the OMEGA TOWER
+                sign) — the video is the door AND the label.
+                No wrap panel, magenta ring, green button or
+                ENTER TOWER text. Sensor 20 m out opens it;
+                walk into the white light to enter. */}
+            <group position={[0, 5, -4.9]}>
+                <LightningDoor id="outside" width={12} height={10}
+                    name="PORTAL_TowerDoor"
+                    onPass={enterTower} />
             </group>
         </group>
     );

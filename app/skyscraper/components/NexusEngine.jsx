@@ -14,7 +14,7 @@ import {
 } from '@/lib/skyscraper/tower-drop-portal';
 import Elevator from './Elevator';
 import LightningDoor from './LightningDoor'; // Dec 28 lightning door, exit inside
-import { LIGHTNING_DOOR } from '@/lib/skyscraper/lightning-door';
+import { LIGHTNING_DOOR, lightningSensorFire, lightningDoorDist } from '@/lib/skyscraper/lightning-door';
 import AdPanel from './AdPanel';
 import FloorLoader from './FloorLoader';
 import SkyCycle from './SkyCycle';
@@ -691,6 +691,7 @@ export default function NexusEngine({
     const dropTriggerRef = useRef(createPortalTrigger());
     const doorTriggerRef = useRef(createPortalTrigger());
     const exitDoorTriggerRef = useRef(createPortalTrigger());
+    const doorSensorPrevRef = useRef(Infinity);
     // DROP to the main floor: teleport to the city floor
     // below the right-side ring, facing the tower front —
     // never a fall, no damage, clear of the door ring.
@@ -709,13 +710,8 @@ export default function NexusEngine({
     // DOOR portal re-entry: just inside the door facing the
     // elevator (TOWER_SPAWN), wherever the tap came from.
     const enterTower = () => {
-        // Lightning door (Dec 28): entering plays the seam-door
-        // video on the door faces. Click entry already started
-        // it (retrigger ignored); walk-on entry starts it here.
-        if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent(LIGHTNING_DOOR.eventName,
-                { detail: { id: 'outside', playOnly: true } }));
-        }
+        // Lightning door: onPass fires at the blinding peak,
+        // so passage is already inside the white light.
         dropTriggerRef.current = createPortalTrigger();
         doorTriggerRef.current = createPortalTrigger();
         playerPos.current.set(TOWER_SPAWN.player[0], TOWER_SPAWN.player[1], TOWER_SPAWN.player[2]);
@@ -2103,18 +2099,31 @@ export default function NexusEngine({
                     }
                 }
 
-                // Walk-on tower entry: stepping onto the
-                // ASCENSION ring on the city floor (0, -4.5)
-                // enters Floor 1 — entry was tap-only before,
-                // with the ENTER TOWER sign up at cloud level.
-                if (!isGhostMode && playerPos.current.y < -200) {
-                    // Arm-on-exit (Dec 28): a restore/landing
-                    // inside the door ring never auto re-enters;
-                    // exit and step back in, or tap the door.
+                // Lightning entrance (Merlin Dec 28 2026),
+                // BOTH front levels (city floor + cloud):
+                // motion sensor 20 m out opens the door as
+                // you approach; walking through into the
+                // white light enters at the blinding peak.
+                // Spawn/lobby rest inside 20 m — standing
+                // still never opens it, approaching does.
+                if (!isGhostMode && typeof window !== 'undefined') {
+                    const dist = lightningDoorDist(playerPos.current.x, playerPos.current.z);
+                    const inFront = playerPos.current.z > LIGHTNING_DOOR.doorZ;
+                    if (lightningSensorFire(doorSensorPrevRef.current, dist, inFront)) {
+                        window.dispatchEvent(new CustomEvent(LIGHTNING_DOOR.eventName,
+                            { detail: { id: 'outside', mode: 'sensor' } }));
+                    }
+                    doorSensorPrevRef.current = dist;
+                    // Walk-through: reaching the door zone
+                    // (arm-on-exit, so spawn/restore inside
+                    // never auto-enters) registers the pass.
                     const doorStep = stepPortalTrigger(doorTriggerRef.current,
                         insidePortal(TOWER_DOOR_PORTAL, playerPos.current.x, playerPos.current.z));
                     doorTriggerRef.current = doorStep.state;
-                    if (doorStep.fire) enterTower();
+                    if (doorStep.fire) {
+                        window.dispatchEvent(new CustomEvent(LIGHTNING_DOOR.eventName,
+                            { detail: { id: 'outside', mode: 'reach' } }));
+                    }
                 }
 
                 // FLOOR-DROP PORTAL (Dec 2, 2026): the ring in the
@@ -3092,13 +3101,14 @@ export default function NexusEngine({
             {/* EXIT inside (Merlin Dec 28 2026): inside face of
                 the front door, behind the Floor 1 spawn, same
                 lightning loop/open videos + fades as outside.
-                Tap it or walk into it to exit to the lobby. */}
+                The video is the door and the label — no EXIT
+                sign, NO motion sensor: click it or walk
+                through it only, exit at the blinding peak. */}
             {currentFloor === 1 && (
                 <group position={[0, 3, 20]} rotation={[0, Math.PI, 0]}>
                     <LightningDoor id="inside" width={5.7} height={5.9}
                         name="PORTAL_LightningDoorExit"
                         onPass={() => { if (animState === 'FREE_ROAM' && !isGhostMode) exitTower(); }} />
-                    <SignText position={[0, 3.6, 0.1]} fontSize={0.9} color="#00ffff">EXIT</SignText>
                 </group>
             )}
             {isMapOpen && currentFloor === 0 && <MiniMap onClose={() => setIsMapOpen(false)} />}
