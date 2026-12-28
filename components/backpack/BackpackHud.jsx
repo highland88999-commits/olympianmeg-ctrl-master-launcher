@@ -773,23 +773,33 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                     // ORBS (Merlin, 2026-11-15): the orb is the
                     // selection control. Dinos: lit when with you,
                     // tap the orb to summon / send home. Eggs: tap
-                    // the orb to hatch. Head, chain, ring, tool,
-                    // Other: the orb selects the row and opens its
-                    // detail (their uses live where they work, so
-                    // the pack shows, never fires). Materials and
-                    // the rest keep today's display — their use is
-                    // at a merchant.
+                    // the orb to hatch. Chain (Dec 27 2026): the orb
+                    // EQUIPS it as the held weapon, like weapons.
+                    // Head, ring, tool, Other: the orb selects the
+                    // row and opens its detail. Materials and the
+                    // rest keep today's display — their use is at
+                    // a merchant.
                     const isPowerup = it.kind === 'powerup';
                     const puActive = isPowerup && !!(it.meta && it.meta.active);
                     const puState = isPowerup ? superSpeedState([it]) : null;
                     const puChargeS = puState ? Math.ceil(puState.activeMs / 1000) : 0;
                     const puHeld = puState ? puState.charges : 0;
-                    const selectable = it.kind === 'medusa-head' || it.kind === 'flaming-chain' || it.kind === 'ring' || it.kind === 'tool' || it.kind === 'other' || (it.kind === 'collectible' && it.meta && it.meta.keepsake === true);
-                    const selected = selectable && selectedUid === it.uid;
+                    // CHAIN EQUIP (Merlin, Dec 27 2026 recording):
+                    // the Flaming Chain row was select-only — tapping
+                    // it only expanded the description, no equip
+                    // control, so it could never be held. Now its
+                    // radio orb equips/unequips it as the ONE held
+                    // weapon, exactly like a weapon row; the detail
+                    // still opens under it while equipped/selected.
+                    const isChain = it.kind === 'flaming-chain';
+                    const chainEquipped = isChain && !!(equipped && equipped.uid === it.uid);
+                    const selectable = it.kind === 'medusa-head' || it.kind === 'ring' || it.kind === 'tool' || it.kind === 'other' || (it.kind === 'collectible' && it.meta && it.meta.keepsake === true);
+                    const selected = (selectable && selectedUid === it.uid) || chainEquipped;
                     const orbLabel = isPowerup ? `${puHeld > 0 ? 'Use one' : puActive ? 'Stop' : 'Activate'} ${it.name} (×${puHeld} held, ${puChargeS}s running)`
                       : dinoAction === 'summon' ? `JOIN — ${it.name} joins you`
                       : dinoAction === 'recall' ? `DISMISS — ${it.name} returns to pack`
                       : eggAction === 'hatch' ? `Hatch ${it.name}`
+                      : isChain ? (chainEquipped ? `Unequip ${it.name}` : `Equip ${it.name}`)
                       : selectable ? `Select ${it.name}` : null;
                     const onOrb = isPowerup ? () => updateBackpack((rec) => ({ ...rec, items: toggleSuperSpeed(rec.items || []) }))
                       : dinoAction === 'summon' ? () => (typeof onDinoSummon === 'function'
@@ -799,6 +809,7 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                           ? onDinoRecall(it)
                           : updateBackpack((rec) => ({ ...rec, items: companionJoinItems(rec.items, dinoIdOf(it), false) })))
                       : eggAction === 'hatch' ? () => hatchEgg(it)
+                      : isChain ? () => updateBackpack((rec) => setActiveWeapon(rec, chainEquipped ? null : it.uid, realm))
                       : selectable ? () => setSelectedUid(selected ? null : it.uid) : undefined;
                     return (
                       <div key={it.uid} style={{
@@ -818,7 +829,8 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
                         )}
                         <ItemIcon entry={it} size={34} coldEgg={isColdEgg} isEgg={isEgg} />
                         <span style={{ opacity: 0.85, flex: 1, minWidth: 0, ...(rowAction ? { color: '#6ee7b7', fontWeight: 700 } : {}) }}>
-                          <span style={{ display: 'block', fontWeight: 700, lineHeight: 1.25 }}>{it.name}{isDino || it.kind === 'memory-orb' ? '' : ` × ${it.qty}`}</span>
+                          <span style={{ display: 'block', fontWeight: 700, lineHeight: 1.25 }}>{it.name}{isDino || it.kind === 'memory-orb' ? '' : ` × ${it.qty}`}{chainEquipped ? <span style={{ color: '#d8b25c' }}> · Equipped</span> : ''}</span>
+                          {isChain && <span style={{ display: 'block', fontSize: 11, opacity: 0.75, lineHeight: 1.3, marginTop: 2 }}>{chainEquipped ? 'Held — ATTACK throws it, ATTACK again pulls. Tap the circle to unequip.' : 'Tap the circle to equip it as your held weapon.'}</span>}
                           {isDino && <span style={{ display: 'block', fontSize: 11, opacity: 0.75, lineHeight: 1.3, marginTop: 2 }}>{dinoAction === 'summon' ? 'JOIN' : dinoAction === 'recall' ? 'DISMISS' : ''}{dinoNote}{dinoHint}</span>}
                           {it.kind === 'memory-orb' && memoryOrbByline(it) && <span style={{ display: 'block', fontSize: 11, opacity: 0.7 }}>{memoryOrbByline(it)}</span>}
                           {isEgg && eggAction && <span style={{ fontSize: 11, opacity: 0.7 }}>{eggHint}</span>}

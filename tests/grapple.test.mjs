@@ -728,10 +728,10 @@ describe('tap → throw → rope → pull, end to end (fifth report)', () => {
     assert.ok(Math.hypot(walker.x - point.x, walker.z - point.z) <= GRAPPLE_ARRIVE_DIST_M + 1e-9,
       'the walker must stop at the anchor, not past it');
     // ROPE: the throw shows it — the scene wires the throw to the
-    // rope, and the rope is bright amber with a 1 s linger.
+    // rope, and the rope is black with a 1 s linger.
     const throwFn = scene.slice(scene.indexOf('function startGrappleThrow(aimDir, target)'));
     assert.ok(throwFn.includes('showGrappleRope();'), 'the throw must show the rope');
-    assert.equal(GRAPPLE_ROPE_COLOR, 0xffc44d, 'the rope must be bright amber');
+    assert.equal(GRAPPLE_ROPE_COLOR, 0x000000, 'the rope must be black (Merlin Dec 27)');
     assert.equal(GRAPPLE_ROPE_LINGER_MS, 1000, 'the rope must linger a full second after landing');
   });
 });
@@ -795,12 +795,13 @@ describe('the notice renders at top level (fifth report)', () => {
   });
 });
 
-describe('the rope reads on sand (fifth report)', () => {
-  it('the rope is bright amber, not rusty tan', () => {
+describe('the rope is black everywhere (Merlin Dec 27 2026)', () => {
+  it('the rope is black, not amber/cyan/rusty tan', () => {
     assert.ok(!scene.includes('0xd9a45b'), 'no rusty-tan rope must remain');
+    assert.ok(!/altRope.*0x6ee7ff/.test(scene), 'no cyan alt rope must remain');
     assert.ok(scene.includes('GRAPPLE_ROPE_COLOR'), 'the scene must use the rope colour law');
     assert.ok(scene.includes('MeshBasicMaterial({ color: GRAPPLE_ROPE_COLOR })'),
-      'the rope must be unlit bright amber');
+      'the rope must be unlit black (GRAPPLE_ROPE_COLOR)');
   });
   it('the rope lingers a full second after landing', () => {
     assert.ok(scene.includes('performance.now() + GRAPPLE_ROPE_LINGER_MS'),

@@ -226,7 +226,7 @@ export default function AttackOrbCombat({
 
       {/* FIRE — hold to keep firing on the weapon's own beat. */}
       <OrbButton
-        ariaLabel={`Fire ${weaponName}`}
+        ariaLabel={profile && profile.chain ? 'Throw the Flaming Chain — tap again to pull and burn' : `Fire ${weaponName}`}
         accent={RED}
         size={HUD_RIGHT.fire.size}
         fn="fire"
@@ -236,7 +236,7 @@ export default function AttackOrbCombat({
         onClick={(e) => e.preventDefault()}
         style={{ position: 'absolute', right: HUD_RIGHT.fire.right, bottom: HUD_RIGHT.fire.bottom, zIndex: 30 }}
       >
-        <span style={{ fontSize: 11 }}>FIRE</span>
+        <span style={{ fontSize: 11 }}>{profile && profile.chain ? 'CHAIN' : 'FIRE'}</span>
       </OrbButton>
 
       {/* JUMP bottom-right (Merlin Dec 21 night); RELOAD / SWAP rest above FIRE between PACK and JUMP. RELOAD only when the weapon

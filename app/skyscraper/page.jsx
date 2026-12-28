@@ -21,6 +21,7 @@ import { normalizeBackMode, BACK_MODE_STORAGE_KEY } from '@/lib/skyscraper/movem
 import { BACKPACK_AD_OPT_IN_KEY, backpackAdsOptedIn } from '@/lib/billboards/ad-surfaces';
 import AttackOrbCombat from '@/components/combat/AttackOrbCombat';
 import { useCombatMode, combatHudProps } from '@/components/combat/useCombatMode';
+import { useChainThrow } from '@/components/chain/useChainThrow';
 import { registerTargetProvider } from '@/lib/combat/target-lock';
 import { nextCombo, builtinWeaponFor, isBuiltinStrike, builtinStrikeDamage, handlingProfile } from '@/lib/combat/martial-arts';
 import { freeHandFor, staffCombatFormFor } from '@/lib/combat/dual-wield';
@@ -455,6 +456,44 @@ export default function OmegaTower() {
             };
     };
     useEffect(() => registerTargetProvider('skyscraper', lockFrameFn), []);
+    // FLAMING CHAIN HELD (Merlin, Dec 27 2026 recording): the
+    // chain equips from PACK as the held weapon; ATTACK/FIRE
+    // (the CHAIN orb in combat) throws it through the ONE shared
+    // throw hook — wrap 3 turns + hold, next press pulls, burns
+    // to ash + Lake of Fire, retracts. Targets: the training
+    // Demogorgons (live engine positions). ChainFx renders in
+    // NexusEngine at the plaza ground offset.
+    const chainThrow = useChainThrow({
+        getPlayer: () => {
+            const es = engineStateRef.current || {};
+            return { x: es.x || 0, z: es.z || 0, yaw: es.heading || 0 };
+        },
+        getFoes: () => [],
+        getDamned: () => {
+            const es = engineStateRef.current || {};
+            return dummiesRef.current.filter((d) => d.hp > 0).map((d) => {
+                const live = (es.demogorgons || []).find((g) => g.id === d.id);
+                const px = live ? live.pos[0] : d.pos[0];
+                const pz = live ? live.pos[2] : d.pos[2];
+                return { id: d.id, x: px, z: pz, label: 'Demogorgon' };
+            });
+        },
+        onHits: (found) => {
+            const ids = found.map((f) => f.target.id).filter(Boolean);
+            if (!ids.length) return;
+            recordSoulArrival({ kind: 'demogorgon', name: 'Demogorgon', origin: 'skyscraper', diedAt: Date.now() });
+            setComboHud('🔥 The chain burns it to ash — Lake of Fire.');
+            setDummies((prev) => prev.map((d) => (ids.includes(d.id)
+                ? { ...d, hp: 0, shield: 0, dead: true, engaged: false }
+                : d)));
+            ids.forEach((id) => {
+                setTimeout(() => setDummies((prev) => disengage(prev.map((x) => x.id === id
+                    ? { ...x, ...respawnCreature({ ...x }) } : x), id)), 20000);
+            });
+        },
+    });
+    const chainThrowRef = useRef(chainThrow);
+    chainThrowRef.current = chainThrow;
     const combat = useCombatMode({
         realm: 'skyscraper',
         canFire: () => animState === 'FREE_ROAM',
@@ -462,6 +501,23 @@ export default function OmegaTower() {
         onJump: () => { jumpRef.current = true; },
         onFire: (profile, aiming, entry) => {
             const es = engineStateRef.current;
+            // Chain held: ATTACK throws/pulls the chain itself —
+            // never a generic swing (Merlin Dec 27).
+            if (entry && entry.kind === 'flaming-chain') {
+                const ct = chainThrowRef.current;
+                if (ct.wrapped) {
+                    ct.pullChain();
+                    return { hit: true, damage: 0, killed: true };
+                }
+                ct.throwChain().then((res) => {
+                    if (res.ok) setComboHud('🔥 Wrapped — ATTACK again to pull and burn.');
+                    else if (res.reason === 'no-target') setComboHud('🔥 No target in the chain’s reach — face one within 300 m.');
+                    else if (res.reason === 'no-chain') setComboHud('🔥 You do not hold the Flaming Chain — beat the Rider first.');
+                });
+                strikeStepRef.current += 1;
+                combatVisualRef.current = { ...combatVisualRef.current, on: true, weaponClass: 'chain', strikeAt: Date.now(), limb: 'right-hand', strikeHand: 'main', strikeStep: strikeStepRef.current };
+                return { hit: false, damage: 0 };
+            }
             const handling = handlingProfile(entry, walkerPick);
             const builtin = handling.builtin || builtinWeaponFor(walkerPick);
             const unarmed = !entry;
@@ -804,7 +860,6 @@ export default function OmegaTower() {
             )}
             {hasEntered && (
                 <ControlsCore
-                    hideThanosSnap
                     world="skyscraper"
                     accent="#00f0ff"
                     onMove={(x, y) => { joyRef.current = { x, y }; }}
@@ -1018,7 +1073,7 @@ export default function OmegaTower() {
                                 joyRef={joyRef} jumpRef={jumpRef} onTunnelMode={setTunnelMode} companions={companions} backMode={backMode}
                                 speedMult={effectiveSpeedMult} onCollectSuperSpeed={collectSuperSpeedOrb} superSpeedReadyAt={ssReadyAt} lightcycleRed={redState.red} onCollectUpgrade={collectUpgrade} upgradeMinedToday={vitals.minedToday} onSprint={(dtSec) => sprintDrain(dtSec)}
                                 combatVisualRef={combatVisualRef} dummies={currentFloor === 0 ? dummies : []}
-                                strikeEffects={strikeEffects} dustEffects={thanosSnap.dustEffects} engineStateRef={engineStateRef} onPortalTransport={startPortalTransport} furyHunt={furyHunt} onDragonKill={onDragonKill} onJumpStreak={(n) => setJumpStreak(n)} backpackAdsOptIn={backpackAdsOptIn}
+                                strikeEffects={strikeEffects} chainFx={chainThrow.chainFx} dustEffects={thanosSnap.dustEffects} engineStateRef={engineStateRef} onPortalTransport={startPortalTransport} furyHunt={furyHunt} onDragonKill={onDragonKill} onJumpStreak={(n) => setJumpStreak(n)} backpackAdsOptIn={backpackAdsOptIn}
                                 viewMode={viewMode} aiming={!!(combat.hud && combat.hud.aiming)}
                                 flameCutscene={flameCutscene} onFlameActivate={startFlameCutscene}
                                 onFlameTransport={flameTransport}

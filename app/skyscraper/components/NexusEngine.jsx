@@ -18,6 +18,7 @@ import GuidanceArrow from './GuidanceArrow';
 // ease-back) replaces the bespoke document touch/mouse look.
 import { dragLookStep, dampDragLook, recenterLookOffset } from '@/lib/world/controls-core';
 import { useGrappleHost } from '@/components/world/useGrappleHost';
+import { ChainFx } from '@/components/chain/ChainFx';
 // STABLE CAMERA LAW (Dec 21): user-owned persistent look, camera-
 // relative movement, 1st/3rd + Enyo ADS — kills ricochet spin.
 import { createCameraState, dragCamera, dampCamera, cameraRelativeMove, turnHeadingToward, cameraPose, deoverlapLabels, seedCameraLook, ADS_FOV } from '@/lib/world/camera-law';
@@ -473,6 +474,14 @@ function WeaponModel({ drawn = false }) {
                 <mesh position={[0.14, 0.34, 0]}><boxGeometry args={[0.3, 0.34, 0.035]} /><meshStandardMaterial color={steel} metalness={0.85} roughness={0.3} /></mesh>
                 <mesh position={[-0.1, 0.34, 0]}><boxGeometry args={[0.16, 0.1, 0.035]} /><meshStandardMaterial color="#4b5563" metalness={0.8} roughness={0.35} /></mesh>
             </group>
+            <group name="chain">
+                {[0, 1, 2, 3, 4, 5].map((i) => (
+                    <mesh key={i} position={[Math.cos(i * 1.05) * 0.09, 0.02 + i * 0.045, Math.sin(i * 1.05) * 0.09]} rotation={[Math.PI / 2, 0, i * 1.05]}>
+                        <torusGeometry args={[0.075, 0.022, 6, 12]} />
+                        <meshStandardMaterial color="#3a3a40" metalness={0.8} roughness={0.4} emissive="#ff5a00" emissiveIntensity={drawn ? 1.1 : 0.55} />
+                    </mesh>
+                ))}
+            </group>
             <group name="blunt">
                 <mesh position={[0, 0.05, 0]}><cylinderGeometry args={[0.035, 0.045, 0.75, 10]} /><meshStandardMaterial color="#5b3a1e" roughness={0.8} /></mesh>
                 <mesh position={[0, 0.48, 0]}><sphereGeometry args={[0.13, 14, 12]} /><meshStandardMaterial color="#4b5563" metalness={0.85} roughness={0.35} /></mesh>
@@ -481,7 +490,7 @@ function WeaponModel({ drawn = false }) {
         </>
     );
 }
-const WEAPON_VARIANTS = ['blade', 'saber', 'firearm', 'native', 'bow', 'blunt', 'staff', 'cane', 'spear', 'axe'];
+const WEAPON_VARIANTS = ['blade', 'saber', 'firearm', 'native', 'bow', 'blunt', 'staff', 'cane', 'spear', 'axe', 'chain'];
 function showWeaponVariant(group, weaponClass) {
     if (!group) return;
     const want = WEAPON_VARIANTS.includes(weaponClass) ? weaponClass : 'blade';
@@ -495,7 +504,7 @@ export default function NexusEngine({
     isDead, supabase, user, walkerCharacterId, joyRef, jumpRef, onTunnelMode, companions = [], backMode = 'turn-run',
     speedMult = 1, onCollectSuperSpeed = null, superSpeedReadyAt = 0, combatVisualRef = null, lightcycleRed = false,
     onCollectUpgrade = null, upgradeMinedToday = null, onSprint = null,
-    dummies = [], strikeEffects = [], dustEffects = [], engineStateRef = null, onPortalTransport = null,
+    dummies = [], strikeEffects = [], chainFx = null, dustEffects = [], engineStateRef = null, onPortalTransport = null,
     furyHunt = false, onDragonKill = null, onJumpStreak = null, backpackAdsOptIn = false,
     viewMode = 'third', aiming = false, flameCutscene = null,
     onFlameActivate = null, onFlameTransport = null
@@ -2534,6 +2543,14 @@ export default function NexusEngine({
                     )}
                 </group>
             ))}
+            {/* Flaming Chain throw (Merlin Dec 27): shared ChainFx
+                at plaza ground level — payload x/z are world, the
+                effect's own y rides on the -478.3 ground. */}
+            {chainFx && (
+                <group position={[0, -478.3, 0]}>
+                    <ChainFx chainFx={chainFx} reduced={false} />
+                </group>
+            )}
             {/* Thanos snap dust bursts */}
             {dustEffects.map((b) => <DustBurst key={b.id} pos={b.pos} at={b.at} />)}
             {/* Eternal Flame sorcerer + black-hole vortex

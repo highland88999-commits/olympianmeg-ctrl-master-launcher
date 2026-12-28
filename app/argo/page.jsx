@@ -564,7 +564,7 @@ export default function ArgonPage() {
     crewGroup.scale.setScalar(2.2);
     pirateShip.add(crewGroup);
     const grappleGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
-    const grappleLine = new THREE.Line(grappleGeo, new THREE.LineBasicMaterial({ color: 0xfbbf24 }));
+    const grappleLine = new THREE.Line(grappleGeo, new THREE.LineBasicMaterial({ color: 0x000000 })); // black grapple line (Merlin Dec 27, GRAPPLE_ROPE_COLOR law)
     grappleLine.visible = false;
     scene.add(grappleLine);
 

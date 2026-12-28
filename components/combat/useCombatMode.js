@@ -29,7 +29,7 @@ import {
 import { aimTapEnd, createAimState, setAimInput, setFiring } from '@/lib/enyo/aim';
 import { backpackWeaponFacePath } from '@/lib/alien-predator/wraps';
 import { hitFlash } from '@/lib/alien-predator/shared';
-import { equippedWeaponEntry, itemsOfKind, setActiveWeapon } from '@/lib/backpack/backpack';
+import { equippedWeaponEntry, equippableEntries, setActiveWeapon } from '@/lib/backpack/backpack';
 import {
   abilityReadyInMs, createSaberState, saberAbility, saberExhausted,
   saberGuardTick, saberParryReady, saberScaledProfile, saberStyleFor,
@@ -96,7 +96,9 @@ export function useCombatMode({ realm = 'combat', onFire, onJump, canFire, targe
   useVitals(); // re-render when permanent ATTACK upgrades land
   const attunementState = useElementalAttunement(); // aura/attunement on the profile
   const entry = equippedWeaponEntry(backpackRecord);
-  const weapons = itemsOfKind(backpackRecord, 'weapon');
+  // SWAP cycle: weapons + the Flaming Chain (equippable held
+  // weapon, Merlin Dec 27) — one held at a time.
+  const weapons = equippableEntries(backpackRecord);
   // One-weapon law (Merlin correction Dec 22): only the equipped
   // weapon is held/used; every other weapon stays in the backpack.
   const offhandEntry = offhandEntryFor(weapons, entry ? entry.uid : null, weaponClassFor(entry));
@@ -359,6 +361,19 @@ export function useCombatMode({ realm = 'combat', onFire, onJump, canFire, targe
       const totalMult = puMult * permMult;
       if (totalMult !== 1 && fireProfile.damage) fireProfile = { ...fireProfile, damage: fireProfile.damage * totalMult };
       fireProfile = stampWizard(stampAttunement(fireProfile, targetElementRef.current));
+      // FLAMING CHAIN HELD (Merlin Dec 27): ATTACK/FIRE throws
+      // the chain (first press wraps+holds, next pulls+burns).
+      // Stamp it on the profile for the host and broadcast so a
+      // realm mounting useChainThrow hears it even without a
+      // custom onFire branch.
+      if (liveEntry && liveEntry.kind === 'flaming-chain') {
+        fireProfile.chain = true;
+        try {
+          window.dispatchEvent(new CustomEvent('olympus:chain-fire', {
+            detail: { realm: realmRef.current },
+          }));
+        } catch { /* bus is a courtesy */ }
+      }
       // Target lock: the strike resolves against the locked
       // target (host reads profile.targetLock; cone waived
       // inside weapon range, character turns to it).
@@ -577,7 +592,7 @@ let result = null;
     if (!c.on) return;
     const record = getBackpackRecord();
     const current = equippedWeaponEntry(record);
-    const nextUid = nextWeaponUid(itemsOfKind(record, 'weapon'), current ? current.uid : null);
+    const nextUid = nextWeaponUid(equippableEntries(record), current ? current.uid : null);
     if (!nextUid) return;
     try {
       updateBackpack((rec) => setActiveWeapon(rec, nextUid, realm));

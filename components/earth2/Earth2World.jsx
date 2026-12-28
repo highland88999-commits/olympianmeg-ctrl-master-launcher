@@ -6963,7 +6963,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
         // head at its far end, both unlit so they read at dusk
         // and at night.
         const geo = new THREE.CylinderGeometry(0.035, 0.035, 1, 6, 1, true);
-        const mat = new THREE.MeshBasicMaterial({ color: GRAPPLE_ROPE_COLOR }); // bright amber rope
+        const mat = new THREE.MeshBasicMaterial({ color: GRAPPLE_ROPE_COLOR }); // black rope (Merlin Dec 27)
         grapple.rope = new THREE.Mesh(geo, mat);
         grapple.rope.frustumCulled = false;
         scene.add(grapple.rope);
@@ -7003,7 +7003,7 @@ export default function Earth2World({ spawnParcelId, spawnPoint = null, titlesLo
       }
       function showAltRope() {
         hideAltRope();
-        grapple.altRope = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1, 6, 1, true), new THREE.MeshBasicMaterial({ color: 0x6ee7ff }));
+        grapple.altRope = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1, 6, 1, true), new THREE.MeshBasicMaterial({ color: GRAPPLE_ROPE_COLOR })); // black alt rope too — no cyan
         grapple.altRope.frustumCulled = false; scene.add(grapple.altRope);
         grapple.altHead = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), new THREE.MeshBasicMaterial({ color: 0x6ee7ff }));
         grapple.altHead.frustumCulled = false; scene.add(grapple.altHead);

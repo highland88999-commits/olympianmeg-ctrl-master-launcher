@@ -370,23 +370,27 @@ export default function BackpackSection() {
                   // today's display: their use is at a merchant or
                   // an upgrade bench, and the trade is the use.
                   const isWeapon = e.kind === 'weapon';
-                  const isEquipped = isWeapon && equipped && equipped.uid === e.uid;
-                  const selectable = e.kind === 'medusa-head' || e.kind === 'flaming-chain' || e.kind === 'other' || (e.kind === 'collectible' && e.meta && e.meta.keepsake === true);
-                  const selected = selectable && selectedUid === e.uid;
+                  // CHAIN EQUIP (Merlin Dec 27 2026): the chain
+                  // equips as the held weapon here too — same
+                  // radio orb as weapons, not select-only.
+                  const isChain = e.kind === 'flaming-chain';
+                  const isEquipped = (isWeapon || isChain) && equipped && equipped.uid === e.uid;
+                  const selectable = e.kind === 'medusa-head' || e.kind === 'other' || (e.kind === 'collectible' && e.meta && e.meta.keepsake === true);
+                  const selected = (selectable && selectedUid === e.uid) || (isChain && isEquipped);
                   return (
                     <li
                       key={e.uid}
                       className="flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-lg bg-white/[0.04] border border-white/10 px-3 py-2 text-sm"
                       style={{ backgroundImage: HOLO_SHEEN }}
                     >
-                      {(isWeapon || selectable) && (
+                      {(isWeapon || isChain || selectable) && (
                         <OrbButton
-                          selected={isWeapon ? !!isEquipped : selected}
-                          label={isWeapon
+                          selected={(isWeapon || isChain) ? !!isEquipped : selected}
+                          label={(isWeapon || isChain)
                             ? (isEquipped ? `Unequip ${e.name}` : `Equip ${e.name}`)
                             : `Select ${e.name}`}
                           onSelect={() => {
-                            if (isWeapon) updateBackpack((rec) => setActiveWeapon(rec, isEquipped ? null : e.uid));
+                            if (isWeapon || isChain) updateBackpack((rec) => setActiveWeapon(rec, isEquipped ? null : e.uid));
                             else setSelectedUid(selected ? null : e.uid);
                           }}
                         />
@@ -420,8 +424,11 @@ export default function BackpackSection() {
                           <img src={e.meta.art} alt="The Camelot knighting scroll: Defender of Camelot and all its subsidiaries" className="block w-full max-w-[520px] h-auto mt-2 rounded-[10px] border border-amber-200/60" />
                         )}
                       </div>
-                      {isWeapon && isEquipped && (
+                      {(isWeapon || isChain) && isEquipped && (
                         <span className="text-amber-200 font-bold text-xs">Equipped</span>
+                      )}
+                      {isChain && (
+                        <span className="text-xs text-neutral-400">{isEquipped ? 'Held — ATTACK throws it' : 'Tap the circle to equip'}</span>
                       )}
                       {e.kind === 'weapon' && e.meta && e.meta.reticle && (
                         <span
