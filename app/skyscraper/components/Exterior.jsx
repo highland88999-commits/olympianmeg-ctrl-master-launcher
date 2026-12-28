@@ -1361,7 +1361,13 @@ export default function Exterior({
                 position={[42, -469.9, 2]} rotation={[0, -0.38, 0]} sharedTex={omegaFlagTex} />
             {/* Sign support pole removed Dec 28 2026: it would
                 cross the middle of the door frame under the
-                title. */}
+                title. Merlin 17:52: the pole behind the
+                tower stays gone at both levels - the title
+                and door frames stand on their own, and the
+                old upper exterior entrance (small cloud
+                door) is gone, replaced by the lobby mirror
+                above. Pinned in
+                tests/pole-behind-tower.test.mjs. */}
             {/* Physical units + decay 1.5: intensity 2 delivered
                 ~nothing at plaza distance (Dec 22 black spawn). */}
             <pointLight position={[100, -450, 100]} color="#00ffff" intensity={1600} distance={800} decay={1.5} />
