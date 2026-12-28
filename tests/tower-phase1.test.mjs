@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DIRECTORY, TOWER_FLOORS, searchDirectory, roomsOnFloor, groupedFloors, SPAWN, floorName } from '../lib/skyscraper/tower-directory.js';
+import { DIRECTORY, TOWER_FLOORS, searchDirectory, roomsOnFloor, groupedFloors, SPAWN, TOWER_ENTRY, floorName } from '../lib/skyscraper/tower-directory.js';
 import { elevatorDestinations, searchDestinations, nextElevatorState, elevatorArrivalPose, MAX_FLOOR } from '../lib/skyscraper/elevator.js';
 
 test('all 336 categorized routes addressed (+ new routes)', () => {
@@ -32,13 +32,19 @@ test('elevator grouped, searchable, skip ends free roam path', () => {
   assert.equal(nextElevatorState('ELEVATOR_MOVING', 'skip'), 'PUSHING_OUT');
   assert.equal(nextElevatorState('PUSHING_OUT', 'arrived'), 'FREE_ROAM');
 });
-test('spawn inside door facing elevator, not far side', () => {
-  // Merlin Dec 28 2026: inside the door (Floor 1 hall,
-  // lobby side of the elevator), facing the elevator.
-  assert.equal(SPAWN.floor, 1);
-  assert.deepEqual(SPAWN.player, [0, 0, 10]);
-  assert.equal(SPAWN.yaw, 0); // heading 0 faces -Z, at the elevator
-  assert.ok(SPAWN.player[2] > 6, 'lobby side of the elevator box (south face z=6)');
-  assert.ok(SPAWN.player[2] < 28, 'inside the hall bounds');
+test('default spawn in lobby; tower entry inside door facing elevator', () => {
+  // Merlin Dec 28 2026 (footage 08:54): default spawn is
+  // the lobby (Ground, facing the tower door); entering
+  // the tower stands inside the door (Floor 1 hall, lobby
+  // side of the elevator), facing the elevator.
+  assert.equal(SPAWN.floor, 0);
+  assert.deepEqual(SPAWN.player, [0, -478.3, 8]);
+  assert.equal(SPAWN.yaw, 0); // heading 0 faces -Z, at the door
+  assert.ok(SPAWN.player[2] > -5, 'south of the tower collision box');
+  assert.equal(TOWER_ENTRY.floor, 1);
+  assert.deepEqual(TOWER_ENTRY.player, [0, 0, 10]);
+  assert.equal(TOWER_ENTRY.yaw, 0);
+  assert.ok(TOWER_ENTRY.player[2] > 6, 'lobby side of the elevator box (south face z=6)');
+  assert.ok(TOWER_ENTRY.player[2] < 28, 'inside the hall bounds');
   assert.equal(elevatorArrivalPose(99).yaw, 0);
 });

@@ -39,8 +39,7 @@ import PortalEnterOverlay from '@/components/portal/PortalEnterOverlay';
 import { loadAccountSync, saveAccountSync } from '@/lib/account-sync';
 import {
     ELEVATOR_MEMORY_STORAGE_KEY, ELEVATOR_MEMORY_ACCOUNT_KEY,
-    elevatorMemoryForFloor, normalizeElevatorMemory,
-    parseElevatorMemory, chooseElevatorMemory,
+    elevatorMemoryForFloor,
 } from '@/lib/skyscraper/elevator-memory';
 import { dinoIdOf, setDinoItemState, DINO_STATE_OUT, DINO_STATE_PACK } from '@/lib/earth2/breeding';
 import { loadSoulControlState, saveSoulControlState, furyFor } from '@/lib/soul-control/population';
@@ -62,7 +61,7 @@ import { texturePath } from '@/lib/textures/catalog';
 import { toggleViewMode } from '@/lib/world/camera-law';
 import { FLAME_CUTSCENE_FAILSAFE_MS } from '@/lib/skyscraper/eternal-flame-cutscene';
 import { hubRouteForHearth } from '@/lib/skyscraper/tower-directory';
-import { TOWER_SPAWN } from '@/lib/skyscraper/elevator';
+import { LOBBY_SPAWN } from '@/lib/skyscraper/elevator';
 
 // APHRODITE light touch (per directive): icon glyphs on the page-level
 // buttons + shared panel texture on the two modal panels. Nothing structural.
@@ -101,59 +100,30 @@ export default function OmegaTower() {
     // straight in, controls live from the first frame.
     const hasEntered = true;
 
-    // Spawn (Merlin Dec 28 2026): inside the door facing the
-    // elevator — Floor 1 hall, lobby side — not the far side
-    // of the plaza. Elevator memory below may move the spawn
-    // to the remembered realm/crown floor (same inside-door
-    // spot on that floor); a Ground memory stays at spawn.
-    const [currentFloor, setCurrentFloor] = useState(TOWER_SPAWN.floor);
-    // ELEVATOR MEMORY (Merlin Dec 23 2026): the elevator
-    // remembers where the user was across reloads — device
-    // copy instantly, account copy through Supabase
-    // (account-sync 'elevator' bundle) so it follows the
-    // account. Realm floors remember by slug, so deleting
-    // a program (which renumbers floors) cannot strand the
-    // user on the wrong realm. An explicit ?floor=99 link
-    // still wins. Device vs account: newer timestamp wins,
-    // and if the user rides somewhere before the account
-    // copy lands, their ride wins — never yanked back.
-    const currentFloorRef = useRef(TOWER_SPAWN.floor);
+    // Spawn (Merlin Dec 28 2026, footage 08:54): DEFAULT
+    // SPAWN IS THE LOBBY — Ground, in front of the tower
+    // door facing it. Entering the tower (door ring / tap)
+    // spawns inside the door facing the elevator, not the
+    // far side (engine enterTower / TOWER_SPAWN). Elevator
+    // memory no longer moves the spawn on load: a reload
+    // always starts in the lobby. The memory record below
+    // still updates as the user rides (device + account),
+    // and an explicit ?floor=99 link still wins over the
+    // lobby default (return from the crown / hub).
+    const [currentFloor, setCurrentFloor] = useState(LOBBY_SPAWN.floor);
+    const currentFloorRef = useRef(LOBBY_SPAWN.floor);
     currentFloorRef.current = currentFloor;
     const elevatorRestoredRef = useRef(false);
-    const elevatorRestoredFloorRef = useRef(TOWER_SPAWN.floor);
     useEffect(() => {
         const explicit = Number(new URLSearchParams(window.location.search).get('floor'));
-        let device = null;
-        try { device = parseElevatorMemory(localStorage.getItem(ELEVATOR_MEMORY_STORAGE_KEY)); } catch { /* device copy optional */ }
-        if (explicit === 99) {
-            elevatorRestoredFloorRef.current = 99;
-            elevatorRestoredRef.current = true;
-            setCurrentFloor(99);
-            return;
-        }
-        if (device && device.floor !== 0) {
-            elevatorRestoredFloorRef.current = device.floor;
-            setCurrentFloor(device.floor);
-        }
         elevatorRestoredRef.current = true;
-        loadAccountSync(ELEVATOR_MEMORY_ACCOUNT_KEY).then((data) => {
-            if (currentFloorRef.current !== elevatorRestoredFloorRef.current) return;
-            const account = normalizeElevatorMemory(data);
-            const chosen = chooseElevatorMemory(device, account);
-            if (!chosen) return;
-            if (chosen.floor !== 0 && chosen.floor !== currentFloorRef.current) {
-                elevatorRestoredFloorRef.current = chosen.floor;
-                setCurrentFloor(chosen.floor);
-            } else if (device && (!account || device.at > account.at)) {
-                saveAccountSync(ELEVATOR_MEMORY_ACCOUNT_KEY, device);
-            }
-        }).catch(() => {});
+        if (explicit === 99) setCurrentFloor(99);
     }, []);
-    // Save every floor change (device immediately, account
-    // debounced by saveAccountSync). The mount run is
-    // skipped and saving stays gated until restore has
-    // run, so the initial spawn state can never overwrite
-    // the remembered floor.
+    // Save every floor change to elevator memory (device
+    // immediately, account debounced by saveAccountSync).
+    // The mount run is skipped, so the lobby spawn state
+    // itself never overwrites the remembered floor; the
+    // record updates once the user actually enters/rides.
     const elevatorSaveArmedRef = useRef(false);
     useEffect(() => {
         if (!elevatorSaveArmedRef.current) { elevatorSaveArmedRef.current = true; return; }
@@ -391,7 +361,7 @@ export default function OmegaTower() {
     }, [flameCutscene && flameCutscene.startedAt]);
     // Combat: martial arts unarmed, built-in 200% strike,
     // ranged boom, weapons handling/stowing taught in HUD.
-    const engineStateRef = useRef({ x: TOWER_SPAWN.player[0], y: TOWER_SPAWN.player[1], z: TOWER_SPAWN.player[2], heading: TOWER_SPAWN.yaw, floor: TOWER_SPAWN.floor });
+    const engineStateRef = useRef({ x: LOBBY_SPAWN.player[0], y: LOBBY_SPAWN.player[1], z: LOBBY_SPAWN.player[2], heading: LOBBY_SPAWN.yaw, floor: LOBBY_SPAWN.floor });
     const combatVisualRef = useRef({ on: false, weaponClass: 'unarmed', offhandClass: null, strikeHand: 'main', strikeStep: 0, strikeAt: 0, limb: null });
     const strikeStepRef = useRef(0);
     const comboRef = useRef({ streak: 0, lastHitAt: 0 });
@@ -1315,7 +1285,7 @@ export default function OmegaTower() {
 
             <div style={{ position: 'absolute', inset: 0, zIndex: 0 }}>
                 {/* 🚀 Changed near plane to 0.1 to prevent logarithmicDepthBuffer crashing on mobile GPUs */}
-                <Canvas dpr={[1, 1.25]} camera={{ position: TOWER_SPAWN.camera, fov: isMobile ? 85 : 75, near: 0.1, far: 15000 }} gl={{ antialias: !isMobile, alpha: true, powerPreference: "high-performance", logarithmicDepthBuffer: true }} onCreated={sceneGuard.onCreated}>
+                <Canvas dpr={[1, 1.25]} camera={{ position: LOBBY_SPAWN.camera, fov: isMobile ? 85 : 75, near: 0.1, far: 15000 }} gl={{ antialias: !isMobile, alpha: true, powerPreference: "high-performance", logarithmicDepthBuffer: true }} onCreated={sceneGuard.onCreated}>
                     {/* Night-sky ground from the first frame: a
                         reload never sits on a pure black hole
                         while the engine chunk streams in. */}

@@ -81,19 +81,24 @@ test('account bundle is allowlisted and payload-valid', () => {
   assert.equal(validateAccountSyncPayload('elevator', mem).ok, true);
 });
 
-test('wiring: page restores + saves device and account; explicit ?floor wins', () => {
+test('wiring: memory still saves device and account; spawn stays lobby', () => {
   const page = read('app/skyscraper/page.jsx');
   assert.ok(page.includes('ELEVATOR_MEMORY_STORAGE_KEY'));
-  assert.ok(page.includes("loadAccountSync(ELEVATOR_MEMORY_ACCOUNT_KEY)"));
   assert.ok(page.includes('saveAccountSync(ELEVATOR_MEMORY_ACCOUNT_KEY'));
-  assert.ok(page.includes('chooseElevatorMemory'));
-  // Saving is gated until restore has run, so the initial
-  // Ground state can never overwrite the remembered floor.
+  // Merlin Dec 28 2026 (footage 08:54): default spawn is
+  // the lobby — memory no longer moves the spawn on load,
+  // and saving is gated so the lobby spawn state itself
+  // never overwrites the remembered floor. Explicit
+  // ?floor=99 still wins over the lobby default.
+  assert.ok(page.includes('useState(LOBBY_SPAWN.floor)'));
+  assert.ok(!page.includes('setCurrentFloor(device.floor)'));
+  assert.ok(!page.includes('setCurrentFloor(chosen.floor)'));
+  assert.ok(page.includes('explicit === 99'));
   assert.ok(page.includes('elevatorRestoredRef'));
 });
 
-test('wiring: restored floor stands in the hall, not at ground spawn', () => {
+test('wiring: tower entry stands inside door, ride arrival untouched', () => {
   const nexus = read('app/skyscraper/components/NexusEngine.jsx');
   assert.ok(nexus.includes('elevatorArrivalPose(currentFloor)'));
-  assert.ok(/restored/i.test(nexus));
+  assert.ok(nexus.includes('towerSpawnPose(currentFloor)'));
 });

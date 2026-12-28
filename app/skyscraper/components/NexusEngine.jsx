@@ -56,7 +56,7 @@ import { tunnelCapture, tunnelCaptureAllowed, tunnelFrame, tunnelStep } from '@/
 import { tunnelDeckGroundY, collisionAppliesAtY, walkGroundY, tunnelEscapePoint, tunnelNearShell, stepStuckDetector, tunnelCameraClamp } from '@/lib/skyscraper/ramp';
 import { plazaGroundYAt, plazaPlotGroundY } from '@/lib/skyscraper/plaza-ground';
 import { stepPlantedY } from '@/lib/world/ground-plant';
-import { elevatorRideMs, elevatorArrivalPose, towerSpawnPose, TOWER_SPAWN, pullFactor, PULL_TIMEOUT_MS } from '@/lib/skyscraper/elevator';
+import { elevatorRideMs, elevatorArrivalPose, towerSpawnPose, TOWER_SPAWN, LOBBY_SPAWN, pullFactor, PULL_TIMEOUT_MS } from '@/lib/skyscraper/elevator';
 import { gaitPose, isHeavyCharacter, turnSpeedFactor } from '@/lib/skyscraper/gait';
 import {
     createDragonSentinels, activateDragonSentinels, recallDragonSentinels,
@@ -591,12 +591,15 @@ export default function NexusEngine({
     const { camera, scene, gl } = useThree();
     
     // 🚀 THIRD-PERSON COORDINATE TRACKING
-    // Spawn (Merlin Dec 28 2026): INSIDE the door facing the
-    // elevator — Floor 1 hall, lobby side (z=10, heading 0 =
-    // -Z at the elevator box/button) — not the far side of
-    // the plaza (old z=148) and not the far side of the
-    // elevator (z=-8, the ride-arrival portal side).
-    const playerPos = useRef(new THREE.Vector3(TOWER_SPAWN.player[0], TOWER_SPAWN.player[1], TOWER_SPAWN.player[2]));
+    // Spawn (Merlin Dec 28 2026, footage 08:54): DEFAULT
+    // SPAWN IS THE LOBBY — Ground, in front of the tower
+    // door facing it (heading 0 = -Z), camera behind. Not
+    // the far side of the plaza (old z=148), not already
+    // inside a hall. Entering the tower (enterTower below)
+    // spawns INSIDE the door facing the elevator (z=10,
+    // lobby side of the box), not the far side (z=-8,
+    // the ride-arrival portal side).
+    const playerPos = useRef(new THREE.Vector3(LOBBY_SPAWN.player[0], LOBBY_SPAWN.player[1], LOBBY_SPAWN.player[2]));
     const playerEuler = useRef(new THREE.Euler(0, 0, 0, 'YXZ'));
     const avatarWalkingRef = useRef();
     
@@ -997,45 +1000,31 @@ export default function NexusEngine({
         };
     }, [gl, hasEntered, isDead]);
 
-    // Portal arrival (Dec 2, 2026): the ASCENSION portal / ENTER
-    // TOWER door drops the player at their city-floor spot, which
-    // on a pocket floor is INSIDE the elevator's 12x16x12 box —
-    // the call button ends up behind them and they walk out
-    // through the wall. Step out to the elevator's south side,
-    // facing it, so the button is ahead of them. The elevator
-    // ride itself never passes here (it arrives via
-    // ELEVATOR_MOVING, not FREE_ROAM).
+    // Entering the tower (Merlin Dec 28 2026, footage
+    // 08:54): any FREE_ROAM floor change into the tower —
+    // ENTER TOWER door/ring, explicit ?floor=99, Floor 4
+    // door-exit, a legacy floor step — stands the walker
+    // INSIDE the door facing the elevator (lobby side of
+    // the box, z=10, heading 0), never on the far side of
+    // the elevator (z=-8) and never at their city-floor
+    // spot inside the elevator box with the button behind
+    // them. The elevator ride itself never passes here:
+    // it changes floor under ELEVATOR_MOVING and arrives
+    // via elevatorArrivalPose (rear door, facing the
+    // centre portal), so ride exits are untouched.
     useEffect(() => {
         if (prevFloorRef.current === currentFloor) return;
-        const was = prevFloorRef.current;
         prevFloorRef.current = currentFloor;
-        if (currentFloor !== 0 && animState === 'FREE_ROAM'
-            && playerPos.current.y < -200) {
-            // Spawn / restored floor (elevator memory across
-            // reload, Merlin Dec 23 2026; spawn law Dec 28):
-            // the walker still stands at ground coords — stand
-            // them INSIDE the door facing the elevator (lobby
-            // side, z=10), not on the far side of the elevator
-            // (the z=-8 ride-arrival pose faces the portal and
-            // is only for stepping out of a ride).
+        if (currentFloor !== 0 && animState === 'FREE_ROAM') {
             const pose = towerSpawnPose(currentFloor);
             playerPos.current.set(pose.player[0], pose.player[1], pose.player[2]);
             targetEuler.current.set(0, pose.yaw, 0, 'YXZ');
             currentEuler.current.set(0, pose.yaw, 0, 'YXZ');
+            // Seed the persistent look with the step-in view —
+            // no swing back to the pre-entry yaw (slingshot).
             camTargetRef.current = seedCameraLook(camTargetRef.current, pose.yaw, 0);
-            camCurrentRef.current = seedCameraLook(camCurrentRef.current, pose.yaw, 0);
+            camCurrentRef.current = seedCameraLook(camTargetRef.current, pose.yaw, 0);
             headingRef.current = pose.yaw;
-        } else if (was === 0 && currentFloor !== 0 && animState === 'FREE_ROAM'
-            && Math.abs(playerPos.current.x) < 7 && Math.abs(playerPos.current.z) < 7) {
-            // ENTER TOWER door: just inside, facing the elevator.
-            playerPos.current.set(TOWER_SPAWN.player[0], TOWER_SPAWN.player[1], TOWER_SPAWN.player[2]);
-            targetEuler.current.set(0, 0, 0, 'YXZ');
-            currentEuler.current.set(0, 0, 0, 'YXZ');
-            // Seed the persistent look with the step-out view —
-            // no swing back to the pre-portal yaw (slingshot).
-            camTargetRef.current = seedCameraLook(camTargetRef.current, 0, 0);
-            camCurrentRef.current = seedCameraLook(camCurrentRef.current, 0, 0);
-            headingRef.current = 0;
         }
     }, [currentFloor, animState]);
 
