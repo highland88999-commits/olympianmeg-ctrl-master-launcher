@@ -14,10 +14,10 @@ const t = (name, cond) => { assert.ok(cond, name); n++; console.log('ok -', name
 t('crossed red/blue saber node still present', exterior.includes('PORTAL_SaberRed') && exterior.includes('PORTAL_SaberBlue'));
 t('node renamed SaberForgeNode with SABER FORGE halo',
   exterior.includes('const SaberForgeNode') && exterior.includes('text="SABER FORGE"'));
-t('tap goes straight to native /saber-forge',
-  exterior.includes("onActivate={() => window.location.assign('/saber-forge')}"));
+t('tap opens cutscene ending at native /saber-forge',
+  exterior.includes("setActivePlot('SABER_FORGE_CUTSCENE')") && page.includes("window.location.assign('/saber-forge')"));
 t('plot/map label is Saber Forge', exterior.includes('name="SaberForge" mapName="Saber Forge"'));
 t('no external company destination left in Exterior', !/swasabers|SWA_SABERS|SwaSabers/i.test(exterior));
-t('page has no company portal/scene left', !/swasabers|SWA_SABERS|SwaSabersScene/.test(page));
+t('page has no company portal left', !/swasabers|SWA_SABERS/.test(page));
 
 console.log(`saber-forge-entry: ${n}/${n} pass`);

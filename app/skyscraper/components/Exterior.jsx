@@ -924,7 +924,7 @@ export default function Exterior({
 
             <Plot gridX={3} gridZ={-3} name="SaberForge" mapName="Saber Forge" mapColor="#ff0000" platformWrap="/art/star-wars/galaxy.jpg">
                 {/* Crossed sabers (Merlin Dec 27 2026): entry now goes to our native saber forge, not the external lightsaber company uplink. */}
-                <SaberForgeNode onActivate={() => window.location.assign('/saber-forge')} />
+                <SaberForgeNode onActivate={() => setActivePlot('SABER_FORGE_CUTSCENE')} />
             </Plot>
 
             <Plot gridX={-4} gridZ={4} spanX={2} spanZ={2} name="Colosseum" mapName="The Colosseum" mapColor="#00ffff">

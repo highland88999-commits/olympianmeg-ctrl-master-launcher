@@ -69,6 +69,7 @@ const OmegaArchScene = dynamic(() => import("./components/OmegaArchScene"), { ss
 const HermesScene = dynamic(() => import("./components/HermesTerminalScene"), { ssr: false, loading: () => null });
 const ApparelScene = dynamic(() => import("./components/ApparelRoomScene"), { ssr: false, loading: () => null }); 
 const ColosseumScene = dynamic(() => import("./components/ColosseumScene"), { ssr: false, loading: () => null });
+const DeathStarScene = dynamic(() => import("./components/DeathStarScene"), { ssr: false, loading: () => null });
 
 const BillboardScene = dynamic(() => import("./components/BillboardUniverseScene"), { ssr: false, loading: () => null });
 const ForestScene = dynamic(() => import("./components/ForestUniverseScene"), { ssr: false, loading: () => null });
@@ -921,6 +922,12 @@ export default function OmegaTower() {
                             <button type="submit" style={{ background: 'rgba(255, 0, 0, 0.2)', border: '1px solid #ff0000', color: '#ff0000', padding: '12px', letterSpacing: '4px', fontWeight: 'bold', cursor: 'pointer' }}>SUBMIT</button>
                         </form>
                     </div>
+                </div>
+            )}
+
+            {activePlot === 'SABER_FORGE_CUTSCENE' && (
+                <div style={{ position: 'fixed', inset: 0, zIndex: 7000, background: '#05070f' }}>
+                    <DeathStarScene onComplete={() => window.location.assign('/saber-forge')} onCancel={() => setActivePlot(null)} />
                 </div>
             )}
 
