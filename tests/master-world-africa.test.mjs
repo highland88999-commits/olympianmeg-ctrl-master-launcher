@@ -114,4 +114,6 @@ ok(comp.includes('Every continent'), 'header names all batches');
 // Eight 40px orbs + gaps fit a phone clear of panel/search.
 ok((comp.match(/, 40\)\}/g) || []).length === 8, 'eight view orbs at 40px');
 ok(8 * 40 + 7 * 4 + 96 < 450, 'orb column fits phone height');
+ok(admin1.every((a) => a.route && a.spawn),
+  'Africa complete 921/921 ENTER route + spawn all');
 console.log(`master-world-africa PASS ${n} (admin1 flags ${flagged.length}/${admin1.length})`);
