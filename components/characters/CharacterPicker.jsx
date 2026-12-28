@@ -34,6 +34,7 @@
 //             Nothing paints outside the host card. Default false
 //             keeps the floating GTA-pages behaviour unchanged.
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import CharacterToken from './CharacterToken';
 import { supabase } from '@/lib/supabase';
 import {
@@ -139,65 +140,14 @@ export default function CharacterPicker({ surface, onPick, accent = '#ffffff', s
     || (surface === 'skyscraper' ? getEmbodiment(SKYSCRAPER_DEFAULT_CHARACTER_ID) : null);
   const border = accent === '#ffffff' ? 'rgba(255,255,255,0.2)' : accent;
 
-  return (
-    <div style={embedded
-      ? { position: 'relative', width: '100%', minWidth: 0, ...style }
-      : { position: 'absolute', zIndex: 30, ...style }}>
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-label="Choose your character"
-        onClick={() => { if (!open) refresh(false); setOpen(!open); }}
-        style={variant === 'orb' ? {
-          // Orb law (Merlin Dec 20 2026): plain circle, label beneath —
-          // the CHARACTER rectangle is gone on orb surfaces.
-          display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
-          padding: 0, background: 'transparent', border: 'none',
-          color: '#fff', fontSize: 12, cursor: 'pointer', boxSizing: 'border-box',
-        } : {
-          display: 'flex', alignItems: 'center', gap: 8,
-          padding: '7px 12px', background: 'rgba(0,0,0,0.7)',
-          border: `1px solid ${border}`, borderRadius: 8,
-          color: '#fff', fontSize: 12, cursor: 'pointer',
-          maxWidth: embedded ? '100%' : '78vw',
-          width: embedded ? '100%' : undefined,
-          boxSizing: 'border-box',
-        }}
-      >
-        {variant === 'orb' ? (
-          <>
-            <span style={{ width: orbSize, height: orbSize, borderRadius: '50%', border: `2px solid ${border}`, background: 'rgba(0,0,0,0.7)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-              {displayEmb && displayEmb.preview ? (
-                <img src={displayEmb.preview} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-              ) : <span aria-hidden="true" style={{ fontSize: 20 }}>✦</span>}
-            </span>
-            <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: 1, color: accent, textShadow: '1px 1px 0 #000', whiteSpace: 'nowrap' }}>
-              {displayEmb ? displayEmb.name : 'CHARACTER'}
-            </span>
-          </>
-        ) : (
-          <>
-            {displayEmb && displayEmb.preview ? (
-              <img
-                src={displayEmb.preview} alt=""
-                style={{ width: 22, height: 22, borderRadius: 6, objectFit: 'cover', display: 'block', flexShrink: 0 }}
-              />
-            ) : null}
-            {!embedded && (
-              <span style={{ fontWeight: 700, letterSpacing: 1, color: accent }}>CHARACTER</span>
-            )}
-            <span style={{
-              whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-              flex: '1 1 auto', minWidth: 0, textAlign: 'left',
-            }}>
-              {displayEmb ? displayEmb.name : 'Native figure'}
-            </span>
-            <span aria-hidden="true" style={{ opacity: 0.7, flexShrink: 0 }}>{open ? '▴' : '▾'}</span>
-          </>
-        )}
-      </button>
-
-      {open && (
+  // Character selection IN FRONT of the controls (Merlin Dec 28):
+  // the floating roster portals to document.body at z 12000 —
+  // inside ControlsCore it was trapped in that root's z-30
+  // stacking context, BEHIND page orbs at z 8000 (Skyscraper
+  // MESSAGE/PACK/banner painted over the menu). Embedded mode
+  // stays in flow inside its host card. Geometry unchanged:
+  // between the orb columns, scene centre panel only while open.
+  const rosterPanel = open ? (
         <div
           role="dialog"
           aria-label="Character roster"
@@ -223,13 +173,14 @@ export default function CharacterPicker({ surface, onPick, accent = '#ffffff', s
             // (Merlin Dec 26) fitting between the side orbs
             // with no overlap instead of 2 big columns.
             position: 'fixed', left: '50%', top: 182,
-            transform: 'translateX(-50%)', zIndex: 9000,
+            transform: 'translateX(-50%)', zIndex: 12000, pointerEvents: 'auto',
             width: 'min(360px, calc(100vw - 168px))',
             maxHeight: 'calc(100dvh - 302px)', overflowY: 'auto',
             overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch',
             background: 'rgba(8,9,13,0.97)', border: `1px solid ${border}`,
             borderRadius: 16, padding: 12,
             boxShadow: '0 12px 32px rgba(0,0,0,0.55)',
+            ...(panelStyle || {}),
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
@@ -313,7 +264,69 @@ export default function CharacterPicker({ surface, onPick, accent = '#ffffff', s
             ))}
           </div>
         </div>
-      )}
+  ) : null;
+
+  return (
+    <div style={embedded
+      ? { position: 'relative', width: '100%', minWidth: 0, ...style }
+      : { position: 'absolute', zIndex: 30, ...style }}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-label="Choose your character"
+        onClick={() => { if (!open) refresh(false); setOpen(!open); }}
+        style={variant === 'orb' ? {
+          // Orb law (Merlin Dec 20 2026): plain circle, label beneath —
+          // the CHARACTER rectangle is gone on orb surfaces.
+          display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
+          padding: 0, background: 'transparent', border: 'none',
+          color: '#fff', fontSize: 12, cursor: 'pointer', boxSizing: 'border-box',
+        } : {
+          display: 'flex', alignItems: 'center', gap: 8,
+          padding: '7px 12px', background: 'rgba(0,0,0,0.7)',
+          border: `1px solid ${border}`, borderRadius: 8,
+          color: '#fff', fontSize: 12, cursor: 'pointer',
+          maxWidth: embedded ? '100%' : '78vw',
+          width: embedded ? '100%' : undefined,
+          boxSizing: 'border-box',
+        }}
+      >
+        {variant === 'orb' ? (
+          <>
+            <span style={{ width: orbSize, height: orbSize, borderRadius: '50%', border: `2px solid ${border}`, background: 'rgba(0,0,0,0.7)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              {displayEmb && displayEmb.preview ? (
+                <img src={displayEmb.preview} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+              ) : <span aria-hidden="true" style={{ fontSize: 20 }}>✦</span>}
+            </span>
+            <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: 1, color: accent, textShadow: '1px 1px 0 #000', whiteSpace: 'nowrap' }}>
+              {displayEmb ? displayEmb.name : 'CHARACTER'}
+            </span>
+          </>
+        ) : (
+          <>
+            {displayEmb && displayEmb.preview ? (
+              <img
+                src={displayEmb.preview} alt=""
+                style={{ width: 22, height: 22, borderRadius: 6, objectFit: 'cover', display: 'block', flexShrink: 0 }}
+              />
+            ) : null}
+            {!embedded && (
+              <span style={{ fontWeight: 700, letterSpacing: 1, color: accent }}>CHARACTER</span>
+            )}
+            <span style={{
+              whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+              flex: '1 1 auto', minWidth: 0, textAlign: 'left',
+            }}>
+              {displayEmb ? displayEmb.name : 'Native figure'}
+            </span>
+            <span aria-hidden="true" style={{ opacity: 0.7, flexShrink: 0 }}>{open ? '▴' : '▾'}</span>
+          </>
+        )}
+      </button>
+
+      {embedded || !rosterPanel || typeof document === 'undefined'
+        ? rosterPanel
+        : createPortal(rosterPanel, document.body)}
     </div>
   );
 }

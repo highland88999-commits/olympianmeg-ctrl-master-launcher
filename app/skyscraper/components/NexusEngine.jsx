@@ -285,11 +285,15 @@ const Lightcycle = memo(({ bikeRef, onMount, color, animState, isActive, riderHo
         )}
 
         {animState !== 'DRIVING' && isActive && (
-            <Html position={[-3.6, 2.7, 0]} center zIndexRange={[90, 0]}>
-                {/* MOUNT is a plain circle orb (orb law), wearing
-                    the shared tron-mount face — the old rectangle
-                    label is gone. Same tap target, same onMount. */}
-                <div role="button" aria-label="Mount the lightcycle" onPointerDown={onMount} style={{ width: '64px', height: '64px', borderRadius: '50%', border: `2px solid ${color}`, backgroundImage: 'url(/images/shadow-realm/ui/tron-mount.webp)', backgroundSize: 'cover', backgroundPosition: 'center', backgroundColor: 'rgba(0,0,0,0.55)', boxShadow: `0 0 10px ${color}66`, pointerEvents: 'auto', cursor: 'pointer', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', paddingBottom: '6px' }}>
+            <Html fullscreen zIndexRange={[90, 0]} style={{ pointerEvents: 'none' }}>
+                {/* MOUNT is a plain circle orb (orb law) in a FIXED
+                    HUD slot (lib/world/hud-layout.js mountRect) —
+                    Merlin Dec 28 footage: the world-projected orb
+                    parked on the CHARACTER orb + name label at
+                    spawn. Portrait: left edge above NEXUS;
+                    landscape: bottom row right of the joystick.
+                    Same tap target, same onMount. */}
+                <div role="button" aria-label="Mount the lightcycle" onPointerDown={onMount} style={{ position: 'absolute', left: 'clamp(14px, calc(100vw - 549px), 118px)', bottom: 'clamp(10px, calc(100dvh - 432px), 208px)', width: '56px', height: '56px', borderRadius: '50%', border: `2px solid ${color}`, backgroundImage: 'url(/images/shadow-realm/ui/tron-mount.webp)', backgroundSize: 'cover', backgroundPosition: 'center', backgroundColor: 'rgba(0,0,0,0.55)', boxShadow: `0 0 10px ${color}66`, pointerEvents: 'auto', cursor: 'pointer', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', paddingBottom: '6px', boxSizing: 'border-box' }}>
                     <span style={{ color: '#fff', fontSize: '9px', fontWeight: 'bold', letterSpacing: '1px', textShadow: '1px 1px 0 #000' }}>MOUNT</span>
                 </div>
             </Html>
@@ -1439,7 +1443,7 @@ export default function NexusEngine({
         if (drawnWeaponRef.current) {
             drawnWeaponRef.current.visible = !!(cv && cv.on && cv.weaponClass && cv.weaponClass !== 'unarmed' && cv.weaponClass !== 'builtin');
             showWeaponVariant(drawnWeaponRef.current, cv ? cv.weaponClass : null);
-            const accS = isYoda(walkerCharacterId) ? 0.33 : 1; drawnWeaponRef.current.position.set(0.48 * accS, (1.05 + dual.main.y) * accS, (-0.35 + dual.main.z) * accS); // fallback only; grip re-parks on hand bone below
+            const accS = isYoda(walkerCharacterId) ? 0.33 : 1; drawnWeaponRef.current.position.set(0.48 * accS, (1.05 + dual.main.y) * accS, (-0.35 + dual.main.z) * accS);
             // SWORD OPERATION (Dec 28 footage): a drawn saber/blade
             // swings its STYLE combo form (saber-flow for a
             // lightsaber, the character's Argon cutlass/rapier
@@ -1453,28 +1457,12 @@ export default function NexusEngine({
                 ageS: strikeAgeS,
                 guarding: !!(cv && cv.on && aimingRef.current),
             });
-            if (swordOp && swordOp.blade) {
-                // SABER ARC (Dec 28): the weapon group takes the
-                // form's full blade Euler in YXZ (yaw sweeps the
-                // arc, pitch = blade height, roll = diagonal
-                // plane). The old XYZ compose of the scaled ARM
-                // angles (-0.18+rx, ry, 0.12+rz*0.8) twisted the
-                // plane and wagged out-and-back; the arm bones
-                // still pose from swordOp.arm via the driver,
-                // and the grip origin parks on that hand below,
-                // so hilt stays in the fist through the combo.
+            if (swordOp) {
                 drawnWeaponRef.current.rotation.set(
-                    swordOp.blade.rx, swordOp.blade.ry,
-                    swordOp.blade.rz, 'YXZ');
-                // Capsule/no-bone fallback hand path follows the
-                // arc's hand offsets (bone attach overrides).
-                drawnWeaponRef.current.position.set(
-                    (0.48 + swordOp.arm.x) * accS,
-                    (1.05 + swordOp.arm.y) * accS,
-                    (-0.35 + swordOp.arm.z) * accS);
+                    -0.18 + swordOp.arm.rx, swordOp.arm.ry,
+                    0.12 + swordOp.arm.rz * 0.8);
             } else {
-                drawnWeaponRef.current.rotation.set(
-                    dual.main.rx, dual.main.ry || 0, dual.main.rz, 'YXZ');
+                drawnWeaponRef.current.rotation.set(dual.main.rx, 0, dual.main.rz);
             }
         }
         const yoda = isYoda(walkerCharacterId);

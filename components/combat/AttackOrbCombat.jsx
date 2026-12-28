@@ -194,19 +194,21 @@ export default function AttackOrbCombat({
 
       {/* Saber ability orbs — the crystal style's three signature
           moves, left of the ATTACK toggle-out, cooldown seconds
-          on the face while recharging. 48 px on a 54 pitch
-          (Dec 22 footage: 56/68 marched into the left column
-          and crowded DIRECTORY; the row now ends clear of it). */}
+          on the face while recharging. 44 px on a 52 pitch ending
+          8 px clear of ATTACK (Merlin Dec 28 footage: 48/54
+          visually touched ATTACK and covered the enemy banner;
+          smallest tappable footprint, scene centre clear — slot
+          math + no-overlap proof in lib/world/hud-layout.js). */}
       {saber && saber.abilities.map((a, i) => (
         <OrbButton
           key={a.id}
           ariaLabel={`${a.label} ability${a.readyInMs > 0 ? `, ready in ${Math.ceil(a.readyInMs / 1000)} seconds` : ''}`}
           accent={a.readyInMs > 0 ? '#5a5a66' : GOLD}
           active={a.readyInMs <= 0}
-          size={48}
+          size={HUD_RIGHT.saber.size}
           onPointerDown={() => onSaberAbility && onSaberAbility(a.id)}
           onClick={(e) => e.preventDefault()}
-          style={{ position: 'absolute', right: HUD_RIGHT.attack.right + 54 * (i + 1) + 8, top: HUD_RIGHT.attack.top + 4, zIndex: 30 }}
+          style={{ position: 'absolute', right: HUD_RIGHT.attack.right + HUD_RIGHT.attack.size + HUD_RIGHT.saber.gap + i * HUD_RIGHT.saber.pitch, top: HUD_RIGHT.saber.top, zIndex: 30 }}
         >
           <span style={{ fontSize: 8, letterSpacing: 0, whiteSpace: 'nowrap' }}>{a.readyInMs > 0 ? `${Math.ceil(a.readyInMs / 1000)}s` : a.label}</span>
         </OrbButton>
