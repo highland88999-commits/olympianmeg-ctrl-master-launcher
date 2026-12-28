@@ -15,6 +15,19 @@
 // Fall and you die, respawn back where you were, lose 10 souls.
 // No souls? You owe Olympus. Negative balances, funny and
 // friendly, costing nothing real.
+//
+// Dec 27 2026 enhancement (Merlin): users move around like any
+// other world — on foot on land and on deck, free-roam in ship
+// or on land and mess around. Every space pirate carries their
+// own health bar and can be killed for souls (same ledger).
+// Grapple onto another ship (200 m universal reach), fight her
+// crew, steal her. Sword play runs three original styles
+// (lib/argon/sword-styles.js: Rapier Duelist / Saber Flow /
+// Cutlass Boarding, researched from Zorro, lightsaber-duel and
+// Pirates of the Caribbean references, no choreography copied);
+// the picked roster character brings their style + skills.
+// Universal controls (ControlsCore): joystick, ATTACK, JUMP,
+// GRAPPLE, CHARACTER, INFO, REALM panel for ship orders.
 
 'use client';
 
@@ -30,6 +43,13 @@ import {
 } from '@/lib/argon/world';
 import { CHARACTERS } from '@/lib/characters/roster';
 import { supabase } from '@/lib/supabase';
+import ControlsCore from '@/components/world/ControlsCore';
+import { swordPose } from '@/lib/combat/sword-forms';
+import {
+  SWORD_STYLES, SWORD_STYLE_KEYS, styleForCharacter, nextSwordMove,
+  resolveSwordHit, spawnPirateCrew, damagePirate, crewCleared,
+  applyKillSouls, nearestGrappleShip, canStealShip, PIRATE_HIT_DAMAGE,
+} from '@/lib/argon/sword-styles';
 
 const SOULS_KEY = 'argo-souls-v1';
 const SEA_WRAP = '/textures/ocean/ocean.jpg';
@@ -110,6 +130,98 @@ function crewFigure(loader, id, accent) {
   const label = nameSprite(characterName(id), accent, 11);
   label.position.y = 3.4;
   group.add(label);
+  return group;
+}
+
+// Health bar over a pirate / captain: name + bar redrawn on
+// damage. One sprite, canvas texture, always faces the camera.
+function healthBarSprite(name, accent = '#fca5a5') {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 64;
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  sp.scale.set(13, 3.25, 1);
+  sp.userData.draw = (hp, maxHp) => {
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, 256, 64);
+    g.font = 'bold 24px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.shadowColor = 'rgba(0,0,0,0.9)'; g.shadowBlur = 6;
+    g.fillStyle = accent;
+    g.fillText(name.toUpperCase().slice(0, 18), 128, 24);
+    g.shadowBlur = 0;
+    g.fillStyle = 'rgba(0,0,0,0.65)';
+    g.fillRect(28, 34, 200, 16);
+    const frac = Math.max(0, Math.min(1, maxHp > 0 ? hp / maxHp : 0));
+    g.fillStyle = frac > 0.45 ? '#4ade80' : frac > 0.2 ? '#fbbf24' : '#ef4444';
+    g.fillRect(30, 36, 196 * frac, 12);
+    tex.needsUpdate = true;
+  };
+  sp.userData.draw(1, 1);
+  return sp;
+}
+
+// The player / peer avatar: solid body, articulated arms and
+// legs, a head that looks where it is going, ONE sword held in
+// the right hand. The sword arm holds its guard anchor steady
+// outside a swing (arm/gun stable law); the free arm and legs
+// swing with the gait; the head turns to look.
+function avatarFigure(loader, characterId, accent, bladeColor) {
+  const group = new THREE.Group();
+  const mat = wrapMat(loader, HULL_WRAP, accent, 1, 1);
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.52, 1.05, 4, 10), mat);
+  torso.position.y = 1.35;
+  group.add(torso);
+  if (characterId) {
+    const card = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.35, 1.7),
+      new THREE.MeshBasicMaterial({ map: loader.load(`/characters/${characterId}.png`), transparent: true, side: THREE.DoubleSide }),
+    );
+    card.position.set(0, 1.45, 0.56);
+    group.add(card);
+    group.userData.card = card;
+  }
+  const headPivot = new THREE.Group();
+  headPivot.position.y = 2.35;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 10), mat);
+  head.position.y = 0.22;
+  headPivot.add(head);
+  group.add(headPivot);
+  const mkLimb = (x, y, len, r) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(x, y, 0);
+    const limb = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 3, 8), mat);
+    limb.position.y = -len / 2 - 0.1;
+    pivot.add(limb);
+    group.add(pivot);
+    return pivot;
+  };
+  const armL = mkLimb(-0.68, 1.95, 0.85, 0.16);
+  const armR = mkLimb(0.68, 1.95, 0.85, 0.16);
+  const legL = mkLimb(-0.28, 0.95, 0.8, 0.19);
+  const legR = mkLimb(0.28, 0.95, 0.8, 0.19);
+  // One weapon held: the sword rides the right hand.
+  const sword = new THREE.Group();
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.42, 6),
+    new THREE.MeshStandardMaterial({ color: 0x3b2f1d, roughness: 0.8 }));
+  sword.add(grip);
+  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.06, 0.1),
+    new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.9, roughness: 0.3 }));
+  guard.position.y = 0.24;
+  sword.add(guard);
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.7, 0.16),
+    new THREE.MeshStandardMaterial({
+      color: bladeColor, metalness: 0.85, roughness: 0.2,
+      emissive: new THREE.Color(bladeColor), emissiveIntensity: 0.55,
+    }));
+  blade.position.y = 1.1;
+  sword.add(blade);
+  sword.position.set(0, -1.05, 0.08);
+  sword.rotation.x = Math.PI / 2.4;
+  armR.add(sword);
+  group.userData.parts = { headPivot, armL, armR, legL, legR, torso };
+  group.scale.setScalar(2.2);
   return group;
 }
 
@@ -293,10 +405,12 @@ export default function ArgonPage() {
   const [hud, setHud] = useState({
     phase: 'docked', at: 'new-york', dest: 'paris', souls: 0,
     shipClass: 'transport', hull: SHIP_CLASSES.transport.hull,
-    message: 'Argon. The big transport rides at New York. Pick a city, then sail — crossings are long, and pirates know it.',
+    message: 'Argon. You stand on the New York dock, sword in hand, your big transport alongside. Walk anywhere, board her, take the helm — or pick a city in the REALM orb and sail the long crossing. Pirates know the lanes.',
     pirate: null, playerHp: FIGHT_LAW.playerHealth, pirateHp: 0,
-    deck: 'own', showInfo: false, lobby: 'joining the open lobby…',
-    peers: 0, eta: 0,
+    deck: 'own', lobby: 'joining the open lobby…',
+    peers: 0, eta: 0, mode: 'foot', aboard: 'land',
+    styleName: SWORD_STYLES['cutlass-boarding'].name, viewMode: 'third',
+    piratesLeft: 0, canSteal: false, shipName: 'Your transport',
   });
 
   const patch = useCallback((p) => setHud((h) => ({ ...h, ...p })), []);
@@ -313,6 +427,13 @@ export default function ArgonPage() {
         body: JSON.stringify({ action: 'fall', nonce: `${Date.now()}-${Math.random().toString(36).slice(2)}` }),
       });
     } catch {}
+    return res;
+  }, [patch]);
+
+  const recordKillSouls = useCallback((souls) => {
+    const res = applyKillSouls(loadSouls(), souls);
+    saveSouls(res.after);
+    patch({ souls: res.after });
     return res;
   }, [patch]);
 
@@ -479,9 +600,28 @@ export default function ArgonPage() {
       yaw: 0.6, pitch: 0.42, heading: 0, swing: 0,
       slowUntil: 0, drift: new THREE.Vector3(), lastShot: 0,
       pilot: pilotId(), lobbyLive: false, broadcastAt: 0,
+      // Dec 27: on-foot free roam like any other world.
+      mode: 'foot', aboard: 'land', viewMode: 'third',
+      playerPos: new THREE.Vector3(), playerYaw: 0, vy: 0,
+      grounded: true, moveInput: { x: 0, y: 0 }, walkPhase: 0,
+      characterId: null, styleKey: 'cutlass-boarding',
+      skills: styleForCharacter(null).skills, signature: 'Deck cutlass work',
+      comboStep: 0, comboAt: 0, swingAt: -9, swingMove: null,
+      parryUntil: 0, parriedAt: -9, pirates: [], shipName: 'Your transport',
+      cargoDest: null, grappleAnim: null, helmThrottle: 0,
+      lastShipPos: new THREE.Vector3(), aboardShipPos: new THREE.Vector3(),
     };
     stateRef.current = S;
     myShip.position.copy(dockPos(S.at));
+    S.lastShipPos.copy(myShip.position);
+    // The captain, on foot on the dock beside the ship.
+    let playerFig = avatarFigure(loader, null, '#fbbf24', '#fde68a');
+    scene.add(playerFig);
+    S.playerPos.copy(dockPos(S.at)).add(new THREE.Vector3(38, -6, 26));
+    S.playerPos.y = 0;
+    playerFig.position.copy(S.playerPos);
+    const deckYOf = (shipClass) => 4.9 * (SHIP_CLASSES[shipClass] || SHIP_CLASSES.transport).scale;
+    const deckRadiusOf = (shipClass) => 13 * (SHIP_CLASSES[shipClass] || SHIP_CLASSES.transport).scale;
 
     const myName = () => `Captain ${S.pilot.slice(-4).toUpperCase()}`;
 
@@ -502,13 +642,18 @@ export default function ArgonPage() {
         if (!payload || payload.pilot === S.pilot) return;
         let peer = peers.get(payload.pilot);
         if (!peer || peer.state.shipClass !== payload.shipClass) {
-          if (peer) scene.remove(peer.fig);
+          if (peer) { scene.remove(peer.fig); if (peer.avatar) scene.remove(peer.avatar); }
           const fig = shipFigure(loader, '#38bdf8', { shipClass: payload.shipClass || 'transport' });
           const label = nameSprite(payload.name || 'Captain', '#7dd3fc', 90);
           label.position.y = 34;
           fig.add(label);
           scene.add(fig);
-          peer = { fig, state: payload, seenAt: Date.now() };
+          const avatar = avatarFigure(loader, payload.characterId || null, '#38bdf8', '#7dd3fc');
+          const bar = healthBarSprite(payload.name || 'Captain', '#7dd3fc');
+          bar.position.y = 7.5;
+          avatar.add(bar);
+          scene.add(avatar);
+          peer = { fig, avatar, bar, state: payload, seenAt: Date.now() };
           peers.set(payload.pilot, peer);
         }
         peer.state = payload;
@@ -526,6 +671,10 @@ export default function ArgonPage() {
       channel.on('broadcast', { event: 'hit' }, ({ payload }) => {
         if (!payload || payload.target !== S.pilot) return;
         takeRouteHit(payload.fromName || 'Another captain');
+      });
+      channel.on('broadcast', { event: 'sword-hit' }, ({ payload }) => {
+        if (!payload || payload.target !== S.pilot) return;
+        takeSwordHit(payload.fromName || 'Another captain', payload.damage || 10, payload.moveLabel || 'sword');
       });
       channel.subscribe(async (status) => {
         if (status === 'SUBSCRIBED') {
@@ -564,16 +713,36 @@ export default function ArgonPage() {
       if (S.hull <= 0) fallOverboard(`${fromName} sank you`);
     }
 
+    function takeSwordHit(fromName, damage, moveLabel) {
+      const now = performance.now() / 1000;
+      if (now < S.parryUntil) {
+        S.parriedAt = now;
+        patch({ message: `Parried ${fromName}'s ${moveLabel}! Your next ATTACK is the counter.` });
+        return;
+      }
+      S.playerHp = Math.max(0, S.playerHp - damage);
+      patch({ playerHp: S.playerHp, message: `${fromName} cut you with ${moveLabel} — health ${S.playerHp}.` });
+      if (S.playerHp <= 0) fallOverboard(`${fromName} ran you through`);
+    }
+
     function fallOverboard(cause) {
       pirateShip.visible = false;
       grappleLine.visible = false;
       S.phase = 'docked';
+      S.mode = 'foot';
+      S.aboard = 'land';
+      S.pirates = [];
+      S.playerHp = FIGHT_LAW.playerHealth;
       S.hull = SHIP_CLASSES[S.shipClass].hull;
       S.drift.set(0, 0, 0);
       myShip.position.copy(dockPos(S.at));
+      S.playerPos.copy(dockPos(S.at)).add(new THREE.Vector3(38, 0, 26));
+      S.playerPos.y = 0;
+      S.vy = 0;
       recordFall().then((res) => {
         patch({
           phase: 'docked', at: S.at, pirate: null, hull: S.hull,
+          mode: 'foot', aboard: 'land', playerHp: S.playerHp, piratesLeft: 0, canSteal: false,
           message: res.owedToOlympus > 0
             ? `${cause}. You wake back at ${argonCityByKey(S.at).name}, 10 souls lighter — you owe Olympus ${res.owedToOlympus}. Funny old ledger, costs nothing real.`
             : `${cause}. You wake back at ${argonCityByKey(S.at).name}, 10 souls lighter. ${soulDebtLine(res.after)}.`,
@@ -587,6 +756,7 @@ export default function ArgonPage() {
         return;
       }
       S.shipClass = S.shipClass === 'transport' ? 'gunship' : 'transport';
+      S.shipName = S.shipClass === 'gunship' ? 'Your gunship' : 'Your transport';
       S.hull = SHIP_CLASSES[S.shipClass].hull;
       const pos = myShip.position.clone();
       scene.remove(myShip);
@@ -594,7 +764,7 @@ export default function ArgonPage() {
       myShip.position.copy(pos);
       scene.add(myShip);
       patch({
-        shipClass: S.shipClass, hull: S.hull,
+        shipClass: S.shipClass, hull: S.hull, shipName: S.shipName,
         message: S.shipClass === 'gunship'
           ? 'Gunship ready — smaller hull, vehicle gun aboard, unlimited ship ammunition. SAIL to free-sail the lobby, drag to steer, FIRE at anything that floats.'
           : 'Big transport ready — cargo aboard. Long crossings, pirate raids, fight on deck or grapple over.',
@@ -614,14 +784,19 @@ export default function ArgonPage() {
     };
 
     S.sail = () => {
-      if (S.phase !== 'docked') return;
+      if (S.phase !== 'docked' && S.phase !== 'free') return;
       try { mount.requestFullscreen?.(); } catch {}
-      if (S.shipClass === 'gunship') {
+      if (S.mode !== 'helm') {
+        patch({ message: 'Board your ship and take the HELM first — or walk the land as long as you like.' });
+        return;
+      }
+      if (S.shipClass === 'gunship' || S.phase === 'free') {
         S.phase = 'free';
-        S.heading = Math.atan2(-(myShip.position.z), -(myShip.position.x)) + Math.PI;
         patch({
           phase: 'free',
-          message: 'Free-sailing the open lobby. Drag to steer, FIRE the vehicle gun — ammunition is unlimited. Other captains and haulers are fair game.',
+          message: S.shipClass === 'gunship'
+            ? 'Free-sailing the open lobby. Joystick steers and drives, ATTACK fires the vehicle gun — ammunition is unlimited. Other captains, haulers and pirates are fair game.'
+            : 'Free-sailing your transport. Joystick steers and drives; leave the helm to walk her deck. Dock at a city when you are done messing around.',
         });
         return;
       }
@@ -651,78 +826,325 @@ export default function ArgonPage() {
       S.phase = 'docked';
       S.hull = SHIP_CLASSES[S.shipClass].hull;
       myShip.position.copy(dockPos(S.at));
-      patch({
-        phase: 'docked', at: S.at, hull: S.hull,
-        message: `Tied up at ${best.name}. Hull patched. Swap ships or sail again.`,
-      });
+      let note = `Tied up at ${best.name}. Hull patched. Swap ships, walk ashore, or sail again.`;
+      if (S.cargoDest && S.cargoDest === best.key) {
+        const res = recordCargoPay(S.cargoFrom || best.key, best.key, S.payMultiplier || 1);
+        note = `Cargo delivered to ${best.name} — paid ${res.paid} souls${(S.payMultiplier || 1) > 1 ? ' (double, for taking their deck)' : ''}. ${soulDebtLine(res.after)}.`;
+        S.cargoDest = null; S.payMultiplier = 1;
+      }
+      patch({ phase: 'docked', at: S.at, hull: S.hull, message: note });
     };
 
     const startRaid = () => {
       S.phase = 'raid';
       S.crew = pirateCrewForVoyage(S.voyage + S.raidWaves.length);
-      S.pirateHp = FIGHT_LAW.pirateHealth;
-      S.playerHp = FIGHT_LAW.playerHealth;
+      S.playerHp = Math.max(S.playerHp, FIGHT_LAW.playerHealth);
       S.deck = 'own';
+      S.cargoFrom = S.at; S.cargoDest = S.dest;
       crewGroup.clear();
-      [S.crew.captain, ...S.crew.crew].forEach((id, i) => {
-        const fig = crewFigure(loader, id, '#fca5a5');
-        fig.position.set(-6 + i * 4, 5, i % 2 ? 1.6 : -1.6);
-        fig.rotation.y = Math.PI / 2;
-        crewGroup.add(fig);
+      S.pirates = spawnPirateCrew(S.crew).map((pirate, i) => {
+        const fig = avatarFigure(loader, pirate.id, '#ef4444', '#fca5a5');
+        const bar = healthBarSprite(characterName(pirate.id));
+        bar.position.y = 7.5;
+        fig.add(bar);
+        bar.userData.draw(pirate.hp, pirate.maxHp);
+        scene.add(fig);
+        const local = new THREE.Vector3(-16 + i * 9, 0, i % 2 ? 7 : -7);
+        fig.position.copy(pirateShip.position).add(local);
+        fig.position.y = pirateShip.position.y + deckYOf('transport');
+        return {
+          ...pirate, fig, bar, slot: i, local,
+          prof: styleForCharacter(pirate.id),
+          attackAt: 0, swingAt: -9, crossT: 0, boarded: false,
+        };
       });
+      S.pirateHp = S.pirates.reduce((n, x) => n + x.hp, 0);
       pirateShip.visible = true;
       grappleLine.visible = true;
       patch({
         phase: 'raid', pirate: S.crew, pirateHp: S.pirateHp,
         playerHp: S.playerHp, deck: 'own',
-        message: `${S.crew.ship} alongside! Captain ${characterName(S.crew.captain)} wants your cargo. Fight here, or grapple over to theirs.`,
+        piratesLeft: S.pirates.length, canSteal: false,
+        message: `${S.crew.ship} alongside! Captain ${characterName(S.crew.captain)} and crew want your cargo — every one of them has a health bar and can be killed for souls. Fight on your deck, or GRAPPLE onto theirs: clear the crew and the ship is yours, double cargo pay.`,
       });
     };
 
     const resumeVoyage = (note) => {
       pirateShip.visible = false;
       grappleLine.visible = false;
+      for (const pirate of S.pirates) scene.remove(pirate.fig);
+      S.pirates = [];
       S.phase = 'sailing';
-      patch({ phase: 'sailing', pirate: null, message: note });
+      patch({ phase: 'sailing', pirate: null, piratesLeft: 0, canSteal: false, message: note });
     };
 
-    S.fight = () => {
-      if (S.phase !== 'raid') return;
-      const law = S.deck === 'own' ? FIGHT_LAW.ownDeck : FIGHT_LAW.theirDeck;
-      S.pirateHp -= FIGHT_LAW.playerHit;
-      S.swing = 1;
-      if (S.pirateHp <= 0) {
-        S.raidWaves.shift();
-        resumeVoyage(S.raidWaves.length
-          ? `${S.crew.ship} breaks off and runs! Cargo safe — but the crossing is long, and more sails are out there.`
-          : `${S.crew.ship} breaks off and runs! Cargo safe for the rest of the crossing.`);
+    const raidCleared = () => {
+      S.raidWaves.shift();
+      if (S.aboard === 'pirate') {
+        patch({
+          piratesLeft: 0, canSteal: true,
+          message: `Crew cleared — ${S.crew.ship} is empty and yours for the taking. STEAL her from the REALM orb, or grapple back to your own deck and sail on.`,
+        });
         return;
       }
-      S.playerHp -= FIGHT_LAW.pirateHit;
-      S.hull = Math.max(0, S.hull - 6);
-      patch({ pirateHp: S.pirateHp, playerHp: Math.max(0, S.playerHp), hull: S.hull });
-      const fell = Math.random() < law.fallChancePerHit || S.playerHp <= 0;
-      if (fell) fallOverboard('Over the side you went');
-      else patch({ message: `${characterName(S.crew.captain)}'s crew presses in — hold the deck!` });
+      resumeVoyage(S.raidWaves.length
+        ? `${S.crew.ship} breaks off and runs! Cargo safe — but the crossing is long, and more sails are out there.`
+        : `${S.crew.ship} breaks off and runs! Cargo safe for the rest of the crossing.`);
     };
 
-    S.grapple = () => {
-      if (S.phase !== 'raid') return;
-      S.deck = S.deck === 'own' ? 'theirs' : 'own';
-      if (S.deck === 'theirs') S.payMultiplier = 2;
-      S.swing = 1;
-      patch({
-        deck: S.deck,
-        message: S.deck === 'theirs'
-          ? 'You swing across on their grapple line — their deck, double cargo pay if you win the crossing. Mind the fall.'
-          : 'Back across to your own deck. Safer footing here.',
+    // ATTACK on foot: one sword held, style combo + abilities.
+    // Nearest living pirate (or captain) inside the move's arc
+    // takes it; kills pay souls into the same ledger.
+    S.attack = () => {
+      if (S.mode === 'helm') { S.fire(); return; }
+      const now = performance.now() / 1000;
+      if (now - S.swingAt < 0.32) return;
+      if (now - S.comboAt > (S.skills.comboWindowMs || 2200) / 1000) S.comboStep = 0;
+      const move = nextSwordMove(S.styleKey, S.comboStep, {
+        parried: now - S.parriedAt < 1.2,
+        airborne: !S.grounded,
       });
+      S.parriedAt = -9;
+      S.swingAt = now;
+      S.swingMove = move;
+      S.comboAt = now;
+      S.comboStep = move.comboStep + 1;
+      // Lunge with the move, toward facing.
+      S.playerPos.x += Math.cos(S.playerYaw) * move.lungeM;
+      S.playerPos.z += Math.sin(S.playerYaw) * move.lungeM;
+      const facing = { x: Math.cos(S.playerYaw), z: Math.sin(S.playerYaw) };
+      let best = null;
+      const consider = (kind, ref, pos) => {
+        const dx = pos.x - S.playerPos.x; const dz = pos.z - S.playerPos.z;
+        const dist = Math.hypot(dx, dz);
+        const dot = dist > 0.01 ? (dx * facing.x + dz * facing.z) / dist : 1;
+        const res = resolveSwordHit(move, { distanceM: dist, facingDot: dot, damageMult: S.skills.damageMult });
+        if (res.hit && (!best || dist < best.dist)) best = { kind, ref, dist, res, dx, dz };
+      };
+      for (const pirate of S.pirates) {
+        if (pirate.alive) consider('pirate', pirate, pirate.fig.position);
+      }
+      for (const [id, peer] of peers) {
+        if (peer.avatar) consider('peer', { id, peer }, peer.avatar.position);
+      }
+      if (!best) {
+        patch({ message: `${move.label} — cuts air. ${SWORD_STYLES[S.styleKey].name} combo ${Math.min(S.comboStep, 4)}/4.` });
+        return;
+      }
+      if (best.kind === 'peer') {
+        broadcast('sword-hit', {
+          target: best.ref.id, fromName: myName(),
+          damage: best.res.damage, moveLabel: move.label,
+        });
+        patch({ message: `${move.label} lands on ${best.ref.peer.state.name || 'another captain'} for ${best.res.damage}.` });
+        return;
+      }
+      const pirate = best.ref;
+      const out = damagePirate(pirate, best.res.damage);
+      Object.assign(pirate, out.pirate);
+      pirate.bar.userData.draw(pirate.hp, pirate.maxHp);
+      // Knockback away from the player.
+      const kb = best.res.knockbackM;
+      if (best.dist > 0.01) {
+        pirate.fig.position.x += (best.dx / best.dist) * kb;
+        pirate.fig.position.z += (best.dz / best.dist) * kb;
+      }
+      S.pirateHp = S.pirates.reduce((n, x) => n + x.hp, 0);
+      const left = S.pirates.filter((x) => x.alive).length;
+      if (out.killed) {
+        pirate.fig.visible = false;
+        const res = recordKillSouls(out.soulsAwarded);
+        patch({
+          pirateHp: S.pirateHp, piratesLeft: left,
+          message: `${move.label} kills ${characterName(pirate.id)} — +${out.soulsAwarded} souls. ${soulDebtLine(res.after)}.${left ? ` ${left} pirate${left === 1 ? '' : 's'} still standing.` : ''}`,
+        });
+        if (crewCleared(S.pirates)) raidCleared();
+      } else {
+        patch({
+          pirateHp: S.pirateHp, piratesLeft: left,
+          message: `${move.label} hits ${characterName(pirate.id)} for ${best.res.damage} — health ${pirate.hp}/${pirate.maxHp}.`,
+        });
+      }
+    };
+    S.fight = S.attack;
+
+    S.parry = () => {
+      if (S.mode !== 'foot') return;
+      S.parryUntil = performance.now() / 1000 + (S.skills.parryWindowMs || 350) / 1000;
+      S.swingAt = performance.now() / 1000;
+      S.swingMove = nextSwordMove(S.styleKey, 0, { parried: true });
+      patch({ message: 'Guard up — parry window open. A blocked cut makes your next ATTACK the counter.' });
+    };
+
+    S.cycleStyle = () => {
+      const idx = SWORD_STYLE_KEYS.indexOf(S.styleKey);
+      S.styleKey = SWORD_STYLE_KEYS[(idx + 1) % SWORD_STYLE_KEYS.length];
+      S.comboStep = 0;
+      const style = SWORD_STYLES[S.styleKey];
+      patch({ styleName: style.name, message: `${style.name} — ${style.blurb}` });
+    };
+
+    S.setCharacter = (characterId) => {
+      S.characterId = characterId || null;
+      const prof = styleForCharacter(S.characterId);
+      S.styleKey = prof.styleKey;
+      S.skills = prof.skills;
+      S.signature = prof.signature;
+      S.comboStep = 0;
+      const pos = playerFig.position.clone();
+      scene.remove(playerFig);
+      playerFig = avatarFigure(loader, S.characterId, '#fbbf24', '#fde68a');
+      playerFig.position.copy(pos);
+      scene.add(playerFig);
+      patch({
+        styleName: prof.style.name,
+        message: S.characterId
+          ? `${characterName(S.characterId)} steps aboard — ${prof.style.name}, signature ${prof.signature}.`
+          : `Native captain — ${prof.style.name}. Pick a character with the CHARACTER orb to bring their style.`,
+      });
+    };
+
+    // Board / leave the helm. On deck you walk free; at the helm
+    // the joystick sails the ship.
+    S.toggleHelm = () => {
+      if (S.mode === 'helm') {
+        S.mode = 'foot';
+        S.aboard = 'own';
+        S.playerPos.copy(myShip.position).add(new THREE.Vector3(0, deckYOf(S.shipClass), 0));
+        patch({ mode: 'foot', aboard: 'own', message: 'Off the helm — walk her deck, grapple to another ship, or step ashore at a dock.' });
+        return;
+      }
+      const d = Math.hypot(S.playerPos.x - myShip.position.x, S.playerPos.z - myShip.position.z);
+      if (d > deckRadiusOf(S.shipClass) + 46) {
+        patch({ message: 'Your ship is not here — walk to her at the dock, or grapple aboard a nearer ship.' });
+        return;
+      }
+      S.mode = 'helm';
+      S.aboard = 'own';
+      patch({ mode: 'helm', aboard: 'own', message: `At the helm of ${S.shipName}. Joystick steers and drives; SAIL in the REALM orb sets a cargo course from dock.` });
+    };
+
+    // GRAPPLE onto another ship: nearest pirate / hauler /
+    // captain inside the 200 m universal reach. You swing across
+    // and land on her deck, free to fight, steal, or grapple back.
+    S.grappleShip = () => {
+      if (S.mode === 'helm') {
+        patch({ message: 'Leave the helm first — you grapple on foot, sword in hand.' });
+        return;
+      }
+      const ships = [];
+      if (pirateShip.visible) ships.push({ kind: 'pirate', name: S.crew ? S.crew.ship : 'Pirate ship', x: pirateShip.position.x, z: pirateShip.position.z, y: pirateShip.position.y, shipClass: 'transport' });
+      npcs.forEach((npc, i) => {
+        if (npc.fig.visible) ships.push({ kind: 'hauler', index: i, name: npc.spec.name, x: npc.fig.position.x, z: npc.fig.position.z, y: npc.fig.position.y, shipClass: 'transport' });
+      });
+      for (const [id, peer] of peers) {
+        ships.push({ kind: 'peer', id, name: peer.state.name || 'Another captain', x: peer.fig.position.x, z: peer.fig.position.z, y: peer.fig.position.y, shipClass: peer.state.shipClass || 'transport' });
+      }
+      // Grappling back to your own ship is always allowed in reach.
+      ships.push({ kind: 'own', name: S.shipName, x: myShip.position.x, z: myShip.position.z, y: myShip.position.y, shipClass: S.shipClass });
+      const target = nearestGrappleShip(S.playerPos, ships);
+      if (!target) {
+        patch({ message: 'No ship inside grapple reach (200 m). Sail closer, or wait for a raid to come alongside.' });
+        return;
+      }
+      if (target.kind === 'own' && S.aboard === 'own') {
+        patch({ message: 'You are already on your own deck. Grapple throws you onto ANOTHER ship.' });
+        return;
+      }
+      S.grappleAnim = {
+        t: 0,
+        from: S.playerPos.clone(),
+        to: new THREE.Vector3(target.x, target.y + deckYOf(target.shipClass), target.z),
+        kind: target.kind, index: target.index, name: target.name,
+      };
+      grappleLine.visible = true;
+      patch({ message: `Grapple away — swinging onto ${target.name} (${Math.round(target.distanceM)} m).` });
+    };
+    S.grapple = S.grappleShip;
+
+    S.steal = () => {
+      const kind = S.aboard === 'pirate' ? 'pirate'
+        : String(S.aboard).startsWith('hauler') ? 'hauler'
+        : String(S.aboard).startsWith('peer') ? 'peer' : 'own';
+      const verdict = canStealShip({ aboard: kind !== 'own' && S.aboard !== 'land', kind, pirates: S.pirates });
+      if (!verdict.ok) {
+        patch({
+          message: verdict.reason === 'crew-aboard'
+            ? 'Her crew still stands — clear every health bar, then she is yours.'
+            : verdict.reason === 'captain-aboard'
+              ? 'Another captain holds this helm — fight them on deck; stealing a crewed captain ship is not in this pass.'
+              : 'Grapple aboard another ship first, then steal her.',
+        });
+        return;
+      }
+      if (kind === 'pirate') {
+        const stolenName = S.crew.ship;
+        S.shipClass = 'transport';
+        S.shipName = stolenName;
+        S.hull = SHIP_CLASSES.transport.hull;
+        S.payMultiplier = 2;
+        const pos = pirateShip.position.clone();
+        scene.remove(myShip);
+        myShip = shipFigure(loader, '#ef4444', { pirate: true, shipClass: 'transport' });
+        myShip.position.copy(pos);
+        scene.add(myShip);
+        pirateShip.visible = false;
+        grappleLine.visible = false;
+        for (const pirate of S.pirates) scene.remove(pirate.fig);
+        S.pirates = [];
+        S.raidWaves.shift();
+        S.phase = 'free';
+        S.mode = 'helm';
+        S.aboard = 'own';
+        S.heading = -myShip.rotation.y;
+        patch({
+          phase: 'free', mode: 'helm', aboard: 'own', pirate: null,
+          shipClass: 'transport', hull: S.hull, shipName: stolenName,
+          piratesLeft: 0, canSteal: false,
+          message: `${stolenName} is YOURS now — red sails and all. Cargo aboard pays double delivered to ${S.cargoDest ? argonCityByKey(S.cargoDest).name : 'port'}. Sail her free, dock to collect.`,
+        });
+        return;
+      }
+      // Hauler: helm unguarded.
+      const idx = Number(String(S.aboard).split(':')[1]);
+      const npc = npcs[idx];
+      const stolenName = npc ? npc.spec.name : 'Hauler';
+      S.shipClass = 'transport';
+      S.shipName = stolenName;
+      S.hull = SHIP_CLASSES.transport.hull;
+      const pos = npc ? npc.fig.position.clone() : S.playerPos.clone();
+      scene.remove(myShip);
+      myShip = shipFigure(loader, npc ? npc.spec.accent : '#fbbf24', { shipClass: 'transport' });
+      myShip.position.copy(pos);
+      scene.add(myShip);
+      if (npc) { npc.sunkUntil = performance.now() / 1000 + 20; npc.t = 0; npc.dir = 1; npc.hull = NPC_HULL; }
+      S.phase = 'free';
+      S.mode = 'helm';
+      S.aboard = 'own';
+      S.heading = -myShip.rotation.y;
+      patch({
+        phase: 'free', mode: 'helm', aboard: 'own', shipClass: 'transport',
+        hull: S.hull, shipName: stolenName, canSteal: false,
+        message: `You took ${stolenName} right off her route — she is yours. Her owners will send another hull down the lane soon enough.`,
+      });
+    };
+
+    S.setMove = (x, y) => { S.moveInput = { x, y }; };
+    S.jump = () => {
+      if (S.mode === 'foot' && S.grounded) { S.vy = 15; S.grounded = false; }
+    };
+    S.toggleView = () => {
+      S.viewMode = S.viewMode === 'first' ? 'third' : 'first';
+      patch({ viewMode: S.viewMode });
+    };
+    S.onGrappleEvent = (type) => {
+      if (String(type).endsWith('grapple-fire')) S.grappleShip();
     };
 
     // The vehicle gun. Smaller ships only, ammunition unlimited.
     S.fire = () => {
       if (S.shipClass !== 'gunship') {
-        patch({ message: 'The big transport carries cargo, not a gun. Swap to the gunship at a dock for the vehicle gun.' });
+        patch({ message: 'The big transport carries cargo, not a gun. Your sword is the weapon on deck; swap to the gunship at a dock for the vehicle gun.' });
         return;
       }
       const now = performance.now();
@@ -744,11 +1166,9 @@ export default function ArgonPage() {
     const onMove = (e) => {
       if (!dragging) return;
       const dx = e.clientX - dragging.x;
-      if (S.phase === 'free') {
-        S.heading += dx * 0.006;
-      } else {
-        S.yaw -= dx * 0.005;
-      }
+      // Swipe to look, camera stays where you put it (universal
+      // camera law) — steering is the joystick at the helm.
+      S.yaw -= dx * 0.005;
       S.pitch = Math.min(1.2, Math.max(0.12, S.pitch + (e.clientY - dragging.y) * 0.004));
       dragging = { x: e.clientX, y: e.clientY };
     };
@@ -756,11 +1176,17 @@ export default function ArgonPage() {
     renderer.domElement.addEventListener('pointerdown', onDown);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    const keys = {};
     const onKey = (e) => {
-      if (e.key === 'a' || e.key === 'ArrowLeft') S.heading -= 0.12;
-      if (e.key === 'd' || e.key === 'ArrowRight') S.heading += 0.12;
-      if (e.key === ' ') { e.preventDefault(); S.fire(); }
+      keys[e.key.toLowerCase()] = true;
+      if (e.key === ' ') { e.preventDefault(); if (S.mode === 'foot') S.jump(); }
+      if (e.key.toLowerCase() === 'f') S.attack();
+      if (e.key.toLowerCase() === 'g') S.grappleShip();
+      if (e.key.toLowerCase() === 'e') S.toggleHelm();
+      if (e.key.toLowerCase() === 'q') S.parry();
     };
+    const onKeyUp = (e) => { keys[e.key.toLowerCase()] = false; };
+    window.addEventListener('keyup', onKeyUp);
     window.addEventListener('keydown', onKey);
 
     const clock = new THREE.Clock();
@@ -809,6 +1235,7 @@ export default function ArgonPage() {
       for (const [id, peer] of peers) {
         if (Date.now() - peer.seenAt > 12000) {
           scene.remove(peer.fig);
+          if (peer.avatar) scene.remove(peer.avatar);
           peers.delete(id);
           patch({ peers: peers.size });
           continue;
@@ -816,6 +1243,16 @@ export default function ArgonPage() {
         const target = new THREE.Vector3(peer.state.x, peer.state.y, peer.state.z);
         peer.fig.position.lerp(target, Math.min(1, dt * 5));
         peer.fig.rotation.y = peer.state.rotY || 0;
+        if (peer.avatar && Number.isFinite(peer.state.px)) {
+          peer.avatar.position.lerp(
+            new THREE.Vector3(peer.state.px, peer.state.py, peer.state.pz),
+            Math.min(1, dt * 8),
+          );
+          peer.avatar.rotation.y = -(peer.state.pyaw || 0) + Math.PI / 2;
+          if (peer.bar && Number.isFinite(peer.state.hp)) {
+            peer.bar.userData.draw(peer.state.hp, FIGHT_LAW.playerHealth);
+          }
+        }
       }
 
       // Projectiles: only my shots resolve hits on my screen;
@@ -898,35 +1335,254 @@ export default function ArgonPage() {
           });
         }
       } else if (S.phase === 'raid') {
-        myShip.position.y += Math.sin(time * 1.4) * 0.05;
         const side = new THREE.Vector3(Math.sin(myShip.rotation.y), 0, Math.cos(myShip.rotation.y));
         pirateShip.position.copy(myShip.position).addScaledVector(side, 78);
         pirateShip.position.y = myShip.position.y + Math.sin(time * 1.7) * 2;
         pirateShip.rotation.y = myShip.rotation.y;
         pirateShip.rotation.z = Math.sin(time * 1.3) * 0.05;
         const pts = grappleGeo.attributes.position;
-        pts.setXYZ(0, myShip.position.x, myShip.position.y + 36, myShip.position.z);
+        pts.setXYZ(0, S.playerPos.x, S.playerPos.y + 6, S.playerPos.z);
         pts.setXYZ(1, pirateShip.position.x, pirateShip.position.y + 36, pirateShip.position.z);
         pts.needsUpdate = true;
-        crewGroup.children.forEach((fig, i) => {
-          fig.position.y = 5 + Math.abs(Math.sin(time * 5 + i * 1.7)) * (S.swing > 0 ? 1.6 : 0.5);
-          fig.rotation.y = Math.PI / 2 + Math.sin(time * 3 + i) * 0.4;
-        });
-        S.swing = Math.max(0, S.swing - dt * 1.6);
       } else if (S.phase === 'free') {
-        const speed = SHIP_CLASSES.gunship.speedMps * speedFactor;
+        // Helm free-sail, any ship: joystick X steers, Y drives.
+        if (S.mode === 'helm') {
+          S.heading += (S.moveInput.x || 0) * dt * 0.55;
+          S.helmThrottle = Math.max(-0.35, Math.min(1, S.moveInput.y || 0));
+        }
+        const speed = SHIP_CLASSES[S.shipClass].speedMps * speedFactor * (S.mode === 'helm' ? S.helmThrottle : 0);
         myShip.position.x += Math.cos(S.heading) * speed * dt;
         myShip.position.z += Math.sin(S.heading) * speed * dt;
-        myShip.position.y = 26 + Math.sin(time * 1.5) * 2.5;
+        myShip.position.y += ((26 + Math.sin(time * 1.5) * 2.5) - myShip.position.y) * Math.min(1, dt * 1.5);
         S.drift.multiplyScalar(Math.max(0, 1 - dt * 0.2));
         myShip.position.addScaledVector(S.drift, dt * 0.4);
         myShip.rotation.y = -S.heading;
         myShip.rotation.z = Math.sin(time * 1.6) * 0.06;
-        S.yaw = S.heading + Math.PI;
-      } else {
+      } else if (S.phase === 'docked') {
         myShip.position.y = 8 + Math.sin(time * 1.2) * 1.6;
-        myShip.rotation.y += dt * 0.04;
         S.heading = -myShip.rotation.y;
+      }
+
+      // --- On foot: free roam land + decks, carried by your ship --
+      const shipDelta = myShip.position.clone().sub(S.lastShipPos);
+      S.lastShipPos.copy(myShip.position);
+      if (S.mode === 'helm') {
+        S.playerPos.copy(myShip.position);
+        S.playerPos.y = myShip.position.y + deckYOf(S.shipClass);
+        S.playerYaw = S.heading;
+        S.aboard = 'own';
+      } else if (S.grappleAnim) {
+        const g = S.grappleAnim;
+        g.t += dt / 0.85;
+        const t = Math.min(1, g.t);
+        S.playerPos.lerpVectors(g.from, g.to, t);
+        S.playerPos.y += Math.sin(t * Math.PI) * 16;
+        const pts = grappleGeo.attributes.position;
+        pts.setXYZ(0, S.playerPos.x, S.playerPos.y + 6, S.playerPos.z);
+        pts.setXYZ(1, g.to.x, g.to.y + 22, g.to.z);
+        pts.needsUpdate = true;
+        if (t >= 1) {
+          S.aboard = g.kind === 'hauler' ? `hauler:${g.index}`
+            : g.kind === 'peer' ? 'peer' : g.kind;
+          S.deck = S.aboard === 'pirate' ? 'theirs' : 'own';
+          if (S.aboard === 'pirate') S.payMultiplier = 2;
+          S.vy = 0; S.grounded = true;
+          patch({
+            aboard: S.aboard, deck: S.deck,
+            canSteal: canStealShip({ aboard: true, kind: g.kind, pirates: S.pirates }).ok,
+            message: g.kind === 'pirate'
+              ? `On their deck — double cargo pay, and clear the crew to STEAL ${g.name}. Mind the rail.`
+              : g.kind === 'hauler'
+                ? `Aboard ${g.name}. Her helm is unguarded — STEAL her from the REALM orb, or grapple back.`
+                : g.kind === 'peer'
+                  ? `Aboard ${g.name}'s ship. Sword work is live — ATTACK cuts, PARRY guards.`
+                  : 'Back on your own deck.',
+          });
+          S.grappleAnim = null;
+          if (S.phase !== 'raid') grappleLine.visible = false;
+        }
+      } else {
+        // Carried by the deck under you.
+        if (S.aboard === 'own') S.playerPos.add(shipDelta);
+        if (S.aboard === 'pirate' && pirateShip.visible) {
+          S.playerPos.add(pirateShip.position.clone().sub(S.aboardShipPos));
+        }
+        if (String(S.aboard).startsWith('hauler')) {
+          const npc = npcs[Number(String(S.aboard).split(':')[1])];
+          if (npc) S.playerPos.add(npc.fig.position.clone().sub(S.aboardShipPos));
+        }
+        const kx = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0);
+        const ky = (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0);
+        const ix = (S.moveInput.x || 0) + kx;
+        const iy = (S.moveInput.y || 0) + ky;
+        const mag = Math.min(1, Math.hypot(ix, iy));
+        if (mag > 0.08) {
+          // Camera-relative, true directions: joystick up walks
+          // away from camera, right walks right of view.
+          const fwd = { x: -Math.cos(S.yaw), z: -Math.sin(S.yaw) };
+          const right = { x: -fwd.z, z: fwd.x };
+          let mx = fwd.x * iy + right.x * ix;
+          let mz = fwd.z * iy + right.z * ix;
+          const ml = Math.hypot(mx, mz) || 1;
+          mx /= ml; mz /= ml;
+          const sprint = mag > 0.92 ? 1.9 : 1;
+          const speed = 15 * (S.skills.moveSpeedMult || 1) * sprint * mag;
+          S.playerPos.x += mx * speed * dt;
+          S.playerPos.z += mz * speed * dt;
+          S.playerYaw = Math.atan2(mz, mx);
+          S.walkPhase += dt * speed * 0.55;
+        }
+        // Ground: deck you stand on, else land, else the sea.
+        let groundY = 0;
+        let onDeck = null;
+        const deckCheck = (kind, pos, shipClass) => {
+          const d = Math.hypot(S.playerPos.x - pos.x, S.playerPos.z - pos.z);
+          if (d < deckRadiusOf(shipClass)) {
+            const y = pos.y + deckYOf(shipClass);
+            if (S.playerPos.y >= y - 6 && y > groundY) { groundY = y; onDeck = kind; }
+          }
+        };
+        deckCheck('own', myShip.position, S.shipClass);
+        if (pirateShip.visible) deckCheck('pirate', pirateShip.position, 'transport');
+        npcs.forEach((npc, i) => { if (npc.fig.visible) deckCheck(`hauler:${i}`, npc.fig.position, 'transport'); });
+        for (const peer of peers.values()) deckCheck('peer', peer.fig.position, peer.state.shipClass || 'transport');
+        const overLand = Math.hypot(S.playerPos.x, S.playerPos.z) < 2940;
+        if (!onDeck && !overLand) groundY = -2.5;
+        S.vy -= 34 * dt;
+        S.playerPos.y += S.vy * dt;
+        if (S.playerPos.y <= groundY) {
+          S.playerPos.y = groundY;
+          S.vy = 0;
+          S.grounded = true;
+          const nextAboard = onDeck || 'land';
+          if (nextAboard !== S.aboard) {
+            S.aboard = nextAboard;
+            patch({ aboard: nextAboard });
+          }
+        } else {
+          S.grounded = false;
+        }
+        if (S.playerPos.y < -1.5 && !overLand && !onDeck) {
+          fallOverboard('Into the sea you went');
+        }
+      }
+      if (pirateShip.visible) S.aboardShipPos.copy(
+        String(S.aboard).startsWith('hauler')
+          ? (npcs[Number(String(S.aboard).split(':')[1])]?.fig.position || pirateShip.position)
+          : pirateShip.position,
+      );
+      else if (String(S.aboard).startsWith('hauler')) {
+        const npc = npcs[Number(String(S.aboard).split(':')[1])];
+        if (npc) S.aboardShipPos.copy(npc.fig.position);
+      }
+
+      // --- Pirates: individual health, converge, cut on tempo ---
+      for (const pirate of S.pirates) {
+        if (!pirate.alive) continue;
+        const anchor = pirate.boarded ? myShip.position : pirateShip.position;
+        const home = anchor.clone().add(pirate.local);
+        home.y = anchor.y + deckYOf('transport');
+        // Cross to the player's ship if the player stays home;
+        // converge on the player wherever the fight is.
+        const toPlayer = S.playerPos.clone().sub(pirate.fig.position);
+        const distP = Math.hypot(toPlayer.x, toPlayer.z);
+        if (!pirate.boarded && S.aboard === 'own' && S.phase === 'raid') {
+          pirate.crossT += dt;
+          if (pirate.crossT > 3 + pirate.slot * 1.5) pirate.boarded = true;
+        }
+        if (S.aboard === 'pirate') pirate.boarded = false;
+        const prof = pirate.prof;
+        const pace = prof.temperament ? prof.temperament.pace : 0.5;
+        const speed = 7 + pace * 6;
+        let target = home;
+        if (distP < 90 && Math.abs(S.playerPos.y - pirate.fig.position.y) < 22) {
+          target = S.playerPos.clone();
+          target.y = pirate.fig.position.y;
+        }
+        const toT = target.clone().sub(pirate.fig.position);
+        const distT = Math.hypot(toT.x, toT.z);
+        if (distT > 5.2) {
+          pirate.fig.position.x += (toT.x / distT) * speed * dt;
+          pirate.fig.position.z += (toT.z / distT) * speed * dt;
+          pirate.fig.rotation.y = -Math.atan2(toT.z, toT.x) + Math.PI / 2;
+        }
+        pirate.fig.position.y += ((anchor.y + deckYOf('transport')) - pirate.fig.position.y) * Math.min(1, dt * 3);
+        // Keep local anchor in step for knockback bookkeeping.
+        pirate.local.set(
+          pirate.fig.position.x - anchor.x, 0, pirate.fig.position.z - anchor.z,
+        );
+        if (distP < 6.4 && nowS > pirate.attackAt && S.mode === 'foot') {
+          pirate.attackAt = nowS + 1.7 - pace * 0.8;
+          pirate.swingAt = nowS;
+          takeSwordHit(characterName(pirate.id), PIRATE_HIT_DAMAGE, prof.signature);
+        }
+        const parts = pirate.fig.userData.parts;
+        if (parts) {
+          const pose = swordPose({
+            move: 'light', step: pirate.slot,
+            ageS: (nowS - pirate.swingAt) / Math.max(0.6, prof.skills.tempoMult),
+          });
+          parts.armR.rotation.z = -0.5 + pose.arm.rz * 0.8;
+          parts.armR.rotation.x = pose.arm.rx;
+          parts.armL.rotation.x = Math.sin(time * 6 + pirate.slot * 2) * 0.5;
+          parts.legL.rotation.x = Math.sin(time * 7 + pirate.slot) * 0.55;
+          parts.legR.rotation.x = -Math.sin(time * 7 + pirate.slot) * 0.55;
+          parts.headPivot.rotation.y = Math.sin(time * 1.3 + pirate.slot) * 0.35;
+        }
+      }
+
+      // --- Player avatar pose: arms swing, head looks, sword
+      // arm steady outside the swing (recoil/swing only). ---
+      playerFig.position.copy(S.playerPos);
+      playerFig.rotation.y = -S.playerYaw + Math.PI / 2;
+      playerFig.visible = S.viewMode !== 'first';
+      {
+        const parts = playerFig.userData.parts;
+        const moving = Math.hypot(S.moveInput.x || 0, S.moveInput.y || 0) > 0.08;
+        const swingAge = nowS - S.swingAt;
+        const pose = swordPose({
+          move: S.swingMove && S.swingMove.ability === 'airborne' ? 'jump' : 'light',
+          step: S.swingMove ? S.swingMove.comboStep : 0,
+          ageS: swingAge / Math.max(0.6, S.skills.tempoMult || 1),
+          guarding: nowS < S.parryUntil,
+        });
+        if (parts) {
+          const gait = moving ? Math.sin(S.walkPhase) : 0;
+          parts.legL.rotation.x = gait * 0.65;
+          parts.legR.rotation.x = -gait * 0.65;
+          parts.armL.rotation.x = -gait * 0.55;
+          // Sword arm: guard anchor, moves ONLY with the swing.
+          parts.armR.rotation.z = -0.5 + pose.arm.rz * 0.85;
+          parts.armR.rotation.x = pose.arm.rx + (moving ? gait * 0.06 : 0);
+          playerFig.rotation.y += pose.bodyYaw * 0.6;
+          // Head looks toward travel / nearest pirate.
+          let lookYaw = 0;
+          let nearest = null; let nd = 1e9;
+          for (const pirate of S.pirates) {
+            if (!pirate.alive) continue;
+            const d = pirate.fig.position.distanceTo(S.playerPos);
+            if (d < nd) { nd = d; nearest = pirate; }
+          }
+          if (nearest && nd < 60) {
+            const want = Math.atan2(
+              nearest.fig.position.z - S.playerPos.z,
+              nearest.fig.position.x - S.playerPos.x,
+            );
+            let diff = want - S.playerYaw;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            lookYaw = Math.max(-0.8, Math.min(0.8, -diff));
+          }
+          parts.headPivot.rotation.y += (lookYaw - parts.headPivot.rotation.y) * Math.min(1, dt * 6);
+          parts.headPivot.rotation.x = S.grounded ? 0 : -0.18;
+        }
+      }
+      // Slow health mend on foot so one raid is not the whole day.
+      if (S.playerHp > 0 && S.playerHp < FIGHT_LAW.playerHealth && S.phase !== 'raid') {
+        S.playerHp = Math.min(FIGHT_LAW.playerHealth, S.playerHp + dt * 2);
+        if (Math.floor(S.playerHp) !== Math.floor(S.playerHp - dt * 2)) {
+          patch({ playerHp: Math.floor(S.playerHp) });
+        }
       }
 
       // Tell the lobby where my ship is, four times a second.
@@ -937,18 +1593,31 @@ export default function ArgonPage() {
           at: S.at, dest: S.dest, hull: S.hull,
           x: myShip.position.x, y: myShip.position.y, z: myShip.position.z,
           rotY: myShip.rotation.y,
+          px: S.playerPos.x, py: S.playerPos.y, pz: S.playerPos.z,
+          pyaw: S.playerYaw, hp: S.playerHp,
+          characterId: S.characterId, styleKey: S.styleKey, mode: S.mode,
         });
       }
 
-      const focus = myShip.position;
-      const camDist = S.phase === 'raid' ? 210
-        : S.shipClass === 'transport' ? 330 : 120;
-      camera.position.set(
-        focus.x + Math.cos(S.yaw) * Math.cos(S.pitch) * camDist,
-        focus.y + Math.sin(S.pitch) * camDist + 22,
-        focus.z + Math.sin(S.yaw) * Math.cos(S.pitch) * camDist,
-      );
-      camera.lookAt(focus.x, focus.y + 18, focus.z);
+      const focus = S.mode === 'foot' ? S.playerPos : myShip.position;
+      const camDist = S.mode === 'foot' ? 46
+        : S.phase === 'raid' ? 210
+        : S.shipClass === 'transport' ? 330 : 130;
+      if (S.viewMode === 'first' && S.mode === 'foot') {
+        camera.position.set(S.playerPos.x, S.playerPos.y + 5.6, S.playerPos.z);
+        camera.lookAt(
+          S.playerPos.x - Math.cos(S.yaw) * Math.cos(S.pitch) * 40,
+          S.playerPos.y + 5.6 - Math.sin(S.pitch) * 40,
+          S.playerPos.z - Math.sin(S.yaw) * Math.cos(S.pitch) * 40,
+        );
+      } else {
+        camera.position.set(
+          focus.x + Math.cos(S.yaw) * Math.cos(S.pitch) * camDist,
+          focus.y + Math.sin(S.pitch) * camDist + (S.mode === 'foot' ? 6 : 22),
+          focus.z + Math.sin(S.yaw) * Math.cos(S.pitch) * camDist,
+        );
+        camera.lookAt(focus.x, focus.y + (S.mode === 'foot' ? 5 : 18), focus.z);
+      }
       renderer.render(scene, camera);
     };
     animate();
@@ -965,21 +1634,24 @@ export default function ArgonPage() {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKeyUp);
       if (channel) { try { supabase.removeChannel(channel); } catch {} }
       renderer.dispose();
       mount.removeChild(renderer.domElement);
     };
-  }, [patch, recordCargoPay, recordFall]);
+  }, [patch, recordCargoPay, recordFall, recordKillSouls]);
 
+  // Realm orders live inside the REALM orb (universal controls
+  // law): plain circle orbs, landscape-safe via ControlsCore.
   const orb = (label, onClick, active = false) => (
     <button
       key={label}
       type="button"
       onClick={onClick}
       style={{
-        width: 66, height: 66, borderRadius: '50%', border: '2px solid rgba(251,191,36,0.85)',
+        width: 56, height: 56, borderRadius: '50%', border: '2px solid rgba(251,191,36,0.85)',
         background: active ? 'rgba(251,191,36,0.9)' : 'rgba(8,12,28,0.82)',
-        color: active ? '#1a1205' : '#fde68a', fontWeight: 800, fontSize: 11,
+        color: active ? '#1a1205' : '#fde68a', fontWeight: 800, fontSize: 10,
         letterSpacing: 0.5, cursor: 'pointer', flex: '0 0 auto',
       }}
     >
@@ -988,61 +1660,75 @@ export default function ArgonPage() {
   );
 
   const spec = SHIP_CLASSES[hud.shipClass];
+  const aboardLabel = hud.mode === 'helm' ? 'At the helm'
+    : hud.aboard === 'land' ? 'On land'
+    : hud.aboard === 'own' ? 'Your deck'
+    : hud.aboard === 'pirate' ? 'Their deck'
+    : String(hud.aboard).startsWith('hauler') ? 'Hauler deck' : "Captain's deck";
   return (
     <div style={{ position: 'fixed', inset: 0, background: '#0b1026', overflow: 'hidden' }}>
       <div ref={mountRef} style={{ position: 'absolute', inset: 0 }} />
-      <div className="left-[68px] right-[68px]" style={{
-        position: 'absolute', top: 10, zIndex: 5, textAlign: 'center',
+      <div style={{
+        position: 'absolute', top: 8, left: 84, right: 84, zIndex: 5, textAlign: 'center',
         color: '#fde68a', pointerEvents: 'none',
       }}>
-        <div style={{ fontWeight: 900, letterSpacing: 4, fontSize: 22 }}>ARGON</div>
-        <div style={{ fontSize: 13, color: '#e2e8f0', maxWidth: 680, margin: '2px auto' }}>{hud.message}</div>
-        <div style={{ fontSize: 13, fontWeight: 700 }}>
-          {spec.name} · Hull {hud.hull}
+        <div style={{ fontWeight: 900, letterSpacing: 4, fontSize: 20 }}>ARGON</div>
+        <div style={{ fontSize: 12.5, color: '#e2e8f0', maxWidth: 640, margin: '2px auto' }}>{hud.message}</div>
+        <div style={{ fontSize: 12.5, fontWeight: 700 }}>
+          ♥ {Math.floor(hud.playerHp)} · {hud.styleName} · {aboardLabel}
+          {' · '}{hud.shipName} ({spec.name}) Hull {hud.hull}
           {' · '}{argonCityByKey(hud.at).name} → {argonCityByKey(hud.dest).name}
           {hud.phase === 'sailing' && hud.eta > 0 && ` · ${Math.floor(hud.eta / 60)}m ${hud.eta % 60}s out`}
           {' · '}{soulDebtLine(hud.souls)}
-          {hud.shipClass === 'gunship' && ' · Gun ready, ammo unlimited'}
-          {hud.phase === 'raid' && ` · You ${hud.playerHp} · Pirates ${hud.pirateHp} · ${hud.deck === 'own' ? 'Your deck' : 'Their deck'}`}
+          {hud.shipClass === 'gunship' && hud.mode === 'helm' && ' · Gun ready, ammo unlimited'}
+          {hud.phase === 'raid' && ` · Pirates standing ${hud.piratesLeft} (health ${hud.pirateHp})`}
         </div>
-        <div style={{ fontSize: 12, color: '#93c5fd' }}>
+        <div style={{ fontSize: 11.5, color: '#93c5fd' }}>
           {hud.lobby}{hud.peers > 0 ? ` · ${hud.peers} other captain${hud.peers === 1 ? '' : 's'} in Argon` : ''}
         </div>
       </div>
-      {hud.showInfo && (
-        <div style={{
-          position: 'absolute', top: 118, left: '50%', transform: 'translateX(-50%)',
-          zIndex: 6, maxWidth: 580, width: 'calc(100% - 150px)', maxHeight: '52vh', overflowY: 'auto',
-          background: 'rgba(8,12,28,0.92)', border: '1px solid rgba(251,191,36,0.6)',
-          borderRadius: 16, padding: 16, color: '#e2e8f0', fontSize: 14, lineHeight: 1.55,
-        }}>
-          <strong style={{ color: '#fde68a' }}>Argon — one world, every city, long crossings.</strong>{' '}
-          New York, Paris, London, Moscow, Babel, Mega City, Truman, Hawkins and Atlantis
-          stand on one wide landmass, blended by the lands between them, creatures roaming
-          those lands. Transport ships are the big ones: cargo city to city on crossings
-          that take minutes, and space-pirate crews of familiar faces raid you on the way —
-          sometimes more than once. Fight on your deck, or grapple over to theirs for double
-          pay. The smaller gunships carry a vehicle gun with unlimited ship ammunition and
-          free-sail the open lobby: shoot haulers, shoot other captains, slow their routes
-          and knock them off line. Anyone can mess around in here. Fall, or get sunk, and
-          you wake back where you were, 10 souls lighter. No souls left? You owe Olympus —
-          the ledger goes negative, funny and friendly, costing nothing real.
-        </div>
-      )}
-      <div className="flex flex-wrap items-center gap-2" style={{
-        position: 'absolute', bottom: 14, left: 0, right: 0, zIndex: 5,
-        display: 'flex', justifyContent: 'center', padding: '0 76px',
-      }}>
+      <ControlsCore
+        world="argon"
+        accent="#fbbf24"
+        fireLabel="ATTACK"
+        onMove={(x, y) => stateRef.current?.setMove(x, y)}
+        onJump={() => stateRef.current?.jump()}
+        onFire={() => stateRef.current?.attack()}
+        onGrapple={(type) => stateRef.current?.onGrappleEvent(type)}
+        onCharacterPick={(id) => stateRef.current?.setCharacter(id)}
+        viewMode={hud.viewMode}
+        onToggleView={() => stateRef.current?.toggleView()}
+        hint="Joystick walks / sails at helm · ATTACK sword (gun at gunship helm) · GRAPPLE onto another ship · REALM orb holds ship orders"
+        infoTitle="ARGON"
+        info={(
+          <p style={{ margin: '8px 0 0' }}>
+            One world, every city, long crossings — and you move around it like any
+            other world. Walk the land and the decks, board your ship, take the HELM
+            and free-sail, or set a cargo course in the REALM orb: crossings take
+            minutes and space-pirate crews raid you on the way, sometimes more than
+            once. Every pirate carries a health bar and can be killed for souls.
+            GRAPPLE throws you onto another ship inside 200 m — pirate, hauler, or
+            another captain. Clear a pirate crew and STEAL her (double cargo pay);
+            a hauler&apos;s helm is unguarded. Sword play runs three styles — Rapier
+            Duelist, Saber Flow, Cutlass Boarding — and your picked character brings
+            their own style and signature; STYLE in the REALM orb cycles them,
+            PARRY opens the counter. Gunships carry a vehicle gun with unlimited
+            ship ammunition. Fall, get sunk, or get run through and you wake back
+            where you were, 10 souls lighter. No souls left? You owe Olympus — the
+            ledger goes negative, funny and friendly, costing nothing real.
+          </p>
+        )}
+      >
+        {orb(hud.mode === 'helm' ? 'DECK' : 'HELM', () => stateRef.current?.toggleHelm(), hud.mode === 'helm')}
+        {orb('STEAL', () => stateRef.current?.steal(), hud.canSteal)}
+        {orb('STYLE', () => stateRef.current?.cycleStyle())}
+        {orb('PARRY', () => stateRef.current?.parry())}
         {orb('SHIP', () => stateRef.current?.toggleShip(), hud.shipClass === 'gunship')}
         {orb('CITY', () => stateRef.current?.cycleDest())}
         {orb(hud.phase === 'free' ? 'DOCK' : 'SAIL',
           () => (hud.phase === 'free' ? stateRef.current?.dock() : stateRef.current?.sail()),
           hud.phase === 'sailing' || hud.phase === 'free')}
-        {orb('FIRE', () => stateRef.current?.fire(), hud.shipClass === 'gunship')}
-        {orb('FIGHT', () => stateRef.current?.fight(), hud.phase === 'raid')}
-        {orb('GRAPPLE', () => stateRef.current?.grapple(), hud.deck === 'theirs')}
-        {orb('INFO', () => patch({ showInfo: !hud.showInfo }))}
-      </div>
+      </ControlsCore>
     </div>
   );
 }
