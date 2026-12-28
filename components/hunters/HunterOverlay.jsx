@@ -226,8 +226,13 @@ export default function HunterOverlay() {
           if (Date.now() <= dodgeUntilRef.current) {
             setMessage('You dodged the frost breath!');
           } else {
+            // Heat-system death (hunter dragon): explicitly
+            // tagged so the PvP 400 m respawn can never claim
+            // this kill — the Land of the Dead travel below
+            // stays exactly as it was.
             const verdict = damagePlayer(ICE_DRAGON_STRIKE_DAMAGE, {
               weaponClass: 'frost-breath', realm: pathnameRef.current,
+              sourceKind: 'ice-dragon',
             });
             setFrost((f) => f + 1);
             if (verdict.dead) {

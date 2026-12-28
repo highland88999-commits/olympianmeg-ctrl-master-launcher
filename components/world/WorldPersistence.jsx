@@ -58,6 +58,13 @@ export function useWorldPersistence(adapter, deps) {
       base: () => latest().base,
       getPose: () => latest().getPose(),
       setPose: (pose, meta) => latest().setPose(pose, meta),
+      // Optional safe-ground hooks for the PvP 400 m respawn
+      // (Dec 28): a world may say where its ground is / what
+      // counts as safe landing; absent = ring point stands.
+      groundYAt: (x, z) => (typeof latest().groundYAt === 'function'
+        ? latest().groundYAt(x, z) : null),
+      isSafeGround: (x, z) => (typeof latest().isSafeGround === 'function'
+        ? latest().isSafeGround(x, z) : true),
       getExtra: () => (
         typeof latest().getExtra === 'function' ? latest().getExtra() : undefined
       ),
