@@ -50,6 +50,9 @@ import {
   FLOOR_DROP_STORAGE_KEY,
   clearDropOrigin,
   createFloorDropState,
+  createPortalEntryGuard,
+  isInReturnPortalTrigger,
+  portalEntryGuardShouldFire,
   dropDestination,
   fallDistanceAtTime,
   floorDropDiscForSide,
@@ -287,17 +290,23 @@ export function useLandOfTheDeadReturn() {
  */
 export function LandOfTheDeadReturn({ anchor, position, quaternion, playerRef, onReturn }) {
   const pos = position || anchor || { x: 0, y: 0, z: 148 };
-  const returnedRef = useRef(false);
+  // Arm-on-exit (Dec 28, 2026 footage): arriving/restoring inside
+  // the trigger — the saved pose from leaving through this very
+  // portal — must never fire the return. Only a genuine walk-in
+  // (seen outside first, then entering) carries the user back;
+  // tapping the portal / the return orb still works at once.
+  const entryGuardRef = useRef(createPortalEntryGuard());
   const ringRef = useRef(null);
 
   useFrame((state) => {
     if (ringRef.current) {
       ringRef.current.rotation.z = state.clock.elapsedTime * 0.4;
     }
-    if (playerRef && !returnedRef.current && onReturn) {
+    if (playerRef && onReturn) {
       const p = playerRef.current;
-      if (p && Math.hypot(p.x - pos.x, p.z - pos.z) < FLOOR_DROP_RETURN_RADIUS + 0.8) {
-        returnedRef.current = true;
+      const inside = !!(p && isInReturnPortalTrigger(p.x, p.z, pos));
+      if (portalEntryGuardShouldFire(
+        entryGuardRef.current, inside, state.clock.elapsedTime * 1000)) {
         onReturn();
       }
     }

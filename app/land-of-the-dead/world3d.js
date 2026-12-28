@@ -71,6 +71,11 @@ import {
   WISP_COLORS,
 } from '@/lib/land-of-the-dead/world';
 import { LandOfTheDeadReturn } from '@/components/world/FloorDrop';
+import {
+  createPortalEntryGuard,
+  isInReturnPortalTrigger,
+  portalEntryGuardShouldFire,
+} from '@/lib/world/floor-drop';
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { useSceneContextGuard } from '@/components/SceneContextGuard';
 import RealmSkyDome from '@/components/RealmSkyDome';
@@ -439,15 +444,29 @@ function LandOfTheDeadRig({ moveRef, jumpRef, hudRef, onRegion, playerRef, poseR
       x: player.current.x, y: player.current.y, z: player.current.z,
       yaw: yawTarget.current, pitch: pitchTarget.current,
     }),
-    setPose: (pose) => {
-      player.current.x = pose.x;
-      player.current.z = pose.z;
-      player.current.y = Math.max(0, pose.y || 0);
+    setPose: (pose, meta) => {
+      // ENTRY NEVER KICKS HOME (Dec 28, 2026 footage): leaving
+      // through the return (or Hell) portal saves the pose ON that
+      // portal, so restoring it verbatim drops the walker inside
+      // its trigger. A restore landing inside either portal
+      // trigger starts at the Arrival Field spawn instead — the
+      // fields load in place, every time. (The portals' own
+      // arm-on-exit guards are the second lock; BASE return,
+      // source 'base', is untouched.)
+      const restoreOnPortal = meta && meta.source === 'restore'
+        && (isInReturnPortalTrigger(pose.x, pose.z, RETURN_PORTAL_POS)
+          || isInHellPortal(pose.x, pose.z));
+      const at = restoreOnPortal
+        ? { x: SPAWN.x, y: 0, z: SPAWN.z, yaw: 0, pitch: 0.05 }
+        : pose;
+      player.current.x = at.x;
+      player.current.z = at.z;
+      player.current.y = Math.max(0, at.y || 0);
       player.current.vy = 0;
       player.current.grounded = player.current.y <= 0.01;
-      yaw.current = pose.yaw; yawTarget.current = pose.yaw;
-      pitch.current = pose.pitch; pitchTarget.current = pose.pitch;
-      if (playerRef) playerRef.current = { x: pose.x, z: pose.z };
+      yaw.current = at.yaw; yawTarget.current = at.yaw;
+      pitch.current = at.pitch; pitchTarget.current = at.pitch;
+      if (playerRef) playerRef.current = { x: at.x, z: at.z };
     },
   });
 
@@ -604,7 +623,10 @@ function ReturnPortal({ onReturn, playerRef }) {
 // The floor-drop return portal (0,-10) is untouched; Hell's own
 // pit portal to the skyscraper is untouched.
 function HellPortal({ playerRef, onHellPortal }) {
-  const firedRef = useRef(false);
+  // Same arm-on-exit law as the return portal (Dec 28, 2026):
+  // restoring a saved pose inside this trigger must not kick the
+  // walker to Hell on entry — only a genuine walk-in fires.
+  const entryGuardRef = useRef(createPortalEntryGuard());
   const wrapTex = useMemo(() => {
     try {
       const t = new THREE.TextureLoader().load('/textures/worlds-creatures-dark/anti-life-hero.jpg');
@@ -613,15 +635,14 @@ function HellPortal({ playerRef, onHellPortal }) {
       return t;
     } catch { return null; }
   }, []);
-  useFrame(() => {
+  useFrame((state) => {
     const p = playerRef && playerRef.current;
     if (!p) return;
     const inside = isInHellPortal(p.x, p.z);
-    if (inside && !firedRef.current) {
-      firedRef.current = true;
-      if (onHellPortal) onHellPortal();
-    } else if (!inside) {
-      firedRef.current = false;
+    if (portalEntryGuardShouldFire(
+        entryGuardRef.current, inside, state.clock.elapsedTime * 1000)
+        && onHellPortal) {
+      onHellPortal();
     }
   });
   return (
