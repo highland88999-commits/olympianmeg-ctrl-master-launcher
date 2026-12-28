@@ -4,9 +4,14 @@ import CharacterDroneSwarm from '@/components/drones/CharacterDroneSwarm'; // dr
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { EffectComposer, Bloom } from '@react-three/postprocessing';
-import { Html, useVideoTexture } from '@react-three/drei';
+import { Html, Sparkles, useVideoTexture } from '@react-three/drei';
 
 import Exterior, { SKY_DROP_PORTAL } from './Exterior';
+import SignText from './SignText';
+import {
+    TOWER_DROP_PORTAL, TOWER_DROP_LANDING, TOWER_DOOR_PORTAL,
+    dropPortalOnFloor, insidePortal, createPortalTrigger, stepPortalTrigger,
+} from '@/lib/skyscraper/tower-drop-portal';
 import Elevator from './Elevator';
 import AdPanel from './AdPanel';
 import FloorLoader from './FloorLoader';
@@ -507,6 +512,64 @@ function showWeaponVariant(group, weaponClass) {
     group.children.forEach((child) => { child.visible = child.name === want; });
 }
 
+// DROP PORTAL (Merlin Dec 28 2026): right side of every
+// tower hall — step on the ring or tap it to drop to the
+// main (city) floor. Wrapped in the Omega hero + lightning-
+// orbs graphics, mirrored on every edge, emissive glow.
+// Position/label/wraps come from lib/skyscraper/tower-drop-
+// portal so the visual and the walk trigger can never drift.
+function TowerDropPortal({ onDrop }) {
+    const mats = useMemo(() => {
+        const make = (path, repeat, emissiveIntensity, opacity = 1) => {
+            const tex = new THREE.TextureLoader().load(path);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.wrapS = THREE.MirroredRepeatWrapping;
+            tex.wrapT = THREE.MirroredRepeatWrapping;
+            tex.repeat.set(repeat, repeat);
+            return new THREE.MeshStandardMaterial({
+                map: tex, emissive: '#ffffff', emissiveMap: tex,
+                emissiveIntensity, roughness: 0.35, metalness: 0.2,
+                transparent: opacity < 1, opacity, side: THREE.DoubleSide,
+            });
+        };
+        return {
+            body: make(TOWER_DROP_PORTAL.wrap, 2, 1.25),
+            disc: make(TOWER_DROP_PORTAL.wrapAlt, 2, 1.15, 0.92),
+            membrane: make(TOWER_DROP_PORTAL.wrap, 3, 1.4, 0.55),
+        };
+    }, []);
+    const tap = (e) => { e.stopPropagation(); if (onDrop) onDrop(); };
+    return (
+        <group position={[TOWER_DROP_PORTAL.x, 0, TOWER_DROP_PORTAL.z]}>
+            {/* floor disc + ring: the step-on drop */}
+            <mesh name="PORTAL_TowerDrop" rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.06, 0]}
+                material={mats.disc} onPointerDown={tap} dispose={null}>
+                <circleGeometry args={[TOWER_DROP_PORTAL.r, 48]} />
+            </mesh>
+            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.09, 0]}
+                material={mats.body} onPointerDown={tap} dispose={null}>
+                <ringGeometry args={[TOWER_DROP_PORTAL.r, TOWER_DROP_PORTAL.r + 0.4, 48]} />
+            </mesh>
+            {/* standing wrapped ring + membrane facing the hall
+                centre / spawn, so it reads from the door */}
+            <mesh name="PORTAL_TowerDrop" position={[0, 3.4, 0]} rotation={[0, Math.PI / 2, 0]}
+                material={mats.membrane} onPointerDown={tap} dispose={null}>
+                <circleGeometry args={[3.0, 48]} />
+            </mesh>
+            <mesh position={[0, 3.4, 0]} rotation={[0, Math.PI / 2, 0]}
+                material={mats.body} onPointerDown={tap} dispose={null}>
+                <torusGeometry args={[3.2, 0.18, 12, 56]} />
+            </mesh>
+            <Sparkles count={60} scale={[7, 8, 7]} position={[0, 3, 0]}
+                size={4} color={TOWER_DROP_PORTAL.accent} speed={2} />
+            <SignText billboard position={[0, 7.7, 0]} fontSize={0.8} maxWidth={11}
+                color={TOWER_DROP_PORTAL.accent} onPointerDown={tap}>
+                {TOWER_DROP_PORTAL.label}
+            </SignText>
+        </group>
+    );
+}
+
 export default function NexusEngine({
     currentFloor, setCurrentFloor, animState, setAnimState, controlMode, isMobile,
     hasEntered, isMapOpen, setIsMapOpen, isFreeRoam, isGhostMode, setActivePlot,
@@ -611,6 +674,40 @@ export default function NexusEngine({
     // recentered on foot), ADS blend, body-opacity throttle.
     const camTargetRef = useRef(createCameraState());
     const camCurrentRef = useRef(createCameraState());
+    // Drop + door portal walk triggers (Merlin Dec 28 2026):
+    // arm-on-exit, so a spawn/restore/landing inside a ring
+    // never auto-fires (lib/skyscraper/tower-drop-portal).
+    const dropTriggerRef = useRef(createPortalTrigger());
+    const doorTriggerRef = useRef(createPortalTrigger());
+    // DROP to the main floor: teleport to the city floor
+    // below the right-side ring, facing the tower front —
+    // never a fall, no damage, clear of the door ring.
+    const dropToMainFloor = () => {
+        dropTriggerRef.current = createPortalTrigger();
+        doorTriggerRef.current = createPortalTrigger();
+        playerPos.current.set(TOWER_DROP_LANDING.player[0], TOWER_DROP_LANDING.player[1], TOWER_DROP_LANDING.player[2]);
+        headingRef.current = TOWER_DROP_LANDING.yaw;
+        targetEuler.current.set(0, TOWER_DROP_LANDING.yaw, 0, 'YXZ');
+        currentEuler.current.set(0, TOWER_DROP_LANDING.yaw, 0, 'YXZ');
+        camTargetRef.current = seedCameraLook(camTargetRef.current, TOWER_DROP_LANDING.yaw, 0);
+        camCurrentRef.current = seedCameraLook(camCurrentRef.current, TOWER_DROP_LANDING.yaw, 0);
+        walkVelRef.current.x = 0; walkVelRef.current.z = 0;
+        setCurrentFloor(0);
+    };
+    // DOOR portal re-entry: just inside the door facing the
+    // elevator (TOWER_SPAWN), wherever the tap came from.
+    const enterTower = () => {
+        dropTriggerRef.current = createPortalTrigger();
+        doorTriggerRef.current = createPortalTrigger();
+        playerPos.current.set(TOWER_SPAWN.player[0], TOWER_SPAWN.player[1], TOWER_SPAWN.player[2]);
+        headingRef.current = TOWER_SPAWN.yaw;
+        targetEuler.current.set(0, TOWER_SPAWN.yaw, 0, 'YXZ');
+        currentEuler.current.set(0, TOWER_SPAWN.yaw, 0, 'YXZ');
+        camTargetRef.current = seedCameraLook(camTargetRef.current, TOWER_SPAWN.yaw, 0);
+        camCurrentRef.current = seedCameraLook(camCurrentRef.current, TOWER_SPAWN.yaw, 0);
+        walkVelRef.current.x = 0; walkVelRef.current.z = 0;
+        setCurrentFloor(TOWER_SPAWN.floor);
+    };
     const adsBlendRef = useRef(0);
     const aimingRef = useRef(false); aimingRef.current = !!aiming;
     const backpackGroupRef = useRef();
@@ -1982,9 +2079,13 @@ export default function NexusEngine({
                 // enters Floor 1 — entry was tap-only before,
                 // with the ENTER TOWER sign up at cloud level.
                 if (!isGhostMode && playerPos.current.y < -200) {
-                    const aX = playerPos.current.x - 0;
-                    const aZ = playerPos.current.z - (-4.5);
-                    if (aX * aX + aZ * aZ < 16) setCurrentFloor(1);
+                    // Arm-on-exit (Dec 28): a restore/landing
+                    // inside the door ring never auto re-enters;
+                    // exit and step back in, or tap the door.
+                    const doorStep = stepPortalTrigger(doorTriggerRef.current,
+                        insidePortal(TOWER_DOOR_PORTAL, playerPos.current.x, playerPos.current.z));
+                    doorTriggerRef.current = doorStep.state;
+                    if (doorStep.fire) enterTower();
                 }
 
                 // FLOOR-DROP PORTAL (Dec 2, 2026): the ring in the
@@ -2002,7 +2103,17 @@ export default function NexusEngine({
                 // Strict bounds for internal rooms
                 playerPos.current.x = Math.max(-28, Math.min(28, playerPos.current.x));
                 playerPos.current.z = Math.max(-28, Math.min(28, playerPos.current.z));
-                playerPos.current.y = 0; 
+                playerPos.current.y = 0;
+                // DROP PORTAL (Merlin Dec 28 2026): right side
+                // of the hall — step on the ring to drop to
+                // the main floor. Arm-on-exit: spawn/restore
+                // inside the ring never auto-fires.
+                if (!isGhostMode && dropPortalOnFloor(currentFloor)) {
+                    const dropStep = stepPortalTrigger(dropTriggerRef.current,
+                        insidePortal(TOWER_DROP_PORTAL, playerPos.current.x, playerPos.current.z));
+                    dropTriggerRef.current = dropStep.state;
+                    if (dropStep.fire) dropToMainFloor();
+                }
             }
 
             // Grapple pull/perch overrides the ground lerp above
@@ -2619,7 +2730,7 @@ export default function NexusEngine({
                         setActivePlot={setActivePlot} inMilesRoom={inMilesRoom} 
                         setInMilesRoom={setInMilesRoom} setShowMilesModal={setShowMilesModal}
                         isGhostMode={isGhostMode} isDead={isDead} setShowRestrictedModal={setShowRestrictedModal}
-                        onDropToCity={dropToCity} onFlameActivate={onFlameActivate} flameRiseT={flameRiseT}
+                        onDropToCity={dropToCity} onEnterTower={enterTower} onFlameActivate={onFlameActivate} flameRiseT={flameRiseT}
                     />
 
                     <Lightcycle 
@@ -2927,6 +3038,13 @@ export default function NexusEngine({
                 <pointLight color="#ffaa00" intensity={3} distance={26} />
             </group>
             <FloorLoader currentFloor={currentFloor} setCurrentFloor={setCurrentFloor} isMobile={isMobile} onFlameActivate={onFlameActivate} flameRiseT={flameRiseT} />
+            {/* DROP PORTAL (Merlin Dec 28 2026): right side of
+                every tower hall, tap or step on to drop to
+                the main floor. Deliberate tap always fires;
+                the walk trigger is arm-on-exit above. */}
+            {currentFloor !== 0 && (
+                <TowerDropPortal onDrop={() => { if (animState === 'FREE_ROAM' && !isGhostMode) dropToMainFloor(); }} />
+            )}
             {isMapOpen && currentFloor === 0 && <MiniMap onClose={() => setIsMapOpen(false)} />}
         </>
     );

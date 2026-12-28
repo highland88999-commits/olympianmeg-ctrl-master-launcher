@@ -49,6 +49,9 @@ import {
 } from '@/lib/mall/wraps.js';
 // Plaza portals (Merlin, Dec 28 2026)
 import { PLAZA_PORTALS } from '@/lib/skyscraper/plaza-portals';
+// Door portal (Merlin Dec 28 2026): the ENTER TOWER door
+// wears its wrap and re-enters the tower — spec in lib.
+import { TOWER_DOOR_PORTAL } from '@/lib/skyscraper/tower-drop-portal';
 import { sharedPlatformMaterial } from '@/lib/skyscraper/shared-platform';
 import { useMilesVaultSurfaceTexture } from '@/lib/miles-vault/surface.js';
 import DiscoveryRings from './DiscoveryRings';
@@ -1135,7 +1138,7 @@ CityNpcs.displayName = 'CityNpcs';
 export default function Exterior({ 
     currentFloor, setCurrentFloor, animState, setAnimState, setActivePlot, 
     inMilesRoom, setInMilesRoom, setShowMilesModal, isGhostMode, isDead, setShowRestrictedModal,
-    onDropToCity, onFlameActivate = null, flameRiseT = 0, towerWrapTex = null
+    onDropToCity, onEnterTower = null, onFlameActivate = null, flameRiseT = 0, towerWrapTex = null
 }) {
     const videoTex = useVideoTexture('/media/skyscraper/0ihsu0.mp4', { muted: true, loop: true, playsInline: true });
     videoTex.colorSpace = THREE.SRGBColorSpace;
@@ -1144,6 +1147,24 @@ export default function Exterior({
 
     const portalVidTex = useVideoTexture('/media/skyscraper/jmepsg.mp4', { muted: true, loop: true, playsInline: true });
     portalVidTex.colorSpace = THREE.SRGBColorSpace;
+
+    // DOOR PORTAL wrap (Merlin Dec 28 2026): the ENTER TOWER
+    // door — city ring, door frame and cloud panel — wears
+    // the Omega graphics mirrored on every edge, emissive
+    // glow (plazaWrapMat law). Tap the door (or walk onto
+    // the ring, engine-side arm-on-exit) to re-enter Floor 1
+    // inside the door facing the elevator.
+    const doorWrapMat = useMemo(() => plazaWrapMat(TOWER_DOOR_PORTAL.wrap, {
+        repeat: [3, 2], emissiveIntensity: 1.15,
+    }), []);
+    const doorRingMat = useMemo(() => plazaWrapMat(TOWER_DOOR_PORTAL.wrapAlt, {
+        repeat: [2, 2], emissiveIntensity: 1.35, transparent: true, opacity: 0.92,
+        side: THREE.DoubleSide,
+    }), []);
+    const enterTower = () => {
+        if (onEnterTower) onEnterTower();
+        else setCurrentFloor(1);
+    };
 
     // OMEGA-FLAG (Merlin Dec 28 2026): ONE video load instance,
     // TWO copies/faces wearing it — the left+right lobby monitors
@@ -1429,9 +1450,33 @@ export default function Exterior({
             <group position={[0, 0, -4.5]}>
                 <group position={[0, -479.9, 0]}>
                     <ScrollingHalo text="ASCENSION PORTAL" height={1.5} color="#ff00ff" yOffset={5} speed={0.2} />
-                    <mesh name="PORTAL_Ascend" rotation={[-Math.PI/2, 0, 0]} onPointerDown={(e) => { e.stopPropagation(); setCurrentFloor(1); }} dispose={null}>
-                        <circleGeometry args={[4, 32]} />
-                        <meshStandardMaterial color="#ff00ff" emissive="#ff00ff" emissiveIntensity={2} transparent opacity={0.4} />
+                    {/* DOOR PORTAL (Dec 28): wrapped disc + ring
+                        at the tower door — walk on (arm-on-exit
+                        in the engine) or tap to re-enter. */}
+                    <mesh name="PORTAL_Ascend" rotation={[-Math.PI/2, 0, 0]} position={[0, 0.06, 0]}
+                        material={doorRingMat}
+                        onPointerDown={(e) => { e.stopPropagation(); enterTower(); }} dispose={null}>
+                        <circleGeometry args={[TOWER_DOOR_PORTAL.r, 48]} />
+                    </mesh>
+                    <mesh rotation={[-Math.PI/2, 0, 0]} position={[0, 0.09, 0]}
+                        material={doorWrapMat}
+                        onPointerDown={(e) => { e.stopPropagation(); enterTower(); }} dispose={null}>
+                        <ringGeometry args={[TOWER_DOOR_PORTAL.r, TOWER_DOOR_PORTAL.r + 0.4, 48]} />
+                    </mesh>
+                    {/* wrapped door frame against the tower front
+                        (z=-0.4 local = -4.9 world, clear of the
+                        sign above and the green button right) */}
+                    <mesh position={[-3.2, 3, -0.4]} material={doorWrapMat}
+                        onPointerDown={(e) => { e.stopPropagation(); enterTower(); }} dispose={null}>
+                        <boxGeometry args={[0.7, 6, 0.5]} />
+                    </mesh>
+                    <mesh position={[3.2, 3, -0.4]} material={doorWrapMat}
+                        onPointerDown={(e) => { e.stopPropagation(); enterTower(); }} dispose={null}>
+                        <boxGeometry args={[0.7, 6, 0.5]} />
+                    </mesh>
+                    <mesh position={[0, 6.2, -0.4]} material={doorWrapMat}
+                        onPointerDown={(e) => { e.stopPropagation(); enterTower(); }} dispose={null}>
+                        <boxGeometry args={[7.1, 0.7, 0.5]} />
                     </mesh>
                     <Sparkles count={60} scale={[8, 10, 8]} size={4} color="#ff00ff" speed={2} position={[0, 4, 0]} />
                 </group>
@@ -1465,15 +1510,26 @@ export default function Exterior({
                 actually arrives. */}
             <group position={[0, -479.9, -4.5]}>
                 <SignText position={[0, 7, 0]} fontSize={2.2} color="#00ffff">ENTER TOWER</SignText>
-                <mesh position={[4, 3, 0]} onPointerDown={(e) => { e.stopPropagation(); setCurrentFloor(1); }} dispose={null}>
+                <mesh position={[4, 3, 0]} onPointerDown={(e) => { e.stopPropagation(); enterTower(); }} dispose={null}>
                     <boxGeometry args={[1.4, 1.8, 0.3]} />
                     <meshStandardMaterial color="#39ff14" emissive="#39ff14" emissiveIntensity={2} />
                 </mesh>
             </group>
 
+            {/* DOOR PORTAL, cloud level (Dec 28): the ENTER
+                TOWER panel wears the mirrored Omega wrap with
+                a glowing ring; tap anywhere on the door to
+                re-enter the tower inside the door. */}
             <group position={[0, 0, -4.9]}>
-                <mesh position={[0, 5, 0]} onPointerDown={(e) => e.stopPropagation()} dispose={null}><boxGeometry args={[12, 10, 0.5]} /><meshStandardMaterial color="#111111" /></mesh>
-                <mesh position={[4, 5, 0.3]} onPointerDown={(e) => { e.stopPropagation(); setCurrentFloor(1); }} dispose={null}>
+                <mesh name="PORTAL_TowerDoor" position={[0, 5, 0]} material={doorWrapMat}
+                    onPointerDown={(e) => { e.stopPropagation(); enterTower(); }} dispose={null}>
+                    <boxGeometry args={[12, 10, 0.5]} />
+                </mesh>
+                <mesh position={[0, 5, 0.26]} material={doorRingMat}
+                    onPointerDown={(e) => { e.stopPropagation(); enterTower(); }} dispose={null}>
+                    <torusGeometry args={[4.2, 0.18, 12, 56]} />
+                </mesh>
+                <mesh position={[4, 5, 0.3]} onPointerDown={(e) => { e.stopPropagation(); enterTower(); }} dispose={null}>
                     <boxGeometry args={[1, 1.5, 0.2]} />
                     <meshStandardMaterial color="#39ff14" emissive="#39ff14" emissiveIntensity={2} />
                 </mesh>
