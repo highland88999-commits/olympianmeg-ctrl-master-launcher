@@ -6,6 +6,14 @@ import { Sparkles, Text } from '@react-three/drei';
 import { hubRouteForHearth } from '@/lib/skyscraper/tower-directory';
 import { texturePath } from '@/lib/textures/catalog';
 import EternalFlameBase from './EternalFlameBase';
+import {
+    useEternalFlameGalaxyTexture,
+    galaxyCoverGeometry,
+} from './EternalFlameGalaxy';
+import {
+    ETERNAL_FLAME_GALAXY_DISC,
+    ETERNAL_FLAME_GALAXY_PLATE,
+} from '@/lib/skyscraper/eternal-flame-galaxy';
 
 // Twin flame (Merlin approved): ground hearth at spawn and crown
 // hearth Floor 99 share this design. Hub portal lives INSIDE the
@@ -15,7 +23,10 @@ import EternalFlameBase from './EternalFlameBase';
 // spins gyroscopically around the centre — same motion family
 // as the Mars 2 orb spaceship ring. HUB letters wear the same
 // golden glow, distance-readable like the god-planet names
-// (letters grow with camera distance, capped).
+// (letters grow with camera distance, capped). Dec 28 2026:
+// the AREA graphic (backdrop disc + letters backing plate) is
+// Merlin's galaxy nebula video, ONE shared load for both
+// hearths (EternalFlameGalaxy); flame + base wrap untouched.
 export default function EternalFlame({ position, scale = 1, label = 'HUB', hearth = 'ground', onActivate = null, riseT = 0 }) {
     const coreRef = useRef();
     const archRef = useRef();
@@ -32,6 +43,24 @@ export default function EternalFlame({ position, scale = 1, label = 'HUB', heart
         t.needsUpdate = true;
         return t;
     }, [wrapTex]);
+    // Galaxy area video (Merlin Dec 28 2026): ONE load instance
+    // shared by both hearths and both area surfaces (backdrop
+    // disc + HUB letters plate); null until it can play / if it
+    // fails, and the plain fallback stands. Geometry UVs carry
+    // each surface's cover-crop so the shared texture is never
+    // stretched. Flame + base wrap below are untouched.
+    const galaxyTex = useEternalFlameGalaxyTexture();
+    const galaxyDiscGeo = useMemo(
+        () => galaxyCoverGeometry(
+            new THREE.CircleGeometry(ETERNAL_FLAME_GALAXY_DISC.radius, 48), 1),
+        []);
+    const galaxyPlateGeo = useMemo(
+        () => galaxyCoverGeometry(
+            new THREE.PlaneGeometry(
+                ETERNAL_FLAME_GALAXY_PLATE.width,
+                ETERNAL_FLAME_GALAXY_PLATE.height),
+            ETERNAL_FLAME_GALAXY_PLATE.width / ETERNAL_FLAME_GALAXY_PLATE.height),
+        []);
     useFrame(({ clock, camera }) => {
         const t = clock.elapsedTime;
         // Animated light travelling across the mirrored wrap.
@@ -72,6 +101,20 @@ export default function EternalFlame({ position, scale = 1, label = 'HUB', heart
                 wrap flowing downward (EternalFlameBase); the
                 flame itself below is untouched. */}
             <EternalFlameBase />
+            {/* Galaxy backdrop disc: the flame AREA graphic,
+                behind orb/rings/letters. Plain dark disc until
+                the shared video can play (and if it fails). */}
+            <mesh
+                key={galaxyTex ? 'galaxy' : 'plain'}
+                geometry={galaxyDiscGeo}
+                position={ETERNAL_FLAME_GALAXY_DISC.position}
+            >
+                {galaxyTex ? (
+                    <meshBasicMaterial map={galaxyTex} toneMapped={false} side={THREE.DoubleSide} />
+                ) : (
+                    <meshBasicMaterial color={ETERNAL_FLAME_GALAXY_DISC.plainColor} side={THREE.DoubleSide} />
+                )}
+            </mesh>
             <Sparkles position={[0, 8, 0]} count={150} scale={[4, 8, 4]} size={8} speed={3} color="#ffaa00" opacity={0.8} />
             <Sparkles position={[0, 9, 0]} count={100} scale={[2, 6, 2]} size={5} speed={4} color="#ff3300" opacity={0.9} />
             {/* Cutscene: orb + gyro rings RISE out of the flame */}
@@ -107,9 +150,19 @@ export default function EternalFlame({ position, scale = 1, label = 'HUB', heart
                     outlineWidth={0.06} outlineColor="#7a4a00" onPointerDown={enterHub}>
                     {label}
                 </Text>
-                <mesh position={[0, 0, -0.3]}>
-                    <planeGeometry args={[4.6, 1.9]} />
-                    <meshBasicMaterial map={tex} transparent opacity={0.35} depthWrite={false} />
+                {/* Letters backing plate: galaxy area video
+                    replaces the golden wrap here; golden plate
+                    is the plain fallback until the video plays. */}
+                <mesh
+                    key={galaxyTex ? 'galaxy' : 'plain'}
+                    geometry={galaxyPlateGeo}
+                    position={[0, 0, -0.3]}
+                >
+                    {galaxyTex ? (
+                        <meshBasicMaterial map={galaxyTex} toneMapped={false} transparent opacity={0.95} depthWrite={false} />
+                    ) : (
+                        <meshBasicMaterial map={tex} transparent opacity={0.35} depthWrite={false} />
+                    )}
                 </mesh>
             </group>
             <pointLight position={[0, 8, 0]} color="#ffaa00" intensity={70} distance={46} decay={1.8} />
