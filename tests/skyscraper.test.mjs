@@ -104,8 +104,8 @@ t('Telemetry() returns null', Tele() === null);
 const radial = readFileSync(`${APP}/components/RadialMenu.jsx`, 'utf8');
 t('RadialMenu keeps portal inventory', /dominion-auction-house\.vercel\.app/.test(radial));
 t('page keeps plot portals (colossus-xi)', /colossus-xi\.vercel\.app/.test(page));
-t('SWA sabers affiliate ref preserved',
-  page.includes('swasabers.com?sca_ref=12183767.7E1Om8BE4jRk'));
+t('crossed sabers go to native saber forge, no SWA company uplink (Merlin Dec 27 2026)',
+  !page.includes('swasabers.com') && !page.includes('SWA_SABERS'));
 t('restricted-sector password logic preserved',
   page.includes('Redirection#94'));
 

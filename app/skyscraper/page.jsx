@@ -68,7 +68,6 @@ const VortexMirrorScene = dynamic(() => import("./components/VortexMirrorScene")
 const OmegaArchScene = dynamic(() => import("./components/OmegaArchScene"), { ssr: false, loading: () => null });
 const HermesScene = dynamic(() => import("./components/HermesTerminalScene"), { ssr: false, loading: () => null });
 const ApparelScene = dynamic(() => import("./components/ApparelRoomScene"), { ssr: false, loading: () => null }); 
-const SwaSabersScene = dynamic(() => import("./components/DeathStarScene"), { ssr: false, loading: () => null }); 
 const ColosseumScene = dynamic(() => import("./components/ColosseumScene"), { ssr: false, loading: () => null });
 
 const BillboardScene = dynamic(() => import("./components/BillboardUniverseScene"), { ssr: false, loading: () => null });
@@ -972,13 +971,6 @@ export default function OmegaTower() {
                 <div style={{ position: 'fixed', inset: 0, zIndex: 7000, background: '#010103' }}>
                     <button onClick={() => setActivePlot(null)} style={{ position: 'absolute', bottom: '24px', left: '50%', transform: 'translateX(-50%)', zIndex: 7001, borderRadius: 999, whiteSpace: 'nowrap', fontSize: '11px', letterSpacing: '1px', background: 'rgba(255,215,0,0.2)', border: '1px solid #FFD700', color: '#FFD700', padding: '9px 16px', cursor: 'pointer', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: 8 }}><AphroIcon name="door-exit" size={16} /> RETURN TO CITY</button>
                     <ApparelScene onOpenFullscreen={() => setPortalUrl("https://olympus-lac.vercel.app")} />
-                </div>
-            )}
-
-            {activePlot === 'SWA_SABERS' && (
-                <div style={{ position: 'fixed', inset: 0, zIndex: 7000, background: '#010103' }}>
-                    <button onClick={() => setActivePlot(null)} style={{ position: 'absolute', bottom: '24px', left: '50%', transform: 'translateX(-50%)', zIndex: 7001, borderRadius: 999, whiteSpace: 'nowrap', fontSize: '11px', letterSpacing: '1px', background: 'rgba(255,0,0,0.2)', border: '1px solid #ff0000', color: '#ff0000', padding: '9px 16px', cursor: 'pointer', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: 8 }}><AphroIcon name="door-exit" size={16} /> RETURN TO CITY</button>
-                    <SwaSabersScene onOpenFullscreen={() => setPortalUrl("https://swasabers.com?sca_ref=12183767.7E1Om8BE4jRk")} />
                 </div>
             )}
 

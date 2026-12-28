@@ -404,10 +404,10 @@ const saberHiltMat = new THREE.MeshStandardMaterial({ color: "#222", metalness: 
 const saberRedMat = new THREE.MeshStandardMaterial({ color: "#ff0000", emissive: "#ff0000", emissiveIntensity: 5 });
 const saberBlueMat = new THREE.MeshStandardMaterial({ color: "#0088ff", emissive: "#0088ff", emissiveIntensity: 5 });
 
-const SwaSabersNode = memo(({ onActivate }) => {
+const SaberForgeNode = memo(({ onActivate }) => {
     return (
         <group position={[0, 1, 0]}>
-            <ScrollingHalo text="SWA SABERS UPLINK" height={2} color="#ff0000" yOffset={32} speed={0.2} />
+            <ScrollingHalo text="SABER FORGE" height={2} color="#ff0000" yOffset={32} speed={0.2} />
             <group position={[0, 12, 0]} onPointerDown={(e) => { e.stopPropagation(); onActivate(); }}>
                 <group rotation={[0, 0, Math.PI / 4]} position={[-3, -3, 0]}>
                     <mesh position={[0, -8, 0]} geometry={saberHiltGeo} material={saberHiltMat} dispose={null} />
@@ -422,7 +422,7 @@ const SwaSabersNode = memo(({ onActivate }) => {
         </group>
     );
 });
-SwaSabersNode.displayName = 'SwaSabersNode';
+SaberForgeNode.displayName = 'SaberForgeNode';
 
 const hoodieBodyGeo = new THREE.CylinderGeometry(2.5, 3, 7, 32);
 const hoodieHoodGeo = new THREE.SphereGeometry(2.2, 32, 32, 0, Math.PI * 2, 0, Math.PI * 0.65);
@@ -846,8 +846,9 @@ export default function Exterior({
                 </group>
             </Plot>
 
-            <Plot gridX={3} gridZ={-3} name="SwaSabers" mapName="SWA Sabers" mapColor="#ff0000">
-                <SwaSabersNode onActivate={() => setActivePlot('SWA_SABERS')} />
+            <Plot gridX={3} gridZ={-3} name="SaberForge" mapName="Saber Forge" mapColor="#ff0000">
+                {/* Crossed sabers (Merlin Dec 27 2026): entry now goes to our native saber forge, not the external lightsaber company uplink. */}
+                <SaberForgeNode onActivate={() => window.location.assign('/saber-forge')} />
             </Plot>
 
             <Plot gridX={-4} gridZ={4} spanX={2} spanZ={2} name="Colosseum" mapName="The Colosseum" mapColor="#00ffff">
