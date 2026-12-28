@@ -20,6 +20,7 @@ import { sanitizeUiSettings } from '@/lib/ui-settings';
 import { sanitizeBackpackRecord } from '@/lib/backpack/backpack';
 import { sanitizeEarthMappedHex } from '@/lib/earth/mapping-progress';
 import { sanitizeCheatCodeChecks } from '@/lib/social-media-cheat-code/tracking';
+import { sanitizeCheatCodeIntlChecks } from '@/lib/social-media-cheat-code/tracking';
 import { sanitizeOrbDockMap } from '@/lib/world/orb-dock';
 import { sanitizePlayerState } from '@/lib/world/player-state';
 import { sanitizeCalendarPrefs } from '@/lib/calendar/prefs';
@@ -208,6 +209,19 @@ export const POST = noCache(
         return NextResponse.json({ error: 'cheat_code_checks must be an object of platform -> piece checks.' }, { status: 400 });
       }
       patch.cheat_code_checks = sane;
+    }
+    if ('cheat_code_intl_checks' in prefs) {
+      // Social Media Cheat Code INTERNATIONAL mode (Merlin,
+      // Dec 27 2026): per-account checks keyed country +
+      // platform + piece, a separate record from Canada's
+      // cheat_code_checks so the two modes never collide.
+      // Unknown countries/platforms and out-of-range pieces
+      // are dropped, never stored; a non-object is rejected.
+      const sane = sanitizeCheatCodeIntlChecks(prefs.cheat_code_intl_checks);
+      if (sane === null) {
+        return NextResponse.json({ error: 'cheat_code_intl_checks must be an object of country -> platform -> piece checks.' }, { status: 400 });
+      }
+      patch.cheat_code_intl_checks = sane;
     }
     if ('portal-progress' in prefs) {
       // Portal progress (Merlin, Nov 17 ~14:00, sync order): the

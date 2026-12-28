@@ -32,6 +32,15 @@
 // The per-visit prompt appears on EVERY visit and is dismissed
 // by tapping it — never a blocking modal, and the dismissal is
 // NEVER saved anywhere, so it returns on the next visit.
+//
+// Two modes (Merlin, Dec 27 2026): CANADA is how it was,
+// untouched — the complete 3,098-tag list. INTERNATIONAL is
+// the secondary mode for the rest of the world: pick a country
+// (Canada skipped, already complete) and its town/city/region
+// hashtags, built from the Master World mapping register,
+// re-divvy at the same platform caps. Orb icons isolate the
+// two modes; checks live in separate records per mode so a
+// check in one can never mark a piece done in the other.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackButton } from '@/components/ui';
@@ -41,12 +50,27 @@ import {
   getPlatform,
   platformPieces,
   pieceRange,
+  piecesForTags,
+  pieceRangeForTags,
+  pieceCountForTagCount,
 } from '@/lib/social-media-cheat-code/platforms';
 import {
   loadLocalChecks,
   saveLocalChecks,
   sanitizeCheatCodeChecks,
+  loadLocalIntlChecks,
+  saveLocalIntlChecks,
+  sanitizeCheatCodeIntlChecks,
 } from '@/lib/social-media-cheat-code/tracking';
+import {
+  INTERNATIONAL_COUNTRIES,
+  INTERNATIONAL_TOTAL_TAGS,
+  getInternationalCountry,
+} from '@/lib/social-media-cheat-code/international-index';
+import {
+  loadInternationalTags,
+  searchInternationalCountries,
+} from '@/lib/social-media-cheat-code/international';
 import { wrapPlate, wrapOrb } from '@/lib/social-media-cheat-code/wraps';
 import { CHARACTERS } from '@/lib/characters/roster';
 import { EARTH_CHARACTER_EXTENSIONS } from '@/lib/earth/earth-characters';
@@ -151,6 +175,12 @@ function Orb({ label, sub, size = 72, active, wrapId, onClick, ariaLabel, childr
 }
 
 export default function CheatCodeRoom() {
+  const [mode, setMode] = useState('canada'); // 'canada' | 'international'
+  const [countryIso, setCountryIso] = useState('US');
+  const [countryTags, setCountryTags] = useState(null); // null = loading
+  const [intlChecks, setIntlChecks] = useState({});
+  const [countryQuery, setCountryQuery] = useState('');
+  const [countryPickerOpen, setCountryPickerOpen] = useState(false);
   const [platformId, setPlatformId] = useState('facebook');
   const [index, setIndex] = useState(0);
   const [checks, setChecks] = useState({});
@@ -164,8 +194,13 @@ export default function CheatCodeRoom() {
   const press = useRef(null);
   const saveTimer = useRef(null);
 
+  const isIntl = mode === 'international';
+  const country = getInternationalCountry(countryIso);
   const platform = getPlatform(platformId);
-  const pieces = useMemo(() => platformPieces(platformId), [platformId]);
+  const pieces = useMemo(
+    () => (isIntl ? piecesForTags(countryTags || [], platformId) : platformPieces(platformId)),
+    [isIntl, countryTags, platformId],
+  );
   const pieceCount = pieces.length;
   const safeIndex = Math.min(index, Math.max(pieceCount - 1, 0));
   const tags = pieces[safeIndex] || [];
@@ -193,9 +228,50 @@ export default function CheatCodeRoom() {
     setCopied('');
   }, []);
 
+  const switchMode = useCallback((nextMode) => {
+    setMode(nextMode);
+    setIndex(0);
+    setCopied('');
+  }, []);
+
+  const pickCountry = useCallback((iso2) => {
+    setCountryIso(iso2);
+    setCountryPickerOpen(false);
+    setCountryQuery('');
+    setIndex(0);
+    setCopied('');
+  }, []);
+
+  // International tags load lazily per continent chunk; Canada
+  // mode never loads them. Deep link: ?mode=international and
+  // ?country=MX open straight into that country.
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const c = params.get('country');
+      if (c && getInternationalCountry(c.toUpperCase())) {
+        setCountryIso(c.toUpperCase());
+        setMode('international');
+      } else if (params.get('mode') === 'international') {
+        setMode('international');
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    if (!isIntl) return undefined;
+    let alive = true;
+    setCountryTags(null);
+    loadInternationalTags(countryIso).then((loadedTags) => {
+      if (alive) setCountryTags(loadedTags);
+    });
+    return () => { alive = false; };
+  }, [isIntl, countryIso]);
+
   useEffect(() => {
     let alive = true;
     setChecks(loadLocalChecks());
+    setIntlChecks(loadLocalIntlChecks());
     try {
       const stored = localStorage.getItem(GATEKEEPER_LS_KEY);
       const earthExt = localStorage.getItem(EARTH_EXTENSION_CHARACTER_KEY);
@@ -219,6 +295,11 @@ export default function CheatCodeRoom() {
         if (alive && db) {
           setChecks(db);
           saveLocalChecks(db);
+        }
+        const dbIntl = body && body.preferences ? sanitizeCheatCodeIntlChecks(body.preferences.cheat_code_intl_checks) : null;
+        if (alive && dbIntl) {
+          setIntlChecks(dbIntl);
+          saveLocalIntlChecks(dbIntl);
         }
       } catch {}
       if (alive) setLoaded(true);
@@ -245,7 +326,36 @@ export default function CheatCodeRoom() {
     }, 600);
   }, []);
 
+  const persistIntl = useCallback((nextChecks) => {
+    saveLocalIntlChecks(nextChecks);
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(async () => {
+      const token = await getToken();
+      if (!token) return;
+      try {
+        await fetch('/api/ui-state', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ preferences: { cheat_code_intl_checks: nextChecks } }),
+        });
+      } catch {}
+    }, 600);
+  }, []);
+
   const toggleCheck = useCallback((piece) => {
+    if (isIntl) {
+      setIntlChecks((prevChecks) => {
+        const countryChecks = { ...(prevChecks[countryIso] || {}) };
+        const platformChecks = { ...(countryChecks[platformId] || {}) };
+        if (platformChecks[piece]) delete platformChecks[piece];
+        else platformChecks[piece] = true;
+        countryChecks[platformId] = platformChecks;
+        const nextChecks = { ...prevChecks, [countryIso]: countryChecks };
+        persistIntl(nextChecks);
+        return nextChecks;
+      });
+      return;
+    }
     setChecks((prevChecks) => {
       const platformChecks = { ...(prevChecks[platformId] || {}) };
       if (platformChecks[piece]) delete platformChecks[piece];
@@ -254,7 +364,7 @@ export default function CheatCodeRoom() {
       persist(nextChecks);
       return nextChecks;
     });
-  }, [persist, platformId]);
+  }, [isIntl, countryIso, persist, persistIntl, platformId]);
 
   const pickGatekeeper = useCallback((id) => {
     setGatekeeperId(id);
@@ -270,9 +380,15 @@ export default function CheatCodeRoom() {
   }, [tags, safeIndex]);
 
   const copyAll = useCallback(async () => {
+    if (isIntl) {
+      const list = countryTags || [];
+      const ok = await copyText(list.join(' '));
+      setCopied(ok ? `All ${list.length.toLocaleString()} ${country ? country.name : ''} tags copied.` : 'Copy did not go through — long-press the tags to copy by hand.');
+      return;
+    }
     const ok = await copyText(ALL_TAGS_TEXT);
     setCopied(ok ? `All ${TOTAL_TAGS.toLocaleString()} tags copied.` : 'Copy did not go through — long-press the tags to copy by hand.');
-  }, []);
+  }, [isIntl, countryTags, country]);
 
   // Swipe turns the piece; taps on controls never navigate.
   const onPointerDown = (e) => {
@@ -290,7 +406,9 @@ export default function CheatCodeRoom() {
     }
   };
 
-  const platformChecks = checks[platformId] || {};
+  const platformChecks = isIntl
+    ? ((intlChecks[countryIso] || {})[platformId] || {})
+    : (checks[platformId] || {});
   const doneCount = Object.keys(platformChecks).length;
   const done = !!platformChecks[safeIndex];
 
@@ -322,7 +440,9 @@ export default function CheatCodeRoom() {
             Social Media Cheat Code
           </h1>
           <p className="mt-1 text-sm leading-relaxed" style={{ color: SILVER_DIM }}>
-            Every town and city hashtag — {TOTAL_TAGS.toLocaleString()} tags. Pick a platform, copy a piece, check it off.
+            {isIntl
+              ? `The rest of the world — ${INTERNATIONAL_COUNTRIES.length} countries, ${INTERNATIONAL_TOTAL_TAGS.toLocaleString()} town, city and region hashtags from the Master World mapping register. Pick a country and a platform, copy a piece, check it off.`
+              : `Every town and city hashtag — ${TOTAL_TAGS.toLocaleString()} tags. Pick a platform, copy a piece, check it off.`}
           </p>
           {!promptDismissed && (
             <div
@@ -339,13 +459,115 @@ export default function CheatCodeRoom() {
           )}
         </section>
 
+        {/* Mode orbs — Canada how it was, International the rest
+            of the world. The orbs isolate the two modes. */}
+        <section className="mt-3 rounded-3xl px-4 py-4" style={{ ...wrapPlate('platform-plate'), border: '1px solid rgba(255,255,255,0.14)' }}>
+          <span className="text-[11px] font-black uppercase tracking-[0.25em]" style={{ color: SILVER_MUTED }}>Pick a mode</span>
+          <div className="mt-3 flex flex-wrap items-start justify-center gap-3">
+            <Orb
+              label="Canada"
+              sub={`${TOTAL_TAGS.toLocaleString()} tags · complete`}
+              size={72}
+              active={!isIntl}
+              onClick={() => switchMode('canada')}
+              ariaLabel={`Canada mode — the complete ${TOTAL_TAGS.toLocaleString()} tag list`}
+            >
+              <img src="/flags/canada.png" alt="" aria-hidden="true" draggable={false} className="h-full w-full rounded-full object-cover" />
+            </Orb>
+            <Orb
+              label="International"
+              sub={`${INTERNATIONAL_COUNTRIES.length} countries`}
+              size={72}
+              active={isIntl}
+              onClick={() => switchMode('international')}
+              ariaLabel={`International mode — pick from ${INTERNATIONAL_COUNTRIES.length} countries, Canada skipped because it is already complete`}
+            >
+              <img src="/textures/skyscraper/photo-globe-blue-wrap.jpg" alt="" aria-hidden="true" draggable={false} className="h-full w-full rounded-full object-cover" />
+            </Orb>
+          </div>
+          {isIntl && (
+            <div className="mt-3">
+              <div className="flex flex-wrap items-start justify-center gap-3">
+                <span className="flex flex-col items-center gap-1" style={{ width: 104 }}>
+                  {country && country.flag ? (
+                    <img src={country.flag} alt="" aria-hidden="true" draggable={false} className="rounded-full object-cover" style={{ width: 60, height: 60, border: '1px solid rgba(255,255,255,0.22)' }} />
+                  ) : (
+                    <span className="flex items-center justify-center rounded-full text-sm font-black" style={{ width: 60, height: 60, background: '#171412', border: '1px solid rgba(255,255,255,0.22)', color: SILVER }}>
+                      {country ? country.iso2 : '—'}
+                    </span>
+                  )}
+                  <span className="max-w-full truncate text-center text-xs font-bold" style={{ color: SILVER }}>{country ? country.name : 'Country'}</span>
+                  <span className="text-center text-[10px]" style={{ color: SILVER_MUTED }}>
+                    {country ? `${country.tagCount.toLocaleString()} tags · ${country.continent}` : ''}
+                  </span>
+                </span>
+                <Orb
+                  label={countryPickerOpen ? 'Close' : 'Choose'}
+                  sub="country"
+                  size={60}
+                  active={countryPickerOpen}
+                  onClick={() => setCountryPickerOpen((o) => !o)}
+                  ariaLabel="Choose a country"
+                >
+                  <span aria-hidden="true" className="text-xl font-black">⇄</span>
+                </Orb>
+              </div>
+              {countryPickerOpen && (
+                <div className="mt-3 rounded-2xl p-2" style={{ background: '#100c0c', border: '1px solid rgba(255,255,255,0.14)' }}>
+                  <input
+                    type="search"
+                    value={countryQuery}
+                    onChange={(e) => setCountryQuery(e.target.value)}
+                    placeholder="Search countries…"
+                    aria-label="Search countries"
+                    className="min-h-[48px] w-full rounded-full px-4 text-sm"
+                    style={{ background: '#171412', border: '1px solid rgba(255,255,255,0.18)', color: SILVER }}
+                  />
+                  <div className="mt-2 grid max-h-[300px] grid-cols-1 gap-1.5 overflow-y-auto sm:grid-cols-2">
+                    {searchInternationalCountries(INTERNATIONAL_COUNTRIES, countryQuery).slice(0, 80).map((c) => (
+                      <button
+                        key={c.iso2}
+                        type="button"
+                        onClick={() => pickCountry(c.iso2)}
+                        aria-pressed={c.iso2 === countryIso}
+                        className="flex min-h-[48px] items-center gap-2 rounded-full px-3 py-1.5 text-left"
+                        style={{
+                          background: c.iso2 === countryIso ? '#2a1212' : '#171412',
+                          border: c.iso2 === countryIso ? `1px solid ${RED}` : '1px solid rgba(255,255,255,0.10)',
+                        }}
+                      >
+                        {c.flag ? (
+                          <img src={c.flag} alt="" aria-hidden="true" draggable={false} loading="lazy" className="h-8 w-8 shrink-0 rounded-full object-cover" />
+                        ) : (
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[10px] font-black" style={{ background: '#241d1a', color: SILVER }}>{c.iso2}</span>
+                        )}
+                        <span className="min-w-0">
+                          <span className="block truncate text-xs font-bold" style={{ color: SILVER }}>{c.name}</span>
+                          <span className="block text-[10px]" style={{ color: SILVER_MUTED }}>{c.continent} · {c.tagCount.toLocaleString()} tags</span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-2 text-center text-[10px]" style={{ color: SILVER_MUTED }}>
+                    Canada is not listed — it is already complete in Canada mode. Showing up to 80 matches; search to narrow.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+
         {/* Platform orbs */}
         <section className="mt-3 rounded-3xl px-4 py-4" style={{ ...wrapPlate('platform-plate'), border: '1px solid rgba(255,255,255,0.14)' }}>
           <span className="text-[11px] font-black uppercase tracking-[0.25em]" style={{ color: SILVER_MUTED }}>Pick a platform</span>
           <div className="mt-3 flex flex-wrap items-start justify-center gap-2">
             {PLATFORMS.map((p) => {
-              const count = platformPieces(p.id).length;
-              const doneP = Object.keys(checks[p.id] || {}).length;
+              const count = isIntl
+                ? pieceCountForTagCount(country ? country.tagCount : 0, p.id)
+                : platformPieces(p.id).length;
+              const doneP = isIntl
+                ? Object.keys(((intlChecks[countryIso] || {})[p.id] || {})).length
+                : Object.keys(checks[p.id] || {}).length;
               return (
                 <Orb
                   key={p.id}
@@ -426,7 +648,14 @@ export default function CheatCodeRoom() {
               </span>
               <span className="text-center text-xs font-bold" style={{ color: SILVER }}>{platform.name} pieces done</span>
             </span>
-            <Orb label="Copy all" sub={`${TOTAL_TAGS.toLocaleString()} tags`} size={72} wrapId="copy-orb" onClick={copyAll} ariaLabel={`Copy all ${TOTAL_TAGS.toLocaleString()} tags`}>
+            <Orb
+              label="Copy all"
+              sub={isIntl ? `${(country ? country.tagCount : 0).toLocaleString()} ${country ? country.name : ''} tags` : `${TOTAL_TAGS.toLocaleString()} tags`}
+              size={72}
+              wrapId="copy-orb"
+              onClick={copyAll}
+              ariaLabel={isIntl ? `Copy all ${country ? country.name : ''} tags` : `Copy all ${TOTAL_TAGS.toLocaleString()} tags`}
+            >
               <span aria-hidden="true" className="text-2xl font-black">⧉</span>
             </Orb>
           </div>
@@ -455,7 +684,7 @@ export default function CheatCodeRoom() {
               Piece {safeIndex + 1} of {pieceCount}
             </span>
             <span className="text-[11px]" style={{ color: SILVER_MUTED, fontVariantNumeric: 'tabular-nums' }}>
-              Tags {pieceRange(platformId, safeIndex)}
+              {isIntl && country ? `${country.name} · ` : ''}Tags {isIntl ? pieceRangeForTags(countryTags || [], platformId, safeIndex) : pieceRange(platformId, safeIndex)}
             </span>
             {done && (
               <span className="rounded-full px-2 py-0.5 text-[10px] font-black" style={{ background: '#450a0a', border: `1px solid ${RED}`, color: SILVER }}>
@@ -487,7 +716,11 @@ export default function CheatCodeRoom() {
             style={{ ...wrapPlate('tags-plate'), border: '1px solid rgba(255,255,255,0.12)' }}
           >
             <p className="text-[13px] leading-relaxed" style={{ color: SILVER_DIM, overflowWrap: 'anywhere' }}>
-              {tags.join(' ')}
+              {isIntl && countryTags === null
+                ? `Loading ${country ? country.name : ''} tags…`
+                : isIntl && tags.length === 0
+                  ? 'No tags loaded for this country — check your connection and pick it again.'
+                  : tags.join(' ')}
             </p>
           </div>
         </section>
