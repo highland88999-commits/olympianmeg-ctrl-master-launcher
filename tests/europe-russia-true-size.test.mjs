@@ -345,8 +345,8 @@ for (const [iso, n] of [['IS', 9], ['IE', 34], ['NO', 21], ['SE', 21],
     === 'Saint Petersburg', 'Saint Petersburg spawn');
   const xk = europe.countries.find((x) => x.iso2 === 'XK');
   ok(xk && xk.admin1.length === 30
-    && xk.admin1.every((a) => !a.route),
-    'Kosovo 30 units remain unbuilt in Europe layer, named');
+    && xk.admin1.every((a) => a.route && a.spawn),
+    'Kosovo 30 units built, Europe complete');
   ok(!europe.countries.some((x) => x.iso2 === 'CY'),
     'Cyprus not in europe layer (Asia batch, named)');
 }
