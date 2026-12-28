@@ -16,6 +16,8 @@ import { useFrame } from '@react-three/fiber';
 import {
     LIGHTNING_DOOR, createLightningDoor, stepLightningDoor,
 } from '@/lib/skyscraper/lightning-door';
+import FrameBorderWrap from './FrameBorderWrap'; // Dec 28 blue frame borders
+import { FRAME_BORDER_GROUND_RUN } from '@/lib/skyscraper/frame-border-wrap';
 
 let shared = null;
 function sharedDoor() {
@@ -124,7 +126,7 @@ const FRAG = /* glsl */`
 // the blinding peak. Engine walk triggers dispatch
 // LIGHTNING_DOOR.eventName with detail { id, playOnly }.
 export default function LightningDoor({
-    id = 'outside', width = 6, height = 6, onPass = null, name = 'PORTAL_LightningDoor',
+    id = 'outside', width = 6, height = 6, onPass = null, name = 'PORTAL_LightningDoor', groundDrop = 0.05,
 }) {
     const matRef = useRef();
     const onPassRef = useRef(onPass);
@@ -185,17 +187,28 @@ export default function LightningDoor({
         if (d.loopVideo.paused) d.loopVideo.play().catch(() => {});
     });
 
+    const press = (e) => {
+        e.stopPropagation();
+        triggerLightningDoor(() => { if (onPassRef.current) onPassRef.current(); });
+    };
     return (
-        <mesh
-            name={name}
-            material={material}
-            onPointerDown={(e) => {
-                e.stopPropagation();
-                triggerLightningDoor(() => { if (onPassRef.current) onPassRef.current(); });
-            }}
-            dispose={null}
-        >
-            <planeGeometry args={[width, height]} />
-        </mesh>
+        <group>
+            <mesh
+                name={name}
+                material={material}
+                onPointerDown={press}
+                dispose={null}
+            >
+                <planeGeometry args={[width, height]} />
+            </mesh>
+            {/* Blue border wrap (Merlin Dec 28 2026): graphic
+                correct from the centre vertical axis, out
+                along the top, down the sides and into the
+                ground apron. Inner edge flush with the door
+                face (edge to edge); threshold stays clear. */}
+            <FrameBorderWrap width={width} height={height} bottom={false}
+                groundDrop={groundDrop} groundRun={FRAME_BORDER_GROUND_RUN}
+                onPointerDown={press} />
+        </group>
     );
 }

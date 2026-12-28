@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 
 import SignText from './SignText';
+import FrameBorderWrap from './FrameBorderWrap'; // Dec 28 blue frame borders
 import { scrollGraphic } from '@/lib/wraps/flow';
 import { texturePath } from '@/lib/textures/catalog';
 import {
@@ -165,6 +166,16 @@ const OmegaTowerSign = memo(({ position = [0, -462, -4] }) => {
                 <planeGeometry args={[width, height]} />
                 <meshBasicMaterial map={wrap.graphic || wrap.face} fog={false} toneMapped={false} />
             </mesh>
+            {/* Blue border wrap (Merlin Dec 28 2026): title
+                frame borders wear the blue graphic, correct
+                from the centre vertical axis, out along the
+                top and down the sides; inner edge flush with
+                the plate (edge to edge with the door frame
+                below). Back border turned with the back face. */}
+            <FrameBorderWrap width={width} height={height} z={0.06} />
+            <group rotation={[0, Math.PI, 0]}>
+                <FrameBorderWrap width={width} height={height} z={0.06} />
+            </group>
         </group>
     );
 });

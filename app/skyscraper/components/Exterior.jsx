@@ -49,9 +49,6 @@ import {
 } from '@/lib/mall/wraps.js';
 // Plaza portals (Merlin, Dec 28 2026)
 import { PLAZA_PORTALS } from '@/lib/skyscraper/plaza-portals';
-// Door portal (Merlin Dec 28 2026): the ENTER TOWER door
-// wears its wrap and re-enters the tower — spec in lib.
-import { TOWER_DOOR_PORTAL } from '@/lib/skyscraper/tower-drop-portal';
 import { sharedPlatformMaterial } from '@/lib/skyscraper/shared-platform';
 import { useMilesVaultSurfaceTexture } from '@/lib/miles-vault/surface.js';
 import DiscoveryRings from './DiscoveryRings';
@@ -1151,15 +1148,10 @@ export default function Exterior({
     const portalVidTex = useVideoTexture('/media/skyscraper/jmepsg.mp4', { muted: true, loop: true, playsInline: true });
     portalVidTex.colorSpace = THREE.SRGBColorSpace;
 
-    // DOOR PORTAL wrap (Merlin Dec 28 2026): the ENTER TOWER
-    // door — city ring, door frame and cloud panel — wears
-    // the Omega graphics mirrored on every edge, emissive
-    // glow (plazaWrapMat law). Tap the door (or walk onto
-    // the ring, engine-side arm-on-exit) to re-enter Floor 1
-    // inside the door facing the elevator.
-    const doorWrapMat = useMemo(() => plazaWrapMat(TOWER_DOOR_PORTAL.wrap, {
-        repeat: [3, 2], emissiveIntensity: 1.15,
-    }), []);
+    // Door border (Merlin Dec 28 2026): blue graphic border
+    // wrap on the lightning door frame itself (LightningDoor
+    // + FrameBorderWrap) replaced the old wrapped frame
+    // boxes - same 0.7 m width, same outer 7.1 m edge.
     const enterTower = () => {
         if (onEnterTower) onEnterTower();
         else setCurrentFloor(1);
@@ -1462,21 +1454,9 @@ export default function Exterior({
                         no ENTER TOWER sign, no button. Motion
                         sensor 20 m out opens it (engine);
                         walk into the white light to enter. */}
-                    {/* wrapped door frame against the tower front
-                        (z=-0.4 local = -4.9 world, clear of the
-                        sign above and the green button right) */}
-                    <mesh position={[-3.2, 3, -0.4]} material={doorWrapMat}
-                        onPointerDown={(e) => { e.stopPropagation(); enterTower(); }} dispose={null}>
-                        <boxGeometry args={[0.7, 6, 0.5]} />
-                    </mesh>
-                    <mesh position={[3.2, 3, -0.4]} material={doorWrapMat}
-                        onPointerDown={(e) => { e.stopPropagation(); enterTower(); }} dispose={null}>
-                        <boxGeometry args={[0.7, 6, 0.5]} />
-                    </mesh>
-                    <mesh position={[0, 6.2, -0.4]} material={doorWrapMat}
-                        onPointerDown={(e) => { e.stopPropagation(); enterTower(); }} dispose={null}>
-                        <boxGeometry args={[7.1, 0.7, 0.5]} />
-                    </mesh>
+                    {/* Blue border wrap on the door frame
+                        (LightningDoor): centre axis -> out ->
+                        down into the ground apron. */}
                     {/* LIGHTNING FRONT DOOR (Merlin Dec 28 2026):
                         posted in the city door frame — lightning
                         wall loops; click fades to the seam-door
@@ -1518,7 +1498,7 @@ export default function Exterior({
                 ENTER TOWER text. Sensor 20 m out opens it;
                 walk into the white light to enter. */}
             <group position={[0, 5, -4.9]}>
-                <LightningDoor id="outside" width={12} height={10}
+                <LightningDoor id="outside" width={12} height={10} groundDrop={0}
                     name="PORTAL_TowerDoor"
                     onPass={enterTower} />
             </group>
