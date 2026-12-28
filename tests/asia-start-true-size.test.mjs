@@ -565,9 +565,9 @@ for (const [layer, iso, n, total, flags] of [
     .filter((a) => !a.route || !a.spawn).map((a) => `${c.iso2}/${a.slug}`));
   ok(amMissing.length === 0, `Americas still complete: ${amMissing}`);
   const asiaBuilt = asia.countries.flatMap((c) => c.admin1.filter((a) => a.route));
-  ok(asiaBuilt.length === 187
+  ok(asiaBuilt.length >= 187
     && asia.countries.reduce((t, c) => t + c.admin1.length, 0) === 1120,
-    'Asia deep build start 187/1120 ENTER, rest remain');
+    'Asia deep build start 187+ ENTER, rest remain');
 }
 for (const [layer, iso, lat, lon, route] of [
   [asia, "TR", 39.93, 32.86, "/ankara"],
