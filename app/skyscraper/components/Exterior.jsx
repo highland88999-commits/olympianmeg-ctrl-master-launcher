@@ -322,18 +322,40 @@ const bldgConeGeo = new THREE.ConeGeometry(0.8, 1, 4);
 const edgesOcta = new THREE.EdgesGeometry(bldgOctaGeo);
 const edgesCone = new THREE.EdgesGeometry(bldgConeGeo);
 
-const TensegrityBuilding = memo(({ width, height, color }) => {
+const TensegrityBuilding = memo(({ width, height, color, wrapTex }) => {
     // CGI: the neighbour towers were transparent glow cylinders —
     // light with no building behind it. Same silhouette, now dark
     // glass curtain wall with lit windows glowing in the node's
     // own colour (emissive tint, white map tint — the dark glass
     // would swallow a multiplied colour). Crown + cone lines stay.
-    const facadeMat = useMemo(() => materialForSkyscraper('towerFacade', `node-${color}`, '#ffffff', {
-        repeat: { x: 2, y: Math.max(2, Math.round(height / 32)) },
-        emissive: color,
-        emissiveIntensity: 1.4,
-    }), [color, height]);
-    const matTop = useMemo(() => new THREE.MeshStandardMaterial({ color: "#111", metalness: 0.9, roughness: 0.1 }), []);
+    // Merlin Dec 27 2026 20:06 CST: the light-loop wrap video
+    // wraps each of the four node towers. ONE load instance in
+    // Exterior (towerWrapTex) feeds all four; each tower clones
+    // the texture handle (same decoded video source, no second
+    // load) only so its repeat can fit its own height, mirrored
+    // on every edge. Node-colour lines stay for identity.
+    const facadeMat = useMemo(() => {
+        if (!wrapTex) return materialForSkyscraper('towerFacade', `node-${color}`, '#ffffff', {
+            repeat: { x: 2, y: Math.max(2, Math.round(height / 32)) },
+            emissive: color,
+            emissiveIntensity: 1.4,
+        });
+        const tex = wrapTex.clone();
+        tex.wrapS = THREE.MirroredRepeatWrapping;
+        tex.wrapT = THREE.MirroredRepeatWrapping;
+        tex.repeat.set(2, Math.max(2, Math.round(height / 14)));
+        tex.needsUpdate = true;
+        return new THREE.MeshBasicMaterial({ map: tex });
+    }, [color, height, wrapTex]);
+    const matTop = useMemo(() => {
+        if (!wrapTex) return new THREE.MeshStandardMaterial({ color: "#111", metalness: 0.9, roughness: 0.1 });
+        const tex = wrapTex.clone();
+        tex.wrapS = THREE.MirroredRepeatWrapping;
+        tex.wrapT = THREE.MirroredRepeatWrapping;
+        tex.repeat.set(2, 2);
+        tex.needsUpdate = true;
+        return new THREE.MeshBasicMaterial({ map: tex });
+    }, [wrapTex]);
     const matLine = useMemo(() => new THREE.LineBasicMaterial({ color }), [color]);
     const matLineTrans = useMemo(() => new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.4 }), [color]);
     
@@ -608,6 +630,12 @@ export default function Exterior({
     const portalVidTex = useVideoTexture('/media/skyscraper/jmepsg.mp4', { muted: true, loop: true, playsInline: true });
     portalVidTex.colorSpace = THREE.SRGBColorSpace;
 
+    // Merlin Dec 27 2026 20:06 CST: light-loop wrap for the four
+    // tensegrity node towers — loaded ONCE here, copies wrap
+    // Node Alpha/Beta/Gamma/Delta (see TensegrityBuilding).
+    const towerWrapTex = useVideoTexture('/media/skyscraper/light-loop-wrap.mp4', { muted: true, loop: true, playsInline: true });
+    towerWrapTex.colorSpace = THREE.SRGBColorSpace;
+
     const underworldRef = useRef();
     const windCloudRef = useRef();
     const [rovingPos, setRovingPos] = useState([0, 0]);
@@ -769,10 +797,10 @@ export default function Exterior({
             <pointLight position={[100, -450, 100]} color="#00ffff" intensity={1600} distance={800} decay={1.5} />
             <pointLight position={[-100, -450, 100]} color="#ff00ff" intensity={1600} distance={800} decay={1.5} />
 
-            <Plot gridX={-6} gridZ={-6} name="NodeAlpha" mapName="Node Alpha" mapColor="#ff00ff"><TensegrityBuilding width={50} height={120} color="#ff00ff" /></Plot>
-            <Plot gridX={6} gridZ={6} name="NodeBeta" mapName="Node Beta" mapColor="#00ffff"><TensegrityBuilding width={60} height={80} color="#00ffff" /></Plot>
-            <Plot gridX={-6} gridZ={6} name="NodeGamma" mapName="Node Gamma" mapColor="#39ff14"><TensegrityBuilding width={40} height={180} color="#39ff14" /></Plot>
-            <Plot gridX={6} gridZ={-6} name="NodeDelta" mapName="Node Delta" mapColor="#ffaa00"><TensegrityBuilding width={70} height={100} color="#ffaa00" /></Plot>
+            <Plot gridX={-6} gridZ={-6} name="NodeAlpha" mapName="Node Alpha" mapColor="#ff00ff"><TensegrityBuilding width={50} height={120} color="#ff00ff" wrapTex={towerWrapTex} /></Plot>
+            <Plot gridX={6} gridZ={6} name="NodeBeta" mapName="Node Beta" mapColor="#00ffff"><TensegrityBuilding width={60} height={80} color="#00ffff" wrapTex={towerWrapTex} /></Plot>
+            <Plot gridX={-6} gridZ={6} name="NodeGamma" mapName="Node Gamma" mapColor="#39ff14"><TensegrityBuilding width={40} height={180} color="#39ff14" wrapTex={towerWrapTex} /></Plot>
+            <Plot gridX={6} gridZ={-6} name="NodeDelta" mapName="Node Delta" mapColor="#ffaa00"><TensegrityBuilding width={70} height={100} color="#ffaa00" wrapTex={towerWrapTex} /></Plot>
 
             <Plot gridX={0} gridZ={-4} name="RestrictedArea" mapName="Restricted Sector" mapColor="#aa00ff">
                 <HorizontalPortalNode portalVidTex={portalVidTex} onActivate={() => setShowRestrictedModal(true)} />
