@@ -81,6 +81,7 @@ const HermesScene = dynamic(() => import("./components/HermesTerminalScene"), { 
 const ApparelScene = dynamic(() => import("./components/ApparelRoomScene"), { ssr: false, loading: () => null }); 
 const ColosseumScene = dynamic(() => import("./components/ColosseumScene"), { ssr: false, loading: () => null });
 const DeathStarScene = dynamic(() => import("./components/DeathStarScene"), { ssr: false, loading: () => null });
+const TridentCutsceneScene = dynamic(() => import("./components/TridentCutsceneScene"), { ssr: false, loading: () => null });
 
 const BillboardScene = dynamic(() => import("./components/BillboardUniverseScene"), { ssr: false, loading: () => null });
 const ForestScene = dynamic(() => import("./components/ForestUniverseScene"), { ssr: false, loading: () => null });
@@ -1183,6 +1184,12 @@ export default function OmegaTower() {
             {activePlot === 'SABER_FORGE_CUTSCENE' && (
                 <div style={{ position: 'fixed', inset: 0, zIndex: 7000, background: '#05070f' }}>
                     <DeathStarScene onComplete={() => window.location.assign('/saber-forge')} onCancel={() => setActivePlot(null)} />
+                </div>
+            )}
+
+            {activePlot === 'TRIDENT_CUTSCENE' && (
+                <div style={{ position: 'fixed', inset: 0, zIndex: 7000, background: '#04121f' }}>
+                    <TridentCutsceneScene onComplete={() => window.location.assign('/atlantis-2')} onCancel={() => setActivePlot(null)} />
                 </div>
             )}
 

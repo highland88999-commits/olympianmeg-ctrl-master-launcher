@@ -55,6 +55,8 @@ import { TOWER_DOOR_PORTAL } from '@/lib/skyscraper/tower-drop-portal';
 import { sharedPlatformMaterial } from '@/lib/skyscraper/shared-platform';
 import { useMilesVaultSurfaceTexture } from '@/lib/miles-vault/surface.js';
 import DiscoveryRings from './DiscoveryRings';
+import TridentNode from './TridentNode'; // Dec 28 trident -> Atlantis 2
+import { TRIDENT_PLOT, TRIDENT_MAP_NAME } from '@/lib/skyscraper/trident-cutscene';
 
 // Merlin Dec 28 2026: "Make sure these are all wrapped" — one
 // shared plaza wrap material: collection graphic, mirrored on
@@ -1437,6 +1439,14 @@ export default function Exterior({
 
             <Plot gridX={3} gridZ={3} name="Excalibur" mapName="Excalibur · Camelot" mapColor="#7df9ff">
                 <ExcaliburNode />
+            </Plot>
+
+            {/* Trident (Merlin Dec 28 2026): gold-wrapped, upward
+                gold flow, tap -> walk/pick up/raise/slam/sparks
+                cutscene -> Atlantis 2. Free plot east of
+                Excalibur, south of the Omega Arch. */}
+            <Plot gridX={TRIDENT_PLOT.gridX} gridZ={TRIDENT_PLOT.gridZ} name="Trident" mapName={TRIDENT_MAP_NAME} mapColor="#ffcf5e">
+                <TridentNode onActivate={() => setActivePlot('TRIDENT_CUTSCENE')} />
             </Plot>
 
             <Plot gridX={0} gridZ={6} name="IceDragon" mapName="Ice Dragon" mapColor="#ffffff">
