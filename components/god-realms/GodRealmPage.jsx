@@ -21,6 +21,12 @@
 //
 // Themed per god by catalogued graphics: <slug>-sky/-ground/
 // -centrepiece/-border.jpg (public/textures/god-planets).
+//
+// SKY COUNTER-SCROLL (Merlin, Dec 28 2026): the sky dome +
+// starfield shell wraps move OPPOSITE the portal shimmer flow,
+// via a cheap shader UV uniform (lib/god-realms/sky-scroll.js)
+// — no video texture for the sky, no new lights, mirrored
+// edges, starfield opacity on the glow law.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import CharacterDroneSwarm from '@/components/drones/CharacterDroneSwarm'; // drones follow the character in world (Dec 23 2026)
@@ -59,6 +65,15 @@ import {
   godGlowWrap,
   godHaloOpacity,
 } from '@/lib/god-realms/glow';
+import {
+  SKY_SCROLL_SPEED,
+  SKY_SCROLL_UNIFORM,
+  SKY_SCROLL_VERTEX_DECL,
+  SKY_SCROLL_VERTEX_PATCH,
+  STAR_SCROLL_SPEED,
+  skyScrollOffset,
+  starOpacityForDistance,
+} from '@/lib/god-realms/sky-scroll';
 
 const STICK_RADIUS = 60;
 const GROUND_RADIUS = 400;
@@ -74,6 +89,26 @@ function loadTex(url, repeat) {
     tex.repeat.set(repeat[0], repeat[1]);
   }
   return tex;
+}
+
+// Sky wrap material (Merlin Dec 28 2026): the god sky dome and
+// the starfield shell scroll OPPOSITE the portal shimmer flow,
+// by one vec2 shader uniform added to the map UV in the vertex
+// shader (lib/god-realms/sky-scroll.js). Cheaper than any video
+// texture — no decode, no per-frame upload, no new lights, same
+// two spheres/draw calls. Textures are mirrored-repeat, so the
+// scroll never seams.
+function makeSkyMaterial(tex, scrollUniform, extra = {}) {
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex, side: THREE.BackSide, fog: false, toneMapped: false, ...extra,
+  });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms[SKY_SCROLL_UNIFORM] = scrollUniform;
+    shader.vertexShader = `${SKY_SCROLL_VERTEX_DECL}\n${shader.vertexShader}`
+      .replace('#include <uv_vertex>', `#include <uv_vertex>\n${SKY_SCROLL_VERTEX_PATCH}`);
+  };
+  mat.customProgramCacheKey = () => 'god-sky-scroll';
+  return mat;
 }
 
 // Procedural halo sprite (radial light bleed, accent-tinted in
@@ -259,7 +294,9 @@ function GodPortal({ portal, videoTex, borderTex, accent, onFrameMaterial, onTap
 function GodRealmScene({ god, slug, accent, portals, playerRef, inputRef, onEnterPortal, posterHostRef, horseRef }) {
   const enteredRef = useRef(false);
   const borderTex = useMemo(() => loadTex(`/textures/god-planets/${slug}-border.jpg`, [3, 1]), [slug]);
-  const skyTex = useMemo(() => loadTex(`/textures/god-planets/${slug}-sky.jpg`), [slug]);
+  // Repeat [1,1] only to switch on mirrored wrapping — the sky
+  // shader-scrolls, so its edges must mirror, never clamp/seam.
+  const skyTex = useMemo(() => loadTex(`/textures/god-planets/${slug}-sky.jpg`, [1, 1]), [slug]);
   const groundTex = useMemo(() => loadTex(`/textures/god-planets/${slug}-ground.jpg`, [24, 24]), [slug]);
   const centreTex = useMemo(() => loadTex(`/textures/god-planets/${slug}-centrepiece.jpg`), [slug]);
   // Shared glow graphics (lib/god-realms/glow.js): catalogued
@@ -272,8 +309,18 @@ function GodRealmScene({ god, slug, accent, portals, playerRef, inputRef, onEnte
   const columnTex = useMemo(() => loadTex(godGlowWrap('column-marble').path, [3, 1]), []);
   const pathTex = useMemo(() => loadTex(godGlowWrap('path-stone').path, [10, 10]), []);
   const haloTex = useMemo(() => makeHaloTexture(), []);
+  // Sky counter-scroll uniforms (one vec2 per layer, updated in
+  // the existing useFrame — no extra loop, no video texture).
+  const skyScrollUniform = useMemo(() => ({ value: new THREE.Vector2(0, 0) }), []);
+  const starScrollUniform = useMemo(() => ({ value: new THREE.Vector2(0, 0) }), []);
+  const skyMat = useMemo(() => makeSkyMaterial(skyTex, skyScrollUniform),
+    [skyTex, skyScrollUniform]);
+  const starMat = useMemo(() => makeSkyMaterial(starTex, starScrollUniform, {
+    transparent: true, opacity: starOpacityForDistance(0),
+    depthWrite: false, blending: THREE.AdditiveBlending,
+  }), [starTex, starScrollUniform]);
+  useEffect(() => () => { skyMat.dispose(); starMat.dispose(); }, [skyMat, starMat]);
   const mistRef = useRef(null);
-  const starRef = useRef(null);
   const centreMatRef = useRef(null);
   const poolMatRef = useRef(null);
   const fogColor = useMemo(
@@ -390,9 +437,16 @@ function GodRealmScene({ god, slug, accent, portals, playerRef, inputRef, onEnte
     // The wrap light animates by scrolling the mirrored shimmer —
     // emissive itself stays exactly on the shared ramp.
     shimmerTex.offset.y = (state.clock.elapsedTime * 0.03) % 1;
+    // Sky wraps counter-scroll against that portal flow (negative
+    // u, shader uniform — lib/god-realms/sky-scroll.js). The old
+    // starfield +Y group rotation is gone; both sky layers now
+    // move opposite the portals, star layer a touch faster.
+    skyScrollUniform.value.x = skyScrollOffset(state.clock.elapsedTime, SKY_SCROLL_SPEED);
+    starScrollUniform.value.x = skyScrollOffset(state.clock.elapsedTime, STAR_SCROLL_SPEED);
     if (mistRef.current) mistRef.current.rotation.y = state.clock.elapsedTime * 0.008;
-    if (starRef.current) starRef.current.rotation.y = state.clock.elapsedTime * 0.004;
     const centreD = Math.hypot(p.x, p.z);
+    // Starfield glow law: floor near centre, max moving away.
+    starMat.opacity = starOpacityForDistance(centreD);
     if (centreMatRef.current) centreMatRef.current.emissiveIntensity = borderGlowForDistance(centreD);
     if (poolMatRef.current) poolMatRef.current.opacity = godHaloOpacity(centreD) * 0.8;
     for (const portal of portals) {
@@ -423,16 +477,12 @@ function GodRealmScene({ god, slug, accent, portals, playerRef, inputRef, onEnte
       <hemisphereLight args={[accent, GOD_REALM_LIGHTING.hemisphereGround, GOD_REALM_LIGHTING.hemisphereSky]} />
       <directionalLight position={[140, 220, -520]} intensity={GOD_REALM_LIGHTING.key} color={GOD_REALM_LIGHTING.keyColor} />
       <directionalLight position={[-140, 120, 520]} intensity={GOD_REALM_LIGHTING.rim} color={accent} />
-      <mesh>
+      <mesh material={skyMat}>
         <sphereGeometry args={[SKY_RADIUS, 32, 24]} />
-        <meshBasicMaterial map={skyTex} side={THREE.BackSide} fog={false} toneMapped={false} />
       </mesh>
-      <group ref={starRef}>
-        <mesh>
-          <sphereGeometry args={[SKY_RADIUS - 12, 32, 24]} />
-          <meshBasicMaterial map={starTex} side={THREE.BackSide} fog={false} transparent opacity={0.32} depthWrite={false} blending={THREE.AdditiveBlending} />
-        </mesh>
-      </group>
+      <mesh material={starMat}>
+        <sphereGeometry args={[SKY_RADIUS - 12, 32, 24]} />
+      </mesh>
       <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0]}>
         <circleGeometry args={[GROUND_RADIUS, 64]} />
         <meshStandardMaterial map={groundTex} color="#ffffff" roughness={0.85} metalness={0.05} />
