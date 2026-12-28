@@ -59,13 +59,13 @@ test('head pose aims the lenses at the character head', () => {
 });
 
 test('formation rotates with the character heading', () => {
-  const slot = DRONE_FORMATION[0]; // close-up offset {1.1, 2.2, 1.1}
+  const slot = DRONE_FORMATION[0]; // close-up, stands off the character (Dec 28 space)
   const north = formationTarget(slot, { x: 0, y: 0, z: 0, yaw: 0 });
-  assert.ok(near(north.x, 1.1) && near(north.z, 1.1));
+  assert.ok(near(north.x, slot.offset.x) && near(north.z, slot.offset.z));
   // Character turns 90 degrees: the slot swings around with them,
   // same distance, still above the head.
   const turned = formationTarget(slot, { x: 0, y: 0, z: 0, yaw: Math.PI / 2 });
-  assert.ok(near(turned.x, 1.1) && near(turned.z, -1.1), JSON.stringify(turned));
+  assert.ok(near(turned.x, slot.offset.z) && near(turned.z, -slot.offset.x), JSON.stringify(turned));
   assert.ok(turned.y > 1.6, 'above the character head');
   for (const s of DRONE_FORMATION) {
     const t = formationTarget(s, { x: 100, y: 5, z: -40, yaw: 2.3 });
