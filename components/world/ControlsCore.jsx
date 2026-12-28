@@ -315,14 +315,29 @@ export default function ControlsCore({
   // pick — prop for wired hosts, window event for the rest.
   const [pickId, setPickId] = useState(null);
   useEffect(() => {
-    try { setPickId(resolveSurfaceCharacterId(config.world)); } catch { /* native figure */ }
+    // SNAP persists across realms with Thanos (Merlin Dec 27 2026):
+    // the travelling/profile pick is re-read on entry, on storage
+    // change, and on refocus — entering any realm as Thanos shows
+    // the orb with no re-pick. A pick made in ANY realm travels.
+    const reread = () => {
+      try { setPickId(resolveSurfaceCharacterId(config.world)); } catch { /* native figure */ }
+    };
+    reread();
     const onPick = (e) => {
       const d = (e && e.detail) || {};
-      if (d.world && d.world !== config.world) return;
-      setPickId(d.characterId || null);
+      if ('characterId' in d) setPickId(d.characterId || null);
+      else reread();
     };
     window.addEventListener('olympus:character-pick', onPick);
-    return () => window.removeEventListener('olympus:character-pick', onPick);
+    window.addEventListener('storage', reread);
+    window.addEventListener('focus', reread);
+    document.addEventListener('visibilitychange', reread);
+    return () => {
+      window.removeEventListener('olympus:character-pick', onPick);
+      window.removeEventListener('storage', reread);
+      window.removeEventListener('focus', reread);
+      document.removeEventListener('visibilitychange', reread);
+    };
   }, [config.world]);
   const isThanos = !hideThanosSnap && isThanosCharacter(pickId);
 

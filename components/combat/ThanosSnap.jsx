@@ -16,6 +16,33 @@ import {
   SNAP_REGISTRY_EVENT, SNAP_DUSTED_EVENT,
 } from '@/lib/combat/thanos-snap';
 import { loadSoulControlState } from '@/lib/soul-control/population';
+
+// Infinity wrap worn full-bleed by the SNAP orb (Merlin Dec 27
+// 2026: "that snap function button needs a wrap"). Same face in
+// every realm; label pill rides over it (OrbButton art law).
+export const SNAP_WRAP_ART = '/images/shadow-realm/ui/tron-snap.webp';
+
+// SNAP never overlays menus (Merlin Dec 27 2026): while any menu /
+// panel dialog is open (backpack, character roster, master portal,
+// settings, concourse...) the orb hides; closing the menu brings it
+// back. Menus announce themselves as role="dialog" house-wide.
+export function useSnapMenuOpen() {
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => {
+    const check = () => {
+      try {
+        const open = [...document.querySelectorAll('[role="dialog"], [aria-modal="true"]')]
+          .some((el) => el.getClientRects().length > 0);
+        setMenuOpen(open);
+      } catch { setMenuOpen(false); }
+    };
+    check();
+    const mo = new MutationObserver(check);
+    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
+    return () => mo.disconnect();
+  }, []);
+  return menuOpen;
+}
 import { recordSoulArrival } from '@/lib/land-of-the-dead/souls';
 
 /**
@@ -157,14 +184,15 @@ export function useThanosSnap({
  *  bottom (driving orbs own that slot only while DRIVING;
  *  the snap shows in FREE_ROAM). */
 export function ThanosSnapOrb({ snapState, visible }) {
-  if (!visible || !snapState.isThanos) return null;
+  const menuOpen = useSnapMenuOpen();
+  if (!visible || !snapState.isThanos || menuOpen) return null;
   const cooling = snapState.cooldownLeftMs > 0;
   return (
     <>
       {snapState.toast && (
         <div role="status" style={{
           position: 'absolute', top: '112px', left: '50%', transform: 'translateX(-50%)',
-          zIndex: 8000, background: 'rgba(26,10,40,0.9)', border: '1px solid #c9a7ff',
+          zIndex: 29, background: 'rgba(26,10,40,0.9)', border: '1px solid #c9a7ff',
           borderRadius: 999, padding: '7px 16px', color: '#e6d5ff', fontSize: 12,
           fontWeight: 'bold', letterSpacing: 1, pointerEvents: 'none',
           maxWidth: '92vw', textAlign: 'center',
@@ -172,10 +200,11 @@ export function ThanosSnapOrb({ snapState, visible }) {
       )}
       <div style={{
         position: 'absolute', bottom: '168px', left: '50%', transform: 'translateX(-50%)',
-        zIndex: 8000,
+        // Under every menu/panel (was 8000, painted over menus).
+        zIndex: 29, opacity: cooling ? 0.55 : 1,
       }}>
         <OrbButton
-          fn="bolt" accent="#c9a7ff" size={72} active={!cooling}
+          art={SNAP_WRAP_ART} accent="#c9a7ff" size={72} active={!cooling}
           ariaLabel={cooling
             ? `Gauntlet cooling, snap ready in ${Math.ceil(snapState.cooldownLeftMs / 1000)} seconds`
             : 'Snap the gauntlet — half the characters in this world turn to dust'}
@@ -202,6 +231,7 @@ export function ThanosSnapOrb({ snapState, visible }) {
  * never doubles.
  */
 export function UniversalThanosSnap({ world, accent = '#c9a7ff', size = 72, style, toastStyle }) {
+  const menuOpen = useSnapMenuOpen();
   const [toast, setToast] = useState('');
   const [cooldownLeftMs, setCooldownLeftMs] = useState(0);
   const toastTimer = useRef(null);
@@ -268,11 +298,12 @@ export function UniversalThanosSnap({ world, accent = '#c9a7ff', size = 72, styl
   };
 
   const cooling = cooldownLeftMs > 0;
+  if (menuOpen) return null; // never overlay menus; returns on close
   return (
     <>
       {toast && (
         <div role="status" style={{
-          position: 'absolute', zIndex: 12,
+          position: 'absolute', zIndex: 29,
           background: 'rgba(26,10,40,0.9)', border: '1px solid #c9a7ff',
           borderRadius: 999, padding: '7px 16px', color: '#e6d5ff',
           fontSize: 12, fontWeight: 'bold', letterSpacing: 1,
@@ -281,9 +312,9 @@ export function UniversalThanosSnap({ world, accent = '#c9a7ff', size = 72, styl
           ...toastStyle,
         }}>{toast}</div>
       )}
-      <div style={{ position: 'absolute', zIndex: 9, pointerEvents: 'auto', ...style }}>
+      <div style={{ position: 'absolute', zIndex: 9, pointerEvents: 'auto', opacity: cooling ? 0.55 : 1, ...style }}>
         <OrbButton
-          fn="bolt" accent={accent} size={size} active={!cooling}
+          art={SNAP_WRAP_ART} accent={accent} size={size} active={!cooling}
           ariaLabel={cooling
             ? `Gauntlet cooling, snap ready in ${Math.ceil(cooldownLeftMs / 1000)} seconds`
             : 'Snap the gauntlet — half the characters in this realm turn to dust'}

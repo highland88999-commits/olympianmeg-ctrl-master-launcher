@@ -216,6 +216,9 @@ export const ORB_FUNCTIONS = {
   grapple: { label: 'HOOK', art: '/images/shadow-realm/ui/tron-grapple.webp' },
   'steal-egg': { label: 'STEAL', art: '/images/shadow-realm/ui/tron-steal-egg.webp' },
   oblivion: { label: 'ARMED', art: '/images/shadow-realm/ui/tron-oblivion.webp' },
+  // Thanos gauntlet SNAP (Merlin Dec 27 2026): infinity wrap face,
+  // never the plain purple disc fn="bolt" (unknown) rendered.
+  snap: { label: 'SNAP', art: '/images/shadow-realm/ui/tron-snap.webp' },
   // Mounts + vehicles.
   mount: { label: 'MOUNT', art: '/images/shadow-realm/ui/tron-mount.webp' },
   dismount: { label: 'OFF', art: '/images/shadow-realm/ui/tron-dismount.webp' },

@@ -34,7 +34,14 @@ export default function UniversalRealmShell() {
     setSnapReady(false);
     if (!isUniversalRealmRoute(pathname)) return undefined;
     if (pathname === '/hub' || pathname === '/skyscraper') return undefined;
-    try { setPickId(resolveSurfaceCharacterId(slug)); } catch { setPickId(null); }
+    // Travelling pick re-read (SNAP persists across realms with
+    // Thanos): entry, storage change, refocus.
+    const reread = () => {
+      try { setPickId(resolveSurfaceCharacterId(slug)); } catch { setPickId(null); }
+    };
+    reread();
+    window.addEventListener('storage', reread);
+    window.addEventListener('focus', reread);
     const measure = () => setViewport({
       width: window.innerWidth, height: window.innerHeight,
     });
@@ -51,10 +58,18 @@ export default function UniversalRealmShell() {
       try { corePresent = Boolean(window.__olympusControlsCore); } catch { /* ignore */ }
       if (!corePresent) setSnapReady(true);
     }, 700);
+    // If a ControlsCore realm unmounts its core mid-visit, the
+    // shell takes the snap back over instead of losing it.
+    const coreWatch = setInterval(() => {
+      try { if (!window.__olympusControlsCore) setSnapReady(true); } catch { /* ignore */ }
+    }, 2000);
     const onCore = () => { setSnapReady(false); };
     window.addEventListener('olympus:controls-core', onCore);
     return () => {
       clearTimeout(timer);
+      clearInterval(coreWatch);
+      window.removeEventListener('storage', reread);
+      window.removeEventListener('focus', reread);
       window.removeEventListener('resize', measure);
       window.removeEventListener('orientationchange', measure);
       window.removeEventListener('olympus:character-pick', onPick);
