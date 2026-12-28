@@ -160,9 +160,9 @@ export function ItemIcon({ entry, size = 34, coldEgg = false, isEgg = false }) {
 /** Empty-slot tile for an empty section (weapons / whole pack). */
 export function EmptySlot({ size = 46, label = null }) {
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, maxWidth: '100%' }}>
       <PackImg src={PACK_SLOT.empty} size={size} style={{ borderRadius: 10, opacity: 0.9 }} />
-      {label && <span>{label}</span>}
+      {label && <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{label}</span>}
     </span>
   );
 }

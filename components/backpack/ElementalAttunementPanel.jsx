@@ -57,7 +57,7 @@ export default function ElementalAttunementPanel() {
       disabled={disabled}
       onClick={() => { setSlotMode(mode); setMessage(null); }}
       style={{
-        minHeight: 36, padding: '6px 12px', borderRadius: 999,
+        minHeight: 36, maxWidth: '100%', overflowWrap: 'anywhere', padding: '6px 12px', borderRadius: 999,
         cursor: disabled ? 'not-allowed' : 'pointer',
         fontWeight: 700, fontSize: 12,
         border: '1px solid rgba(255,217,138,0.65)',
@@ -78,7 +78,7 @@ export default function ElementalAttunementPanel() {
         boxShadow: aura ? `0 0 18px ${aura.color}55 inset` : 'none',
       }}
     >
-      <div style={{ fontWeight: 800, letterSpacing: 1 }}>
+      <div style={{ fontWeight: 800, letterSpacing: 1, overflowWrap: 'anywhere' }}>
         ✦ ELEMENTAL ATTUNEMENT
       </div>
       <div style={{ fontSize: 12, opacity: 0.9, marginTop: 2 }}>
@@ -130,7 +130,7 @@ export default function ElementalAttunementPanel() {
           return (
             <span
               key={row.element}
-              style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', width: 52 }}
+              style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', width: 58, maxWidth: '100%' }}
             >
               <button
                 type="button"
@@ -156,11 +156,11 @@ export default function ElementalAttunementPanel() {
                   filter: row.unlocked ? 'none' : 'grayscale(1)',
                 }}
               >{row.unlocked ? row.icon : '🔒'}</button>
-              <span style={{ fontSize: 9, fontWeight: 800, letterSpacing: 0.5, color: row.unlocked ? row.color : '#9fb6c9', textAlign: 'center', lineHeight: 1.25 }}>
+              <span style={{ fontSize: 9, fontWeight: 800, letterSpacing: 0.5, color: row.unlocked ? row.color : '#9fb6c9', textAlign: 'center', lineHeight: 1.25, maxWidth: '100%', overflowWrap: 'anywhere' }}>
                 {row.label}
                 {isPrimary ? ' ★' : isSecondary ? ' ☆' : ''}
               </span>
-              <span style={{ fontSize: 9, opacity: 0.7, textAlign: 'center', lineHeight: 1.25 }}>
+              <span style={{ fontSize: 9, opacity: 0.7, textAlign: 'center', lineHeight: 1.25, maxWidth: '100%', overflowWrap: 'anywhere' }}>
                 {row.unlocked ? `${row.earned} earned` : 'locked'}
               </span>
             </span>

@@ -78,8 +78,8 @@ export default function PortalGunCard({ onClosePanel }) {
           <PackImg src={PACK_ICON.portalDevice} size={28} /> Portal Gun
         </div>
         {held ? (
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 2 }}>
-            <span style={{ opacity: 0.85 }}>Every realm, on demand — heaven light and hell fire, one portal.</span>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 2, flexWrap: 'wrap' }}>
+            <span style={{ opacity: 0.85, minWidth: 0, flex: '1 1 110px', overflowWrap: 'anywhere' }}>Every realm, on demand — heaven light and hell fire, one portal.</span>
             <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', flexShrink: 0 }}>
               <button
                 type="button" aria-label="Fire portal gun"

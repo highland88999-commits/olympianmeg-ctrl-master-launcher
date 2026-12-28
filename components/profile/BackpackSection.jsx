@@ -178,7 +178,7 @@ export default function BackpackSection() {
   return (
     <section
       aria-label="Backpack"
-      className="rounded-2xl border-2 p-5"
+      className="rounded-2xl border-2 p-4 sm:p-5"
       style={{
         borderColor: style.trim,
         backgroundImage: `${HOLO_SHEEN}, linear-gradient(160deg, rgba(10,10,18,0.78) 0%, rgba(10,10,18,0.90) 55%), url(${packPanelPath(style.id)}), url(/textures/wallet/backpack-panel-backdrop.jpg)`,
@@ -193,7 +193,7 @@ export default function BackpackSection() {
           <PackImg src={PACK_ICON.backpack} size={30} round /> Backpack
         </h2>
         <span
-          className="text-[11px] font-bold tracking-widest uppercase rounded-full px-2.5 py-1 border"
+          className="text-[11px] font-bold tracking-widest uppercase rounded-full px-2.5 py-1 border max-w-full break-words text-center"
           style={{ color: style.accent, borderColor: `${style.trim}88` }}
         >
           {style.name}
@@ -221,10 +221,10 @@ export default function BackpackSection() {
         <p className="text-sm flex items-center gap-3">
           {equipped && <WeaponThumb entry={equipped} size={42} selected />}
           {equipped ? (
-            <span>Equipped: <strong className="text-amber-200">{equipped.name}</strong>
+            <span className="min-w-0 flex-1 break-words">Equipped: <strong className="text-amber-200">{equipped.name}</strong>
               {equippedRealmLabel ? <span className="text-neutral-300"> — last equipped in {equippedRealmLabel}</span> : null}</span>
           ) : (
-            <span>No weapon equipped — open the backpack button in any realm to equip one.</span>
+            <span className="min-w-0 flex-1 break-words">No weapon equipped — open the backpack button in any realm to equip one.</span>
           )}
         </p>
       </div>
@@ -260,12 +260,12 @@ export default function BackpackSection() {
               onSelect={() => updateBackpack((rec) => setActiveWeapon(rec, saberEquipped ? null : saber.uid))}
             />
             <WeaponThumb entry={saber} size={38} selected={!!saberEquipped} />
-            <span className="font-semibold text-neutral-100">{saber.name}</span>
+            <span className="font-semibold text-neutral-100 min-w-0 break-words">{saber.name}</span>
             {typeof saber.meta.damage === 'number' && (
               <span className="text-xs text-neutral-400">dmg {saber.meta.damage}</span>
             )}
             {saberEquipped && (
-              <span className="text-amber-200 font-bold text-xs">Equipped</span>
+              <span className="text-amber-200 font-bold text-xs shrink-0">Equipped</span>
             )}
           </>
         )}
@@ -329,12 +329,12 @@ export default function BackpackSection() {
                 style={{
                   borderColor: active ? s.trim : 'rgba(255,255,255,0.14)',
                   background: s.shell,
-                  transform: active ? 'scale(1.01)' : 'scale(1)',
+                  transform: 'scale(1)',
                 }}
               >
                 <OrbVisual selected={active} />
                 <PackImg src={PACK_PANEL_BY_STYLE[s.id]} size={44} style={{ borderRadius: 10 }} />
-                <span className="min-w-0">
+                <span className="min-w-0 flex-1 break-words">
                   <span className="block text-xs font-bold" style={{ color: s.accent }}>{s.name}</span>
                   <span className="block text-[10px] text-neutral-400">{s.blurb}</span>
                 </span>
@@ -406,7 +406,7 @@ export default function BackpackSection() {
                       {isWeapon
                         ? <WeaponThumb entry={e} size={42} selected={!!isEquipped} />
                         : <ItemIcon entry={e} size={36} />}
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-0 break-words" style={{ flex: '1 1 140px' }}>
                         <span className="font-semibold text-neutral-100">{e.name}</span>
                         {e.qty > 1 && <span className="text-neutral-400 text-xs"> × {e.qty}</span>}
                         {e.kind === 'memory-orb' && memoryOrbByline(e) && (
@@ -433,17 +433,17 @@ export default function BackpackSection() {
                         )}
                       </div>
                       {isWeapon && isEquipped && (
-                        <span className="text-amber-200 font-bold text-xs">Equipped</span>
+                        <span className="text-amber-200 font-bold text-xs shrink-0">Equipped</span>
                       )}
                       {isSecondaryEquipped && (
-                        <span className="text-amber-200 font-bold text-xs">Secondary equipped</span>
+                        <span className="text-amber-200 font-bold text-xs shrink-0 break-words max-w-full">Secondary equipped</span>
                       )}
                       {isChain && (
-                        <span className="text-xs text-neutral-400">{isSecondaryEquipped ? 'Secondary active — CHAIN orb in combat' : 'Tap the circle to equip as secondary'}</span>
+                        <span className="text-xs text-neutral-400 min-w-0 break-words" style={{ flex: '1 1 160px' }}>{isSecondaryEquipped ? 'Secondary active — CHAIN orb in combat' : 'Tap the circle to equip as secondary'}</span>
                       )}
                       {e.kind === 'weapon' && e.meta && e.meta.reticle && (
                         <span
-                          className="rounded-full border border-cyan-300/30 bg-cyan-400/10 px-2 py-0.5 text-[10px] font-bold tracking-wider text-cyan-100"
+                          className="rounded-full border border-cyan-300/30 bg-cyan-400/10 px-2 py-0.5 text-[10px] font-bold tracking-wider text-cyan-100 max-w-full break-words"
                           title="Reticle — every weapon ships with one"
                         >
                           {RETICLE_GLYPH[e.meta.reticle.style] || '◎'} {e.meta.reticle.style}
@@ -451,7 +451,7 @@ export default function BackpackSection() {
                       )}
                       {e.kind === 'weapon' && e.meta && e.meta.aiGenerated && e.meta.forgedBy && (
                         <span
-                          className="rounded-full border border-amber-300/30 bg-amber-400/10 px-2 py-0.5 text-[10px] font-bold tracking-wider text-amber-100"
+                          className="rounded-full border border-amber-300/30 bg-amber-400/10 px-2 py-0.5 text-[10px] font-bold tracking-wider text-amber-100 max-w-full break-words"
                           title="AI-created by a patron smith at the Weapons Forge"
                         >
                           ✨ Forged by {({ hammond: 'John Hammond', dracula: 'Dracula', dwarf: 'the Dwarven Smith', kyber: 'the Kyber Smith' })[e.meta.forgedBy] || 'a patron smith'}

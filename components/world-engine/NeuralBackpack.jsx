@@ -110,9 +110,9 @@ export default function NeuralBackpack() {
             isOpen ? 'scale-100' : 'scale-95'
           }`}
         >
-          <div className="mb-6 flex items-center justify-between border-b border-gray-800 pb-4">
-            <h2 className="font-mono text-2xl text-[#00ffcc] tracking-widest">SAVED GENERATIONS</h2>
-            <button onClick={() => setIsOpen(false)} className="text-gray-400 hover:text-[#00ffcc] text-2xl" aria-label="Close">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-2 border-b border-gray-800 pb-4">
+            <h2 className="font-mono text-2xl text-[#00ffcc] tracking-widest min-w-0 break-words">SAVED GENERATIONS</h2>
+            <button onClick={() => setIsOpen(false)} className="text-gray-400 hover:text-[#00ffcc] text-2xl shrink-0" aria-label="Close">
               &times;
             </button>
           </div>
@@ -148,10 +148,10 @@ export default function NeuralBackpack() {
                   >
                     <div className="flex flex-col flex-1">
                       <div className="flex justify-between items-start mb-2 gap-2">
-                        <h3 className="font-mono text-sm font-bold text-white group-hover:text-[#00ffcc] transition-colors truncate">
+                        <h3 className="font-mono text-sm font-bold text-white group-hover:text-[#00ffcc] transition-colors min-w-0 break-words">
                           {item.name}
                         </h3>
-                        <span className="text-[10px] uppercase border border-gray-700 px-1.5 py-0.5 text-gray-400 shrink-0">
+                        <span className="text-[10px] uppercase border border-gray-700 px-1.5 py-0.5 text-gray-400 shrink-0 max-w-full break-words">
                           {CATEGORY_LABELS[item.category] || item.category}
                         </span>
                       </div>
