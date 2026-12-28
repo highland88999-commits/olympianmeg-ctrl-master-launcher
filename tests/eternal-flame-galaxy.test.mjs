@@ -64,8 +64,8 @@ test('flame itself and downward base wrap untouched', () => {
   const flame = read('app/skyscraper/components/EternalFlame.jsx');
   assert.ok(flame.includes('<EternalFlameBase />'), 'base wrap still mounted');
   assert.ok(flame.includes('<sphereGeometry args={[1.5, 32, 32]} />'), 'golden centre orb');
-  assert.ok(flame.includes('<torusGeometry args={[2.9, 0.17, 12, 64]} />'), 'gyro ring');
-  assert.ok(flame.includes('<torusGeometry args={[3.5, 0.09, 10, 64]} />'), 'second ring');
+  assert.ok(flame.includes('<torusGeometry args={[2.9, 0.17, 12, 64]} onUpdate='), 'gyro ring');
+  assert.ok(flame.includes('<torusGeometry args={[3.5, 0.09, 10, 64]} onUpdate='), 'second ring');
   assert.equal(count(flame, /<Sparkles /g), 2);
   const stage = read('stage.py');
   assert.ok(!stage.includes('EternalFlameBase.jsx'), 'base component not staged');

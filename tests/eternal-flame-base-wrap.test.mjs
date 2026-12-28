@@ -87,21 +87,21 @@ describe('eternal flame base wrap (Merlin Dec 28 2026)', () => {
     assert.match(src, /Math\.min\(dt, 0\.05\)/);
   });
 
-  it('EternalFlame mounts the wrapped base; flame itself untouched', () => {
+  it('EternalFlame mounts the wrapped base; flame markers kept (rings wrapped Dec 28)', () => {
     const src = read('app/skyscraper/components/EternalFlame.jsx');
     assert.match(src, /import EternalFlameBase from '\.\/EternalFlameBase';/);
     assert.match(src, /<EternalFlameBase \/>/);
     assert.ok(!src.includes('color="#0a0a0a"'), 'plain base moved out');
     // Flame markers exactly as before this round.
     for (const marker of [
-      "texturePath('eternal-flame-golden')",
-      'tex.offset.set((t * 0.03) % 1, (t * 0.017) % 1)',
+      'texturePath(ETERNAL_FLAME_ORB_WRAP_ID)',
+      'eternalFlameOrbOffset(t)',
       '<Sparkles position={[0, 8, 0]} count={150}',
       '<Sparkles position={[0, 9, 0]} count={100}',
-      '<torusGeometry args={[1.9, 0.22, 12, 40]} />',
+      '<torusGeometry args={[1.9, 0.22, 12, 40]} onUpdate=',
       '<sphereGeometry args={[1.5, 32, 32]} />',
-      '<torusGeometry args={[2.9, 0.17, 12, 64]} />',
-      '<torusGeometry args={[3.5, 0.09, 10, 64]} />',
+      '<torusGeometry args={[2.9, 0.17, 12, 64]} onUpdate=',
+      '<torusGeometry args={[3.5, 0.09, 10, 64]} onUpdate=',
       '<pointLight position={[0, 8, 0]} color="#ffaa00" intensity={70}',
     ]) {
       assert.ok(src.includes(marker), `flame marker kept: ${marker}`);

@@ -14,6 +14,16 @@ import {
     ETERNAL_FLAME_GALAXY_DISC,
     ETERNAL_FLAME_GALAXY_PLATE,
 } from '@/lib/skyscraper/eternal-flame-galaxy';
+import {
+    ETERNAL_FLAME_ORB_REPEAT,
+    ETERNAL_FLAME_ORB_WRAP_FILE,
+    ETERNAL_FLAME_ORB_WRAP_ID,
+    ETERNAL_FLAME_RINGS,
+    eternalFlameOrbOffset,
+    scaleEternalFlameRingUvs,
+} from '@/lib/skyscraper/eternal-flame-rings';
+
+const [ARCH_RING, GYRO_RING, GYRO2_RING] = ETERNAL_FLAME_RINGS;
 
 // Twin flame (Merlin approved): ground hearth at spawn and crown
 // hearth Floor 99 share this design. Hub portal lives INSIDE the
@@ -27,19 +37,27 @@ import {
 // the AREA graphic (backdrop disc + letters backing plate) is
 // Merlin's galaxy nebula video, ONE shared load for both
 // hearths (EternalFlameGalaxy); flame + base wrap untouched.
+// Dec 28 2026 (rings): every ring around the flame — portal
+// arch + both gyros — wears the SAME graphic as the orb, from
+// the one shared texture instance loaded below (one load),
+// mirrored every edge, ring UVs scaled to orb graphic density
+// (lib/skyscraper/eternal-flame-rings) so the wrap reads as
+// the orb's graphic instead of smearing into gold streaks.
+// One texture = one animated offset: ring flow matches the
+// flame's flow in phase, always.
 export default function EternalFlame({ position, scale = 1, label = 'HUB', hearth = 'ground', onActivate = null, riseT = 0 }) {
     const coreRef = useRef();
     const archRef = useRef();
     const ringRef = useRef();
     const ring2Ref = useRef();
     const lettersRef = useRef();
-    const wrapUrl = texturePath('eternal-flame-golden');
-    const wrapTex = useLoader(THREE.TextureLoader, wrapUrl || '/textures/eternal-flame/eternal-flame-golden.webp');
+    const wrapUrl = texturePath(ETERNAL_FLAME_ORB_WRAP_ID);
+    const wrapTex = useLoader(THREE.TextureLoader, wrapUrl || ETERNAL_FLAME_ORB_WRAP_FILE);
     const tex = useMemo(() => {
         const t = wrapTex.clone();
         t.wrapS = THREE.MirroredRepeatWrapping;
         t.wrapT = THREE.MirroredRepeatWrapping;
-        t.repeat.set(2, 2);
+        t.repeat.set(ETERNAL_FLAME_ORB_REPEAT[0], ETERNAL_FLAME_ORB_REPEAT[1]);
         t.needsUpdate = true;
         return t;
     }, [wrapTex]);
@@ -64,7 +82,10 @@ export default function EternalFlame({ position, scale = 1, label = 'HUB', heart
     useFrame(({ clock, camera }) => {
         const t = clock.elapsedTime;
         // Animated light travelling across the mirrored wrap.
-        tex.offset.set((t * 0.03) % 1, (t * 0.017) % 1);
+        // One shared texture: this single offset flows across
+        // orb and rings together, in phase.
+        const [flowX, flowY] = eternalFlameOrbOffset(t);
+        tex.offset.set(flowX, flowY);
         if (coreRef.current) {
             coreRef.current.scale.setScalar(1 + Math.sin(t * 4) * 0.1);
             coreRef.current.rotation.y = t * 0.35;
@@ -119,24 +140,27 @@ export default function EternalFlame({ position, scale = 1, label = 'HUB', heart
             <Sparkles position={[0, 9, 0]} count={100} scale={[2, 6, 2]} size={5} speed={4} color="#ff3300" opacity={0.9} />
             {/* Cutscene: orb + gyro rings RISE out of the flame */}
             <group position={[0, Math.max(0, Math.min(1, riseT)) * 7.5, 0]}>
-            {/* Portal arch inside the flame core */}
+            {/* Portal arch inside the flame core — orb graphic
+                wrap, shared texture, opacity still pulses */}
             <mesh ref={archRef} position={[0, 6.4, 0]} onPointerDown={enterHub}>
-                <torusGeometry args={[1.9, 0.22, 12, 40]} />
-                <meshBasicMaterial color="#ffd700" transparent opacity={0.7} />
+                <torusGeometry args={[1.9, 0.22, 12, 40]} onUpdate={(g) => scaleEternalFlameRingUvs(g, ARCH_RING)} />
+                <meshStandardMaterial map={tex} emissive="#ffaa00" emissiveMap={tex} emissiveIntensity={1.15} transparent opacity={0.7} roughness={0.25} metalness={0.35} />
             </mesh>
             {/* Golden centre orb in the universe wrap — tap -> hub */}
             <mesh ref={coreRef} position={[0, 6, 0]} onPointerDown={enterHub}>
                 <sphereGeometry args={[1.5, 32, 32]} />
                 <meshStandardMaterial map={tex} emissive="#ffaa00" emissiveMap={tex} emissiveIntensity={1.15} transparent opacity={0.96} roughness={0.25} metalness={0.35} />
             </mesh>
-            {/* Gyroscopic rings in the same wrap — tap -> hub */}
+            {/* Gyroscopic rings in the orb's own wrap — same
+                shared texture, same emissive/material as the
+                orb, UVs at orb density — tap -> hub */}
             <mesh ref={ringRef} position={[0, 6, 0]} onPointerDown={enterHub}>
-                <torusGeometry args={[2.9, 0.17, 12, 64]} />
-                <meshStandardMaterial map={tex} emissive="#ffd76a" emissiveMap={tex} emissiveIntensity={1.3} roughness={0.2} metalness={0.6} />
+                <torusGeometry args={[2.9, 0.17, 12, 64]} onUpdate={(g) => scaleEternalFlameRingUvs(g, GYRO_RING)} />
+                <meshStandardMaterial map={tex} emissive="#ffaa00" emissiveMap={tex} emissiveIntensity={1.15} roughness={0.25} metalness={0.35} />
             </mesh>
             <mesh ref={ring2Ref} position={[0, 6, 0]} onPointerDown={enterHub}>
-                <torusGeometry args={[3.5, 0.09, 10, 64]} />
-                <meshStandardMaterial map={tex} emissive="#ffaa00" emissiveMap={tex} emissiveIntensity={1.0} roughness={0.25} metalness={0.55} />
+                <torusGeometry args={[3.5, 0.09, 10, 64]} onUpdate={(g) => scaleEternalFlameRingUvs(g, GYRO2_RING)} />
+                <meshStandardMaterial map={tex} emissive="#ffaa00" emissiveMap={tex} emissiveIntensity={1.15} roughness={0.25} metalness={0.35} />
             </mesh>
             {/* Generous tap target over orb + rings */}
             <mesh position={[0, 6, 0]} onPointerDown={enterHub}>
