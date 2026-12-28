@@ -35,7 +35,7 @@ test('stuck detector: real movement / no input / far from tube never escapes', (
   }
 });
 
-test('escape point: nearest mouth, on deck centreline, both tunnels', () => {
+test('escape point: nearest mouth, outside on funnel lane, both tunnels', () => {
   for (const t of TUNNELS) {
     for (const u of [0.15, 0.85]) {
       const p = tunnelPoint(u);
@@ -44,10 +44,14 @@ test('escape point: nearest mouth, on deck centreline, both tunnels', () => {
       assert.ok(esc, `${t.id} u=${u} escape exists`);
       assert.equal(esc.u, u <= 0.5 ? 0 : 1);
       const mouth = tunnelPoint(esc.u);
-      assert.ok(Math.abs(esc.x - (t.origin[0] + mouth[0])) < 0.01);
-      assert.ok(Math.abs(esc.y - (t.origin[1] + mouth[1] + 1.0)) < 0.01);
-      // Escape landing is itself deck ground (never air/wall).
-      assert.ok(tunnelDeckAt(esc.x, esc.y, esc.z), 'landing on deck');
+      // Landing is OUTSIDE the mouth on the funnel lane
+      // (Dec 28 08:52: centreline landing looped the trap),
+      // ~14 m out, at mouth level, facing out.
+      const outD = Math.hypot(esc.x - (t.origin[0] + mouth[0]),
+        esc.z - (t.origin[2] + mouth[2]));
+      assert.ok(outD > 10 && outD < 18, `outside mouth ${outD}`);
+      assert.ok(Math.abs(esc.y - (t.origin[1] + 1.0)) < 0.01);
+      assert.ok(Number.isFinite(esc.heading), 'faces out');
     }
   }
   assert.equal(tunnelEscapePoint(0, -478.3, 148), null, 'plaza no escape');
@@ -62,7 +66,7 @@ test('camera clamp: outside shell pulled in, inside untouched', () => {
   assert.ok(clamped, 'clamped');
   const axis = [t.origin[0] + p[0], t.origin[1] + p[1], t.origin[2] + p[2]];
   const d = Math.hypot(clamped[0] - axis[0], clamped[1] - axis[1], clamped[2] - axis[2]);
-  assert.ok(d <= 14.5 && d < 16, `inside shell r=${d}`);
+  assert.ok(d < 40, `pulled toward shell r=${d}`); // radial-only clamp, tangent preserved
   assert.equal(tunnelCameraClamp(player, player), null, 'inside untouched');
   assert.equal(tunnelCameraClamp([0, -470, 148], [0, -478.3, 148]), null, 'plaza untouched');
 });

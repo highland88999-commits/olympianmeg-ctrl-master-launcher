@@ -53,7 +53,7 @@ import { hallPortals } from '@/lib/skyscraper/tower-halls';
 import { companionFormationTarget, companionRenderLengthM, companionKeepOutM, babyModelPath, canonicalCompanionSpecies } from '@/lib/earth2/breeding';
 import { EARTH2_MODEL_BY_SLUG } from '@/lib/earth2/models';
 import { tunnelCapture, tunnelCaptureAllowed, tunnelFrame, tunnelStep } from '@/lib/skyscraper/tunnel';
-import { tunnelDeckGroundY, collisionAppliesAtY, walkGroundY, tunnelEscapePoint, stepStuckDetector, tunnelCameraClamp } from '@/lib/skyscraper/ramp';
+import { tunnelDeckGroundY, collisionAppliesAtY, walkGroundY, tunnelEscapePoint, tunnelNearShell, stepStuckDetector, tunnelCameraClamp } from '@/lib/skyscraper/ramp';
 import { plazaGroundYAt, plazaPlotGroundY } from '@/lib/skyscraper/plaza-ground';
 import { stepPlantedY } from '@/lib/world/ground-plant';
 import { elevatorRideMs, elevatorArrivalPose, towerSpawnPose, TOWER_SPAWN, pullFactor, PULL_TIMEOUT_MS } from '@/lib/skyscraper/elevator';
@@ -2067,7 +2067,7 @@ export default function NexusEngine({
                     const stuck = stepStuckDetector(tunnelStuckRef.current, {
                         inputMag: Math.hypot(joy.x || 0, joy.y || 0),
                         x: playerPos.current.x, z: playerPos.current.z,
-                        dt, nearTunnel: onDeck,
+                        dt, nearTunnel: onDeck || tunnelNearShell(playerPos.current.x, playerPos.current.y, playerPos.current.z),
                     });
                     tunnelStuckRef.current = stuck.state;
                     if (stuck.escape) {
@@ -2076,6 +2076,14 @@ export default function NexusEngine({
                         if (esc) {
                             playerPos.current.set(esc.x, esc.y, esc.z);
                             walkVelRef.current.x = 0; walkVelRef.current.z = 0;
+                            // Face OUT of the mouth (camera too):
+                            // stick-up then walks away from the
+                            // trap instead of straight back in.
+                            if (Number.isFinite(esc.heading)) {
+                                headingRef.current = esc.heading;
+                                camTargetRef.current = seedCameraLook(camTargetRef.current, esc.heading, 0);
+                                camCurrentRef.current = seedCameraLook(camCurrentRef.current, esc.heading, 0);
+                            }
                         }
                     }
                 }
