@@ -13,6 +13,8 @@ import {
     dropPortalOnFloor, insidePortal, createPortalTrigger, stepPortalTrigger,
 } from '@/lib/skyscraper/tower-drop-portal';
 import Elevator from './Elevator';
+import LightningDoor from './LightningDoor'; // Dec 28 lightning door, exit inside
+import { LIGHTNING_DOOR } from '@/lib/skyscraper/lightning-door';
 import AdPanel from './AdPanel';
 import FloorLoader from './FloorLoader';
 import SkyCycle from './SkyCycle';
@@ -688,6 +690,7 @@ export default function NexusEngine({
     // never auto-fires (lib/skyscraper/tower-drop-portal).
     const dropTriggerRef = useRef(createPortalTrigger());
     const doorTriggerRef = useRef(createPortalTrigger());
+    const exitDoorTriggerRef = useRef(createPortalTrigger());
     // DROP to the main floor: teleport to the city floor
     // below the right-side ring, facing the tower front —
     // never a fall, no damage, clear of the door ring.
@@ -706,6 +709,13 @@ export default function NexusEngine({
     // DOOR portal re-entry: just inside the door facing the
     // elevator (TOWER_SPAWN), wherever the tap came from.
     const enterTower = () => {
+        // Lightning door (Dec 28): entering plays the seam-door
+        // video on the door faces. Click entry already started
+        // it (retrigger ignored); walk-on entry starts it here.
+        if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent(LIGHTNING_DOOR.eventName,
+                { detail: { id: 'outside', playOnly: true } }));
+        }
         dropTriggerRef.current = createPortalTrigger();
         doorTriggerRef.current = createPortalTrigger();
         playerPos.current.set(TOWER_SPAWN.player[0], TOWER_SPAWN.player[1], TOWER_SPAWN.player[2]);
@@ -716,6 +726,22 @@ export default function NexusEngine({
         camCurrentRef.current = seedCameraLook(camCurrentRef.current, TOWER_SPAWN.yaw, 0);
         walkVelRef.current.x = 0; walkVelRef.current.z = 0;
         setCurrentFloor(TOWER_SPAWN.floor);
+    };
+    // EXIT inside (Merlin Dec 28 2026): the inside face of the
+    // front door wears the same lightning videos; passing at
+    // the blinding peak lands in the lobby facing the tower.
+    const exitTower = () => {
+        dropTriggerRef.current = createPortalTrigger();
+        doorTriggerRef.current = createPortalTrigger();
+        exitDoorTriggerRef.current = createPortalTrigger();
+        playerPos.current.set(LOBBY_SPAWN.player[0], LOBBY_SPAWN.player[1], LOBBY_SPAWN.player[2]);
+        headingRef.current = LOBBY_SPAWN.yaw;
+        targetEuler.current.set(0, LOBBY_SPAWN.yaw, 0, 'YXZ');
+        currentEuler.current.set(0, LOBBY_SPAWN.yaw, 0, 'YXZ');
+        camTargetRef.current = seedCameraLook(camTargetRef.current, LOBBY_SPAWN.yaw, 0);
+        camCurrentRef.current = seedCameraLook(camCurrentRef.current, LOBBY_SPAWN.yaw, 0);
+        walkVelRef.current.x = 0; walkVelRef.current.z = 0;
+        setCurrentFloor(0);
     };
     const adsBlendRef = useRef(0);
     const aimingRef = useRef(false); aimingRef.current = !!aiming;
@@ -2117,6 +2143,20 @@ export default function NexusEngine({
                     dropTriggerRef.current = dropStep.state;
                     if (dropStep.fire) dropToMainFloor();
                 }
+                // EXIT door walk trigger (Dec 28): Floor 1 only,
+                // walking south into the inside door face plays
+                // the seam-door video and exits at the blinding
+                // peak. Arm-on-exit: spawn (z=10) never auto-fires.
+                if (!isGhostMode && currentFloor === 1) {
+                    const atExit = Math.abs(playerPos.current.x) < 3
+                        && playerPos.current.z > 18;
+                    const exitStep = stepPortalTrigger(exitDoorTriggerRef.current, atExit);
+                    exitDoorTriggerRef.current = exitStep.state;
+                    if (exitStep.fire && typeof window !== 'undefined') {
+                        window.dispatchEvent(new CustomEvent(LIGHTNING_DOOR.eventName,
+                            { detail: { id: 'inside', playOnly: false } }));
+                    }
+                }
             }
 
             // Grapple pull/perch overrides the ground lerp above
@@ -3048,6 +3088,18 @@ export default function NexusEngine({
                 the walk trigger is arm-on-exit above. */}
             {currentFloor !== 0 && (
                 <TowerDropPortal onDrop={() => { if (animState === 'FREE_ROAM' && !isGhostMode) dropToMainFloor(); }} />
+            )}
+            {/* EXIT inside (Merlin Dec 28 2026): inside face of
+                the front door, behind the Floor 1 spawn, same
+                lightning loop/open videos + fades as outside.
+                Tap it or walk into it to exit to the lobby. */}
+            {currentFloor === 1 && (
+                <group position={[0, 3, 20]} rotation={[0, Math.PI, 0]}>
+                    <LightningDoor id="inside" width={5.7} height={5.9}
+                        name="PORTAL_LightningDoorExit"
+                        onPass={() => { if (animState === 'FREE_ROAM' && !isGhostMode) exitTower(); }} />
+                    <SignText position={[0, 3.6, 0.1]} fontSize={0.9} color="#00ffff">EXIT</SignText>
+                </group>
             )}
             {isMapOpen && currentFloor === 0 && <MiniMap onClose={() => setIsMapOpen(false)} />}
         </>

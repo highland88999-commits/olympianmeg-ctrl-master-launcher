@@ -56,6 +56,7 @@ import { sharedPlatformMaterial } from '@/lib/skyscraper/shared-platform';
 import { useMilesVaultSurfaceTexture } from '@/lib/miles-vault/surface.js';
 import DiscoveryRings from './DiscoveryRings';
 import TridentNode from './TridentNode'; // Dec 28 trident -> Atlantis 2
+import LightningDoor from './LightningDoor'; // Dec 28 lightning front door videos
 import { TRIDENT_PLOT, TRIDENT_MAP_NAME } from '@/lib/skyscraper/trident-cutscene';
 
 // Merlin Dec 28 2026: "Make sure these are all wrapped" — one
@@ -1488,6 +1489,15 @@ export default function Exterior({
                         onPointerDown={(e) => { e.stopPropagation(); enterTower(); }} dispose={null}>
                         <boxGeometry args={[7.1, 0.7, 0.5]} />
                     </mesh>
+                    {/* LIGHTNING FRONT DOOR (Merlin Dec 28 2026):
+                        posted in the city door frame — lightning
+                        wall loops; click fades to the seam-door
+                        video, enter at the blinding peak, fades
+                        back. Same shared videos as cloud + inside. */}
+                    <group position={[0, 3, -0.32]}>
+                        <LightningDoor id="outside" width={5.7} height={5.9}
+                            onPass={enterTower} />
+                    </group>
                     <Sparkles count={60} scale={[8, 10, 8]} size={4} color="#ff00ff" speed={2} position={[0, 4, 0]} />
                 </group>
 
@@ -1535,15 +1545,19 @@ export default function Exterior({
                     onPointerDown={(e) => { e.stopPropagation(); enterTower(); }} dispose={null}>
                     <boxGeometry args={[12, 10, 0.5]} />
                 </mesh>
-                <mesh position={[0, 5, 0.26]} material={doorRingMat}
+                <group position={[0, 5, 0.27]}>
+                    <LightningDoor id="outside" width={11.6} height={9.6}
+                        onPass={enterTower} />
+                </group>
+                <mesh position={[0, 5, 0.42]} material={doorRingMat}
                     onPointerDown={(e) => { e.stopPropagation(); enterTower(); }} dispose={null}>
                     <torusGeometry args={[4.2, 0.18, 12, 56]} />
                 </mesh>
-                <mesh position={[4, 5, 0.3]} onPointerDown={(e) => { e.stopPropagation(); enterTower(); }} dispose={null}>
+                <mesh position={[4, 5, 0.46]} onPointerDown={(e) => { e.stopPropagation(); enterTower(); }} dispose={null}>
                     <boxGeometry args={[1, 1.5, 0.2]} />
                     <meshStandardMaterial color="#39ff14" emissive="#39ff14" emissiveIntensity={2} />
                 </mesh>
-                <SignText position={[0, 5, 0.3]} fontSize={2} color="#00ffff">ENTER TOWER</SignText>
+                <SignText position={[0, 5, 0.48]} fontSize={2} color="#00ffff">ENTER TOWER</SignText>
             </group>
         </group>
     );
