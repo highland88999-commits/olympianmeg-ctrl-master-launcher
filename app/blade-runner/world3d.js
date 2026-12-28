@@ -91,6 +91,7 @@ import {
   stepInterior,
   worldToLocal,
 } from '@/lib/blade-runner/interiors';
+import { nextLiftAction, rideDurationS } from '@/lib/blade-runner/elevator';
 // THE MEMORY VAULT (Merlin, Dec 8, 2026) — pure lib: addresses, orb
 // sizes, labels, copy rules. No three.js here.
 import {
@@ -2809,13 +2810,13 @@ function BuildingBeacon({ beacon, reduced }) {
 // walker. Returns the dynamic boxes stepInterior needs (car floors +
 // gates solid when the car is elsewhere). liftStateRef holds per-lift
 // { y (platform top), stopIndex, dwell, riding, rideFrom, rideTo, rideT }.
-function updateInteriorLifts(buildingId, layout, walker, dt, liftStateRef) {
+function updateInteriorLifts(buildingId, layout, walker, dt, liftStateRef, interiorRef) {
   if (!liftStateRef.current[buildingId]) {
     const per = {};
     for (const lift of layout.lifts) {
       const gi = lift.stops.indexOf(0);
       const stopIndex = gi >= 0 ? gi : 0;
-      per[lift.id] = { y: lift.stops[stopIndex], stopIndex, dwell: 0, riding: false, rideFrom: 0, rideTo: 0, rideT: 0 };
+      per[lift.id] = { y: lift.stops[stopIndex], stopIndex, dwell: 0, riding: false, rideFrom: 0, rideTo: 0, rideT: 0, rideDur: ELEVATOR_RIDE_S, targetY: null };
     }
     liftStateRef.current[buildingId] = per;
   }
@@ -2829,25 +2830,53 @@ function updateInteriorLifts(buildingId, layout, walker, dt, liftStateRef) {
     const inCar = Math.abs(walker.x - cx) <= lift.car.w / 2
       && Math.abs(walker.z - cz) <= lift.car.d / 2
       && Math.abs((walker.y ?? 0) - st.y) < 0.5;
+    // Floor choice (Merlin Dec 28): the HUD FLOOR orb drops a request
+    // on the interior ref; every lift in every building honours it.
+    const req = interiorRef && interiorRef.current.liftRequest;
+    if (req && req.liftId === lift.id && lift.stops.includes(req.targetY)) {
+      st.targetY = req.targetY;
+      interiorRef.current.liftRequest = null;
+    }
+    const startRide = (toY) => {
+      st.riding = true;
+      st.rideFrom = st.y;
+      st.rideTo = toY;
+      st.rideT = 0;
+      st.rideDur = rideDurationS(st.y, toY);
+      st.dwell = 0;
+    };
     if (st.riding) {
       st.rideT += dt;
-      const t = Math.min(1, st.rideT / ELEVATOR_RIDE_S);
-      st.y = st.rideFrom + (st.rideTo - st.rideFrom) * t;
+      const t = Math.min(1, st.rideT / (st.rideDur || ELEVATOR_RIDE_S));
+      // Ease in/out so long express rides do not lurch.
+      const e = t * t * (3 - 2 * t);
+      st.y = st.rideFrom + (st.rideTo - st.rideFrom) * e;
       if (t >= 1) {
         st.riding = false;
         st.stopIndex = lift.stops.indexOf(st.rideTo);
         st.y = st.rideTo;
         st.dwell = 0;
+        if (st.targetY !== null && Math.abs(st.y - st.targetY) <= 0.05) st.targetY = null;
       }
+    } else if (st.targetY !== null) {
+      const action = nextLiftAction({
+        inCar, carY: st.y, targetY: st.targetY, playerY: walker.y ?? 0,
+      });
+      if (action === 'arrived') st.targetY = null;
+      else if (action === 'ride') startRide(st.targetY);
+      else if (action === 'summon') {
+        // Bring the car to the walker's nearest stop, target stays.
+        const near = lift.stops.reduce((a, b) =>
+          (Math.abs(b - (walker.y ?? 0)) < Math.abs(a - (walker.y ?? 0)) ? b : a));
+        if (Math.abs(near - st.y) > 0.05) startRide(near);
+      }
+      // 'wait-board': car holds at the door until the walker boards.
+      st.dwell = 0;
     } else if (inCar) {
       st.dwell += dt;
       if (st.dwell >= ELEVATOR_DWELL_S) {
         const nextIndex = (st.stopIndex + 1) % lift.stops.length;
-        st.riding = true;
-        st.rideFrom = st.y;
-        st.rideTo = lift.stops[nextIndex];
-        st.rideT = 0;
-        st.dwell = 0;
+        startRide(lift.stops[nextIndex]);
       }
     } else {
       st.dwell = 0;
@@ -2865,6 +2894,12 @@ function updateInteriorLifts(buildingId, layout, walker, dt, liftStateRef) {
         liftDoors.push({ minX: cx - lift.car.w / 2, maxX: cx + lift.car.w / 2, minY: stop, maxY: stop + 3, minZ: lift.shaft.minZ - 0.1, maxZ: lift.shaft.minZ + 0.1 });
       }
     }
+  }
+  // Publish car heights for the HUD FLOOR orb's current-floor read.
+  if (interiorRef) {
+    const ys = {};
+    for (const lift of layout.lifts) ys[lift.id] = states[lift.id].y;
+    interiorRef.current.liftCarYs = ys;
   }
   return { liftCars, liftDoors };
 }
@@ -3144,7 +3179,7 @@ function InteriorScene({ buildingId, playerRef, interiorRef, liftStateRef, vault
 
   return (
     <group position={[shell.x, 0, shell.z]} rotation-y={shell.rot}>
-      <ambientLight color="#2a2f45" intensity={0.55} />
+      <ambientLight color="#39405e" intensity={0.95} />
       {layout.meshes.map((m) => {
         const b = m.box;
         const sx = b.maxX - b.minX;
@@ -3162,6 +3197,8 @@ function InteriorScene({ buildingId, playerRef, interiorRef, liftStateRef, vault
             />
             {m.kind === 'glass' ? (
               <meshStandardMaterial color="#9fc8d8" transparent opacity={0.25} roughness={0.1} metalness={0.2} />
+            ) : m.id === 'big-red-button' ? (
+              <meshStandardMaterial color="#ff2a1e" emissive="#ff2a1e" emissiveIntensity={1.6} roughness={0.4} />
             ) : tex ? (
               <meshStandardMaterial map={tex} color="#ffffff" roughness={0.85} metalness={0.05} />
             ) : (
@@ -3677,7 +3714,7 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
         } else {
         const shell = layout.shell;
         const prevLocal = { x: playerRef.current.x, z: playerRef.current.z };
-        const dynamic = updateInteriorLifts(insideId, layout, playerRef.current, clampedDt, liftStateRef);
+        const dynamic = updateInteriorLifts(insideId, layout, playerRef.current, clampedDt, liftStateRef, interiorRef);
         const stepped = stepInterior(
           { x: prevLocal.x, z: prevLocal.z, y: playerRef.current.y ?? 0, vy: playerRef.current.vy ?? 0 },
           dx, dz, layout, dynamic,

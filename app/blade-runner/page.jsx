@@ -100,7 +100,8 @@ import {
   taxiDestination,
   taxiExitHere,
 } from '@/lib/blade-runner/air-taxi';
-import { buildingBeacons } from '@/lib/blade-runner/interiors';
+import { buildingBeacons, interiorLayout } from '@/lib/blade-runner/interiors';
+import { floorLabel, floorOptions, liftNearPlayer } from '@/lib/blade-runner/elevator';
 import MemoryVaultPanel from '@/components/blade-runner/MemoryVaultPanel';
 import { VAULT_BUILDING_ID, fetchMyVaultCopies, fetchVaultNotifications, fetchVaultOrbs } from '@/lib/blade-runner/memory-vault';
 import { ORB_TOP_SPEED_MPS, orbSpawn, summonOrbState } from '@/lib/blade-runner/orb';
@@ -235,6 +236,12 @@ export default function BladeRunnerPage() {
   const [buttonCity, setButtonCity] = useState(null);
   const buttonCityRef = useRef(null);
   const [insideBuildingId, setInsideBuildingId] = useState(null);
+  // Elevator floor choice (Merlin Dec 28): FLOOR orb at any lift car
+  // or door, in every interior; picker lists that lift's stops.
+  const [liftHud, setLiftHud] = useState(null); // {liftId, stops, inCar, carY}
+  const liftHudJsonRef = useRef('');
+  const liftLayoutRef = useRef({ id: null, layout: null });
+  const [floorPickerOpen, setFloorPickerOpen] = useState(false);
   const presenceRef = useRef(null);
   const [zombiesHud, setZombiesHud] = useState(null);
   const zombiesHudJsonRef = useRef('');
@@ -816,6 +823,29 @@ export default function BladeRunnerPage() {
       if (btnCity !== buttonCityRef.current) {
         buttonCityRef.current = btnCity;
         setButtonCity(btnCity);
+      }
+      // Elevator FLOOR orb: any lift, in car or at its door.
+      let nextLiftHud = null;
+      const insideId = interiorRef.current.buildingId;
+      if (insideId) {
+        if (liftLayoutRef.current.id !== insideId) {
+          let layout = null;
+          try { layout = interiorLayout(insideId); } catch { layout = null; }
+          liftLayoutRef.current = { id: insideId, layout };
+        }
+        const near = liftNearPlayer(liftLayoutRef.current.layout, player, interiorRef.current.liftCarYs || {});
+        if (near) {
+          nextLiftHud = {
+            liftId: near.lift.id, stops: near.lift.stops,
+            inCar: near.inCar, carY: near.carY,
+          };
+        }
+      }
+      const liftJson = JSON.stringify(nextLiftHud);
+      if (liftJson !== liftHudJsonRef.current) {
+        liftHudJsonRef.current = liftJson;
+        setLiftHud(nextLiftHud);
+        if (!nextLiftHud) setFloorPickerOpen(false);
       }
       if (!z.session) return;
       // ESCAPE FIRST: a pressed building's horde is held until the
@@ -2005,6 +2035,50 @@ export default function BladeRunnerPage() {
           <span aria-hidden="true" style={{ fontSize: 30, lineHeight: 1, color: '#ff2a1e' }}>●</span>
           <span style={{ fontSize: 10 }}>PRESS</span>
         </OrbButton>
+      )}
+
+      {/* ELEVATOR FLOOR orb + floor picker — every lift, every
+          interior (Merlin Dec 28). Plain circle orbs only. */}
+      {entered && !pickerOpen && liftHud && (
+        <OrbButton
+          ariaLabel="Choose elevator floor"
+          accent={ACCENT}
+          size={76}
+          onClick={() => setFloorPickerOpen((v) => !v)}
+          style={{ position: 'absolute', right: 24, bottom: 262, zIndex: 41 }}
+        >
+          <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⇅</span>
+          <span style={{ fontSize: 10 }}>FLOOR</span>
+          <span style={{ fontSize: 9, opacity: 0.85 }}>
+            {floorLabel(liftHud.stops, liftHud.carY)}
+          </span>
+        </OrbButton>
+      )}
+      {entered && !pickerOpen && liftHud && floorPickerOpen && (
+        <div
+          className="absolute z-50"
+          style={{
+            right: 112, bottom: 150, maxHeight: '62vh', overflowY: 'auto',
+            display: 'grid', gridTemplateColumns: 'repeat(4, 52px)', gap: 8,
+            padding: 10, borderRadius: 24,
+            background: 'rgba(6,8,16,0.92)', border: `1px solid ${ACCENT}`,
+          }}
+        >
+          {floorOptions({ stops: liftHud.stops }).map((opt) => (
+            <OrbButton
+              key={opt.y}
+              ariaLabel={`Go to floor ${opt.label}`}
+              accent={Math.abs(opt.y - liftHud.carY) <= 0.05 ? '#ffd166' : ACCENT}
+              size={52}
+              onClick={() => {
+                interiorRef.current.liftRequest = { liftId: liftHud.liftId, targetY: opt.y };
+                setFloorPickerOpen(false);
+              }}
+            >
+              <span style={{ fontSize: 13 }}>{opt.label}</span>
+            </OrbButton>
+          ))}
+        </div>
       )}
 
       {/* ATTACK orb + Enyo combat buttons — always on foot on the
