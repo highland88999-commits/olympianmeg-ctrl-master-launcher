@@ -365,8 +365,8 @@ export default function Atlantis2Page() {
           )}
           {hud && hud.notice && (
             <div role="status" style={{
-              position: "absolute", left: "50%", bottom: 118, transform: "translateX(-50%)",
-              zIndex: 7, maxWidth: "min(340px, calc(100vw - 172px))", textAlign: "center",
+              position: "absolute", left: "50%", top: 196, transform: "translateX(-50%)",
+              zIndex: 7, width: "max-content", maxWidth: "min(340px, calc(100vw - 32px))", textAlign: "center",
               background: "rgba(2,14,24,0.82)", border: "1px solid rgba(0,212,255,0.45)",
               borderRadius: 999, padding: "8px 14px", color: "#d7f4ff", fontSize: 12.5,
               pointerEvents: "none",
@@ -374,8 +374,8 @@ export default function Atlantis2Page() {
           )}
           {hud && hud.tsunamiLabel && (
             <div role="status" aria-label={hud.tsunamiLabel} style={{
-              position: "absolute", left: "50%", top: 14, transform: "translateX(-50%)",
-              zIndex: 6, maxWidth: "min(520px, calc(100vw - 190px))", textAlign: "center",
+              position: "absolute", left: "50%", top: 108, transform: "translateX(-50%)",
+              zIndex: 6, width: "max-content", maxWidth: "min(520px, calc(100vw - 32px))", textAlign: "center",
               background: rolling ? "rgba(60,8,18,0.85)" : "rgba(2,14,24,0.72)",
               border: `1px solid ${rolling ? "rgba(255,80,110,0.8)" : "rgba(255,217,138,0.55)"}`,
               borderRadius: 999, padding: "7px 16px",
@@ -584,7 +584,7 @@ const styles = {
   joyWrap: { position: "absolute", left: 14, bottom: 14, zIndex: 6 },
   page: { minHeight: "100dvh", background: "#020813", color: "#e0f2fe", fontFamily: "ui-monospace, Menlo, monospace", padding: "24px 12px 48px" },
   wrap: { maxWidth: 1080, margin: "0 auto" },
-  head: { textAlign: "center", marginBottom: 20 },
+  head: { textAlign: "center", marginTop: 72, marginBottom: 20 },
   title: { fontSize: "clamp(2.2rem, 8vw, 4rem)", letterSpacing: 12, color: "#00d4ff", textShadow: "0 0 18px rgba(0,212,255,0.7)", margin: "0 0 6px" },
   tag: { color: "#ff6fa5", letterSpacing: 4, textTransform: "uppercase", fontSize: "0.8rem", margin: 0 },
   heroFrame: { position: "relative", border: "1px solid rgba(0,212,255,0.4)", borderRadius: 12, overflow: "hidden", boxShadow: "0 0 30px rgba(0,212,255,0.15)" },

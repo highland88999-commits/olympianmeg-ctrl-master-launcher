@@ -2010,8 +2010,8 @@ export default function BladeRunnerPage() {
         <div
           className="pointer-events-none absolute z-30"
           style={{
-            left: '50%', transform: 'translateX(-50%)', bottom: 64,
-            width: 'min(430px, calc(100vw - 24px))', textAlign: 'center',
+            left: '50%', transform: 'translateX(-50%)', top: 196,
+            width: 'min(430px, calc(100vw - 176px))', textAlign: 'center',
             background: 'rgba(12,8,10,0.85)', border: '1px solid rgba(255,42,30,0.65)',
             borderRadius: 999, padding: '7px 16px', color: '#f2ead8', fontSize: 12,
             fontWeight: 800, letterSpacing: 1,

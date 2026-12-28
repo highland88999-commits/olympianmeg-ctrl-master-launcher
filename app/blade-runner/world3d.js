@@ -3179,7 +3179,7 @@ function InteriorScene({ buildingId, playerRef, interiorRef, liftStateRef, vault
 
   return (
     <group position={[shell.x, 0, shell.z]} rotation-y={shell.rot}>
-      <ambientLight color="#39405e" intensity={0.95} />
+      <ambientLight color="#93a7cc" intensity={1.25} />
       {layout.meshes.map((m) => {
         const b = m.box;
         const sx = b.maxX - b.minX;
@@ -3199,10 +3199,14 @@ function InteriorScene({ buildingId, playerRef, interiorRef, liftStateRef, vault
               <meshStandardMaterial color="#9fc8d8" transparent opacity={0.25} roughness={0.1} metalness={0.2} />
             ) : m.id === 'big-red-button' ? (
               <meshStandardMaterial color="#ff2a1e" emissive="#ff2a1e" emissiveIntensity={1.6} roughness={0.4} />
+            ) : m.id === 'executive-desk' || m.id === 'security-desk' ? (
+              <meshStandardMaterial key={tex ? "tex" : "plain"} map={tex || undefined} color="#8a6a4a" emissive="#6b4a2f" emissiveIntensity={0.55} roughness={0.8} metalness={0.05} />
+            ) : m.id === 'lobby-mark' || m.id === 'top-mark' ? (
+              <meshStandardMaterial key={tex ? "tex" : "plain"} map={tex || undefined} color="#c22a32" emissive="#ff2a1e" emissiveIntensity={0.45} roughness={0.7} metalness={0.05} />
             ) : tex ? (
-              <meshStandardMaterial map={tex} color="#ffffff" roughness={0.85} metalness={0.05} />
+              <meshStandardMaterial map={tex} emissiveMap={tex} emissive="#ffffff" emissiveIntensity={0.18} color="#ffffff" roughness={0.85} metalness={0.05} />
             ) : (
-              <meshStandardMaterial color={m.tint} roughness={0.85} metalness={0.05} />
+              <meshStandardMaterial color={m.tint} emissive={m.tint} emissiveIntensity={0.3} roughness={0.85} metalness={0.05} />
             )}
           </mesh>
         );
