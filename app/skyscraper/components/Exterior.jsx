@@ -316,19 +316,16 @@ const HorizontalPortalNode = memo(({ onActivate, portalVidTex }) => {
 });
 HorizontalPortalNode.displayName = 'HorizontalPortalNode';
 
-const bldgCylGeo = new THREE.CylinderGeometry(2, 2, 1);
 const bldgOctaGeo = new THREE.OctahedronGeometry(0.6);
-const bldgConeGeo = new THREE.ConeGeometry(0.8, 1, 4);
 
 const edgesOcta = new THREE.EdgesGeometry(bldgOctaGeo);
-const edgesCone = new THREE.EdgesGeometry(bldgConeGeo);
 
 const TensegrityBuilding = memo(({ width, height, color, wrapTex }) => {
     // CGI: the neighbour towers were transparent glow cylinders —
     // light with no building behind it. Same silhouette, now dark
     // glass curtain wall with lit windows glowing in the node's
     // own colour (emissive tint, white map tint — the dark glass
-    // would swallow a multiplied colour). Crown + cone lines stay.
+    // would swallow a multiplied colour). Crown lines stay.
     // Merlin Dec 27 2026 20:06 CST: the light-loop wrap video
     // wraps each of the four node towers. ONE load instance in
     // Exterior (towerWrapTex) feeds all four; each tower clones
@@ -358,15 +355,27 @@ const TensegrityBuilding = memo(({ width, height, color, wrapTex }) => {
         return new THREE.MeshBasicMaterial({ map: tex });
     }, [wrapTex]);
     const matLine = useMemo(() => new THREE.LineBasicMaterial({ color }), [color]);
-    const matLineTrans = useMemo(() => new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.4 }), [color]);
-    
+    // Merlin Dec 28 2026 phone footage: the tower bases were thin
+    // cone-edge legs floating over the plot slab. Now every node
+    // tower is a SOLID tapered body wearing the same light-loop
+    // graphic as the crown, sitting on a solid wrapped platform
+    // disc on the slab (group y 15, slab top at local y -15).
+    const baseRadius = width * 0.55;
+    const platformRadius = width * 0.68;
+    const bodyHeight = height + 13; // platform top (-13) to crown
     return (
         <group position={[0, 15, 0]}>
-            <mesh position={[0, height / 2, 0]} scale={[1, height, 1]} geometry={bldgCylGeo} material={facadeMat} dispose={null} />
+            {/* Solid platform the tower sits upon, same wrap. */}
+            <mesh position={[0, -14, 0]} material={matTop} dispose={null}>
+                <cylinderGeometry args={[platformRadius, platformRadius * 1.06, 2, 48]} />
+            </mesh>
+            {/* Solid tapered base/body, same light-loop graphic. */}
+            <mesh position={[0, (height - 13) / 2, 0]} material={facadeMat} dispose={null}>
+                <cylinderGeometry args={[3.5, baseRadius, bodyHeight, 48]} />
+            </mesh>
             <mesh position={[0, height, 0]} scale={[width, width, width]} geometry={bldgOctaGeo} material={matTop} dispose={null}>
                 <lineSegments geometry={edgesOcta} material={matLine} dispose={null} />
             </mesh>
-            <lineSegments position={[0, height / 2, 0]} scale={[width, height, width]} geometry={edgesCone} material={matLineTrans} dispose={null} />
         </group>
     );
 });

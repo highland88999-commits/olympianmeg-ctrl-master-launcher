@@ -830,7 +830,7 @@ export default function OmegaTower() {
                 body when a model fails to load. Realm orbs (GHOST /
                 SKIP / driving OFF+GRID) ride as REALM children. */}
             {tunnelMode && (
-                <div role="status" style={{ position: 'absolute', top: '172px', left: '50%', transform: 'translateX(-50%)', zIndex: 8000, background: 'rgba(0,0,0,0.72)', border: '1px solid #00f0ff', borderRadius: 999, padding: '7px 16px', color: '#00f0ff', fontSize: 12, fontWeight: 'bold', letterSpacing: '2px', pointerEvents: 'none', whiteSpace: 'nowrap' }}>
+                <div role="status" style={{ position: 'absolute', top: 'calc(var(--olympus-stats-bottom, 124px) + 48px)', left: '50%', transform: 'translateX(-50%)', zIndex: 8000, background: 'rgba(0,0,0,0.72)', border: '1px solid #00f0ff', borderRadius: 999, padding: '7px 16px', color: '#00f0ff', fontSize: 12, fontWeight: 'bold', letterSpacing: '2px', pointerEvents: 'none', whiteSpace: 'nowrap' }}>
                     TUNNEL · {tunnelMode === 'inside' ? 'INSIDE' : 'OUTSIDE'}
                 </div>
             )}
@@ -865,8 +865,9 @@ export default function OmegaTower() {
                     onMove={(x, y) => { joyRef.current = { x, y }; }}
                     onJump={animState !== 'DRIVING' ? () => { jumpRef.current = true; } : undefined}
                     onCharacterPick={setWalkerPick}
-                    columnBottom={96}
+                    columnBottom={24} /* JUMP floor = HUD_RIGHT.jump bottom 24, FIRE (bottom 92, 72) stacks above it with a 12 gap. Was 96: JUMP parked exactly on FIRE on Merlin's Dec 28 phone footage (FIREP — the JUMP orb showing through). */
                     viewMode={viewMode}
+                    hideThanosSnap /* bespoke ThanosSnapOrb below owns SNAP here — never doubled */
                     onToggleView={() => setViewMode((v) => toggleViewMode(v))}
                 >
                     {(isGhostMode || flameCutscene || animState === 'ELEVATOR_MOVING'
@@ -1013,7 +1014,7 @@ export default function OmegaTower() {
                 side + gap): 72vw reached into MESSAGE/PACK (Dec 22
                 footage, TRIPLE JUMP pill touching both). */}
             {(ssState.active || ssToast || comboHud || jumpStreak > 0 || redState.red) && (
-                <div role="status" style={{ position: 'absolute', top: 'calc(env(safe-area-inset-top, 0px) + 118px)', left: '50%', transform: 'translateX(-50%)', zIndex: 8000, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, pointerEvents: 'none', width: 'min(300px, calc(100vw - 188px))' }}>
+                <div role="status" style={{ position: 'absolute', top: 'calc(var(--olympus-stats-bottom, calc(env(safe-area-inset-top, 0px) + 124px)) + 8px)' /* below STATS orb/panel, measured live by VitalsHud (Dec 28 footage: banner over STATS) */, left: '50%', transform: 'translateX(-50%)', zIndex: 8000, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, pointerEvents: 'none', width: 'min(300px, calc(100vw - 188px))' }}>
                     {ssState.active && <div style={{ background: 'rgba(40,26,0,0.85)', border: '1px solid #ffd76a', borderRadius: 999, padding: '7px 16px', color: '#ffd76a', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, whiteSpace: 'nowrap', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}>SUPER SPEED 20x · {Math.ceil(ssState.chargeMs / 1000)}s{ssState.charges > 0 ? ` · ×${ssState.charges} held` : ''}</div>}
                     {redState.red && <div style={{ background: 'rgba(50,0,0,0.85)', border: '1px solid #ff1a1a', borderRadius: 999, padding: '7px 16px', color: '#ffb3b3', fontSize: 12, fontWeight: 'bold', letterSpacing: 2, whiteSpace: 'nowrap', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}>LIGHTCYCLE RED · {formatRedTimer(redState.remainingMs)}</div>}
                     {ssToast && <div style={{ background: 'rgba(40,26,0,0.85)', border: '1px solid #ffd76a', borderRadius: 999, padding: '7px 16px', color: '#fff3c4', fontSize: 12, fontWeight: 'bold', letterSpacing: 1, maxWidth: '100%', textAlign: 'center' }}>{ssToast}</div>}
@@ -1022,7 +1023,7 @@ export default function OmegaTower() {
                 </div>
             )}
             {furyHunt && furyBanner && (
-                <div role="alert" style={{ position: 'absolute', top: '172px', left: '50%', transform: 'translateX(-50%)', zIndex: 8100, background: 'rgba(40,4,0,0.9)', border: '1px solid #ff5a1e', borderRadius: 999, padding: '7px 16px', color: '#ffb37a', fontSize: 12, fontWeight: 'bold', letterSpacing: 1, pointerEvents: 'none', maxWidth: '92vw', textAlign: 'center' }}>
+                <div role="alert" style={{ position: 'absolute', top: 'calc(var(--olympus-stats-bottom, 124px) + 48px)', left: '50%', transform: 'translateX(-50%)', zIndex: 8100, background: 'rgba(40,4,0,0.9)', border: '1px solid #ff5a1e', borderRadius: 999, padding: '7px 16px', color: '#ffb37a', fontSize: 12, fontWeight: 'bold', letterSpacing: 1, pointerEvents: 'none', maxWidth: '92vw', textAlign: 'center' }}>
                     {furyBanner}
                 </div>
             )}

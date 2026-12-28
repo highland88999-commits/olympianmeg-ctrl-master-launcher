@@ -82,7 +82,7 @@ test('portrait keeps the proven template spots exactly', () => {
 test('dock exclusions cover every fixed slot, homes owned', () => {
   const L = controlsLayout({ width: 844, height: 390 });
   const ex = controlsDockExclusions(L);
-  assert.equal(ex.length, 12);
+  assert.equal(ex.length, 14); // + combat FIRE + CHAIN/GAZE slots (Dec 28 footage)
   assert.deepEqual(ex.filter((e) => e.owner).map((e) => e.owner).sort(),
     ['backpack', 'fire', 'jump']);
 });

@@ -139,7 +139,7 @@ const PlazaChristmasTree = memo(() => {
         built.update(state.clock.elapsedTime, Math.min(dt, 0.05), state.camera);
         if (orbMatRef.current && photoWrap) {
             // The light on the wrap animates (wrap law).
-            orbMatRef.current.emissiveIntensity = 0.55 + 0.18 * Math.sin(state.clock.elapsedTime * 2.4);
+            orbMatRef.current.emissiveIntensity = 0.38 + 0.12 * Math.sin(state.clock.elapsedTime * 2.4);
         }
         if (photoWrap) {
             // Graphics move downward like the Fortress light
@@ -208,21 +208,27 @@ const PlazaChristmasTree = memo(() => {
             <group position={PLAZA_TREE_PHOTO_ORB}>
                 <mesh position={[0, -1.7, 0]} dispose={null}>
                     <cylinderGeometry args={[0.14, 0.18, 3.4, 10]} />
-                    <meshStandardMaterial
+                    {/* key remounts the material when the wrap lands:
+                        swapping map null->texture on a live material
+                        never recompiles the shader, so pole/globe
+                        rendered flat white emissive on Merlin's
+                        Dec 28 phone footage while the sign (mounted
+                        wrapped) read perfect. */}
+                    <meshStandardMaterial key={photoWrap ? 'post-wrapped' : 'post-plain'}
                         map={photoWrap ? photoWrap.post : null}
                         emissiveMap={photoWrap ? photoWrap.post : null}
                         color={photoWrap ? '#ffffff' : '#10161f'}
-                        emissive="#ffffff" emissiveIntensity={0.30}
+                        emissive="#ffffff" emissiveIntensity={0.22}
                         metalness={0.35} roughness={0.4} />
                 </mesh>
                 <mesh onPointerDown={takePhoto} dispose={null}>
                     <sphereGeometry args={[0.85, 24, 24]} />
-                    <meshStandardMaterial ref={orbMatRef}
+                    <meshStandardMaterial key={photoWrap ? 'orb-wrapped' : 'orb-plain'} ref={orbMatRef}
                         map={photoWrap ? photoWrap.orb : null}
                         emissiveMap={photoWrap ? photoWrap.orb : null}
                         color={photoWrap ? '#ffffff' : '#0b2a1a'}
                         emissive={photoWrap ? '#cfe8ff' : '#2dff8f'}
-                        emissiveIntensity={photoWrap ? 0.55 : 0.85}
+                        emissiveIntensity={photoWrap ? 0.38 : 0.85}
                         roughness={0.25} metalness={0.4} />
                 </mesh>
                 <mesh ref={flashRef} dispose={null}>

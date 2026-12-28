@@ -6,7 +6,7 @@
 // Top-centre, pointer-events none, below the social banners —
 // never overlaps the corner orbs or the joystick band.
 // Also the regen heartbeat: ticks the vitals store 4x/s.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useVitals, tickPlayerVitals } from '@/lib/vitals/store';
 import { vitalsSummary } from '@/lib/vitals/vitals';
@@ -106,6 +106,33 @@ export default function VitalsHud() {
     return () => { window.removeEventListener('olympus:combat-stats', onStats); clearInterval(id); };
   }, []);
   const hidden = HIDDEN_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  // Publish our bottom edge (Merlin Dec 28 phone footage: the
+  // chain banner stack at top 118 painted over the STATS orb,
+  // bottom 124). Realm banner stacks park below
+  // var(--olympus-stats-bottom) instead of guessing our height —
+  // minimized orb and expanded panel both measured live.
+  const statsRef = useRef(null);
+  useEffect(() => {
+    const el = statsRef.current;
+    if (!el || hidden || panelOpen) {
+      document.documentElement.style.removeProperty('--olympus-stats-bottom');
+      return undefined;
+    }
+    const publish = () => {
+      const r = el.getBoundingClientRect();
+      document.documentElement.style.setProperty(
+        '--olympus-stats-bottom', `${Math.ceil(r.bottom)}px`);
+    };
+    publish();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(publish) : null;
+    if (ro) ro.observe(el);
+    window.addEventListener('resize', publish);
+    return () => {
+      if (ro) ro.disconnect();
+      window.removeEventListener('resize', publish);
+      document.documentElement.style.removeProperty('--olympus-stats-bottom');
+    };
+  }, [hidden, panelOpen, statsMinimized, weapon, aura, backpack, powerups]);
 
   useEffect(() => {
     if (hidden) return undefined;
@@ -122,7 +149,7 @@ export default function VitalsHud() {
   const s = vitalsSummary(vitals);
   if (statsMinimized) {
     return (
-      <div style={{ position: 'fixed', top: 'calc(env(safe-area-inset-top, 0px) + 72px)', left: '50%', transform: 'translateX(-50%)', zIndex: 60 }}>
+      <div ref={statsRef} style={{ position: 'fixed', top: 'calc(env(safe-area-inset-top, 0px) + 72px)', left: '50%', transform: 'translateX(-50%)', zIndex: 60 }}>
         <OrbButton accent={aura ? aura.color : '#8cc8ff'} size={52} ariaLabel="Expand stats panel" onClick={toggleStats}>
           <OrbLabel>STATS</OrbLabel>
         </OrbButton>
@@ -131,6 +158,7 @@ export default function VitalsHud() {
   }
   return (
     <div
+      ref={statsRef}
       data-testid="vitals-hud"
       aria-label={`Health ${Math.ceil(s.hp)} of ${s.maxHp}, shield ${Math.ceil(s.shield)} of ${s.maxShield}, stamina ${Math.ceil(s.stamina)} of ${s.maxStamina}`}
       style={{

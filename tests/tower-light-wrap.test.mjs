@@ -29,9 +29,13 @@ describe('tower light-loop wrap (Merlin Dec 27 2026)', () => {
     assert.equal((exterior.match(/wrapTex=\{towerWrapTex\}/g) || []).length, 4);
   });
 
-  it('wrap mirrors every edge, body + crown, node lines stay', () => {
+  it('wrap mirrors every edge, solid body + platform + crown', () => {
     assert.ok((exterior.match(/MirroredRepeatWrapping/g) || []).length >= 4);
-    assert.ok(exterior.includes('matLineTrans'), 'cone lines keep node colour');
+    // Dec 28 footage: thin cone legs replaced by a solid wrapped
+    // body on a solid wrapped platform; crown lines keep colour.
+    assert.ok(exterior.includes('baseRadius'), 'solid tapered body');
+    assert.ok(exterior.includes('platformRadius'), 'solid platform');
+    assert.ok(!exterior.includes('edgesCone'), 'thin legs gone');
   });
 
   it('wrap video file ships, real mp4, phone-light', () => {

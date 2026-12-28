@@ -61,7 +61,7 @@ describe('photo sign wraps (Merlin Dec 27 2026)', () => {
     assert.match(src, /map=\{photoWrap\.words\}/);
     // Mirrored in every edge (wrap law) + animated orb light.
     assert.match(src, /MirroredRepeatWrapping/);
-    assert.match(src, /emissiveIntensity = 0\.55 \+ 0\.18 \* Math\.sin/);
+    assert.match(src, /emissiveIntensity = 0\.38 \+ 0\.12 \* Math\.sin/);
     // Capture behaviour untouched; plain sign only as load fallback.
     assert.match(src, /toDataURL/);
     assert.match(src, /<SignText position=\{\[0, 1\.65, 0\]\}/);
