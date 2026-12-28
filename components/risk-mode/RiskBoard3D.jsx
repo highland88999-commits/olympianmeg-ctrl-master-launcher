@@ -126,11 +126,13 @@ function useProjection(territories) {
 }
 
 function tileGeometry(t, project) {
+  // International territories merge many countries: keep far
+  // more outlines so no member country vanishes from the tile.
   const outlines = [...(t.outlines || [])]
-    .sort((a, b) => b.length - a.length).slice(0, 14);
+    .sort((a, b) => b.length - a.length).slice(0, 64);
   const shapes = [];
   for (const outline of outlines) {
-    const stride = Math.max(1, Math.floor(outline.length / 90));
+    const stride = Math.max(1, Math.floor(outline.length / 60));
     const pts = [];
     for (let i = 0; i < outline.length; i += stride) {
       pts.push(project(outline[i][0], outline[i][1]));

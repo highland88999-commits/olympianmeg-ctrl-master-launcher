@@ -11,7 +11,9 @@ import {
 } from '../lib/risk-mode/engine.js';
 import {
   continentTerritories, countryTerritories, clusterTerritories,
-  BOARD_CONTINENTS, MAX_TERRITORIES,
+  BOARD_CONTINENTS, MAX_TERRITORIES, INTERNATIONAL_TERRITORIES,
+  internationalTerritories, internationalAllocation, territoryForCountry,
+  scopeLabel,
 } from '../lib/risk-mode/board.js';
 
 let checks = 0;
@@ -50,6 +52,62 @@ const clustered = clusterTerritories(
     id: `t${i}`, name: `T${i}`, lat: i % 9, lon: i % 13, outlines: [[[0, 0]]],
   })), 54);
 ok(clustered.length === 54, 'clustering is deterministic and bounded');
+
+// INTERNATIONAL mode: the whole mapped world divvied smartly
+// by continent, country selection, official continent bonuses.
+const intl = internationalTerritories(layers);
+ok(intl.territories.length === INTERNATIONAL_TERRITORIES,
+  `international board is ${INTERNATIONAL_TERRITORIES} territories`);
+ok(Object.values(intl.allocation).reduce((n, x) => n + x, 0)
+  === INTERNATIONAL_TERRITORIES, 'divvy allocation sums to the board');
+ok(BOARD_CONTINENTS.every((c) => intl.allocation[c] >= 4),
+  'every continent gets a real share of the board');
+const members = intl.territories.flatMap((t) => t.members);
+ok(members.length === intl.countryCount
+  && new Set(members).size === members.length,
+  `every mapped country in exactly one territory (${members.length})`);
+ok(intl.territories.every((t) => BOARD_CONTINENTS.includes(t.group)
+  && t.outlines.length), 'international groups are the continents');
+ok(scopeLabel({ kind: 'international' }).includes('International'),
+  'international scope label');
+const franceTerritory = territoryForCountry(intl.territories, 'France');
+ok(franceTerritory
+  && intl.territories.find((t) => t.id === franceTerritory)
+    .members.includes('France'),
+  'country selection finds the home territory');
+ok(territoryForCountry(intl.territories, 'Atlantis') === '',
+  'unknown country selects nothing, never invented');
+const intlGame = createGame({
+  scopeLabel: scopeLabel({ kind: 'international' }),
+  territories: intl.territories,
+  players: [
+    { id: 'seat-0', name: 'Player 1', kind: 'human', flagCountry: 'France', flag: null },
+    { id: 'seat-1', name: 'AI 2', kind: 'ai', flagCountry: 'Japan', flag: null },
+    { id: 'seat-2', name: 'AI 3', kind: 'ai', flagCountry: 'Brazil', flag: null },
+    { id: 'seat-3', name: 'Agent 4', kind: 'agent', flagCountry: 'Egypt', flag: null },
+  ],
+  seed: 11, homePicks: { 'seat-0': franceTerritory },
+});
+ok(intlGame.owners[franceTerritory] === 'seat-0',
+  'picked home country dealt to the picker');
+const bonusByGroup = Object.fromEntries(
+  intlGame.groups.map((g) => [g.name, g.bonus]));
+ok(bonusByGroup.Asia === 7 && bonusByGroup.Europe === 5
+  && bonusByGroup.Africa === 3 && bonusByGroup.Oceania === 2,
+  'official continent bonuses pay in international mode');
+for (const t of intl.territories) {
+  ok(intlGame.adjacency[t.id].length >= 2, `${t.name} has routes`);
+}
+const seenWorld = new Set([intl.territories[0].id]);
+const stackWorld = [intl.territories[0].id];
+while (stackWorld.length) {
+  const id = stackWorld.pop();
+  for (const n of intlGame.adjacency[id]) {
+    if (!seenWorld.has(n)) { seenWorld.add(n); stackWorld.push(n); }
+  }
+}
+ok(seenWorld.size === intl.territories.length,
+  'international board is one connected world');
 
 // A full game on the Europe divided board, AI vs agent.
 const europe = continentTerritories(layers, 'Europe');
@@ -160,7 +218,9 @@ const mode = readFileSync(
   new URL('../components/risk-mode/RiskMode.jsx', import.meta.url), 'utf8');
 for (const needle of ['spectatorLink', 'joinLink', 'COPY CODE', 'SHARE SPECTATOR',
   'Lobby timer', 'REMATCH', 'dont-do-this.mp4', 'REROLL FLAGS',
-  'Your home piece', 'agent']) {
+  'Your home piece', 'agent', 'DIVIDED', 'INTERNATIONAL',
+  'Pick your home country', 'Home country', 'Country for',
+  'internationalTerritories', "mode') === 'international'"]) {
   ok(mode.includes(needle), `RiskMode carries ${needle}`);
 }
 const board3d = readFileSync(
