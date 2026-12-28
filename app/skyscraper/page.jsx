@@ -706,7 +706,46 @@ export default function OmegaTower() {
     const [inMilesRoom, setInMilesRoom] = useState(false);
     
     const [showRestrictedModal, setShowRestrictedModal] = useState(false);
-    const [restrictedPassword, setRestrictedPassword] = useState("");
+    // Restricted Sector gate (Merlin Dec 28, 2026): only the
+    // olympiannexus@gmail.com account passes — that account is the
+    // gate, no passcode. The check is server-verified
+    // (/api/skyscraper/restricted-gate); this page only asks.
+    const [restrictedStatus, setRestrictedStatus] = useState('');
+    const [restrictedChecking, setRestrictedChecking] = useState(false);
+    const requestRestrictedAccess = async () => {
+        if (restrictedChecking) return;
+        setRestrictedChecking(true);
+        setRestrictedStatus('Checking your account…');
+        try {
+            const { data: { session } } = await supabase.auth.getSession();
+            const token = session?.access_token || '';
+            if (!token) {
+                setRestrictedStatus('Sign in with the olympiannexus@gmail.com account to pass.');
+                setShowRestrictedModal(true);
+                return;
+            }
+            const res = await fetch('/api/skyscraper/restricted-gate', {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            const body = await res.json().catch(() => ({}));
+            if (res.ok && body.ok) {
+                setIsGhostMode(true);
+                setShowRestrictedModal(false);
+                setRestrictedStatus('');
+            } else if (body.code === 'not_gate_account') {
+                setRestrictedStatus('This account cannot pass. Only olympiannexus@gmail.com opens this door.');
+                setShowRestrictedModal(true);
+            } else {
+                setRestrictedStatus('Sign in with the olympiannexus@gmail.com account to pass.');
+                setShowRestrictedModal(true);
+            }
+        } catch {
+            setRestrictedStatus('The gate could not be checked. Try again.');
+            setShowRestrictedModal(true);
+        } finally {
+            setRestrictedChecking(false);
+        }
+    };
     
     const [user, setUser] = useState(null);
     const [showAuthModal, setShowAuthModal] = useState(false);
@@ -896,7 +935,7 @@ export default function OmegaTower() {
                     </div>
                     <div style={{ display: 'flex', gap: 18, justifyContent: 'center', flexWrap: 'wrap' }}>
                         <OrbButton fn="orbit" accent={isFreeRoam ? '#39ff14' : '#00ffff'} size={64} active={isFreeRoam} ariaLabel="Toggle grid lock or free roam" onClick={() => setIsFreeRoam(!isFreeRoam)}><OrbLabel>{isFreeRoam ? 'FREE' : 'GRID'}</OrbLabel></OrbButton>
-                        <OrbButton fn="ghost" accent="#ff0044" size={64} active={isGhostMode} ariaLabel="Toggle ghost protocol" onClick={() => setIsGhostMode(!isGhostMode)}><OrbLabel>GHOST</OrbLabel></OrbButton>
+                        <OrbButton fn="ghost" accent="#ff0044" size={64} active={isGhostMode} ariaLabel="Toggle ghost protocol" onClick={() => { if (isGhostMode) setIsGhostMode(false); else requestRestrictedAccess(); }}><OrbLabel>GHOST</OrbLabel></OrbButton>
                         <OrbButton fn="quality" accent="#ffd700" size={64} active={!isMobile} ariaLabel="Toggle graphics quality" onClick={() => setIsMobile(!isMobile)}><OrbLabel>{isMobile ? 'LITE' : 'FULL'}</OrbLabel></OrbButton>
                     </div>
                     <p style={{ color: '#88a0b5', fontSize: 12, textAlign: 'center', marginTop: 16 }}>Stick down:</p>
@@ -972,10 +1011,12 @@ export default function OmegaTower() {
                     <div style={{ maxWidth: '400px', width: '100%', border: '2px solid #ff0000', padding: '32px', boxShadow: '0 0 40px rgba(255, 0, 0, 0.4)', position: 'relative', ...aphroPanel({ backgroundColor: 'rgba(10,2,4,0.97)' }) }}>
                         <button onClick={() => setShowRestrictedModal(false)} style={{ position: 'absolute', top: '16px', right: '16px', color: '#ff0000', background: 'none', border: 'none', cursor: 'pointer', fontSize: '16px' }}>[X]</button>
                         <h1 style={{ fontSize: '20px', textAlign: 'center', letterSpacing: '4px', color: '#ff0000', textShadow: '0 0 15px #ff0000', marginBottom: '24px' }}>RESTRICTED SECTOR</h1>
-                        <form onSubmit={(e) => { e.preventDefault(); if(restrictedPassword === "Redirection#94"){ setIsGhostMode(true); setShowRestrictedModal(false); } }} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                            <input type="password" value={restrictedPassword} onChange={(e) => setRestrictedPassword(e.target.value)} required style={{ width: '100%', background: 'transparent', border: '1px solid #ff0000', color: 'white', padding: '12px', outline: 'none' }} />
-                            <button type="submit" style={{ background: 'rgba(255, 0, 0, 0.2)', border: '1px solid #ff0000', color: '#ff0000', padding: '12px', letterSpacing: '4px', fontWeight: 'bold', cursor: 'pointer' }}>SUBMIT</button>
-                        </form>
+                        <p style={{ color: '#f3d9d9', fontSize: '14px', textAlign: 'center', lineHeight: 1.5, margin: '0 0 16px' }}>Only the olympiannexus@gmail.com account can pass through here.</p>
+                        {restrictedStatus && <p style={{ color: '#ff8888', fontSize: '13px', textAlign: 'center', lineHeight: 1.5, margin: '0 0 16px' }}>{restrictedStatus}</p>}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                            <button type="button" disabled={restrictedChecking} onClick={requestRestrictedAccess} style={{ background: 'rgba(255, 0, 0, 0.2)', border: '1px solid #ff0000', color: '#ff0000', padding: '12px', letterSpacing: '4px', fontWeight: 'bold', cursor: restrictedChecking ? 'wait' : 'pointer' }}>{restrictedChecking ? 'CHECKING…' : 'CHECK MY ACCOUNT'}</button>
+                            {!user && <button type="button" onClick={() => { setShowRestrictedModal(false); setShowAuthModal(true); }} style={{ background: 'transparent', border: '1px solid #ff0000', color: '#ff8888', padding: '12px', letterSpacing: '4px', fontWeight: 'bold', cursor: 'pointer' }}>SIGN IN</button>}
+                        </div>
                     </div>
                 </div>
             )}
@@ -1121,7 +1162,7 @@ export default function OmegaTower() {
                                 setActivePlot={setActivePlot}
                                 inMilesRoom={inMilesRoom} setInMilesRoom={setInMilesRoom}
                                 setShowMilesModal={setShowMilesModal}
-                                setShowRestrictedModal={setShowRestrictedModal}
+                                setShowRestrictedModal={() => { setShowRestrictedModal(true); requestRestrictedAccess(); }}
                                 supabase={supabase} user={user}
                                 walkerCharacterId={walkerPick}
                                 joyRef={joyRef} jumpRef={jumpRef} onTunnelMode={setTunnelMode} companions={companions} backMode={backMode}
