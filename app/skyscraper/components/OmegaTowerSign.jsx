@@ -13,7 +13,40 @@ import {
     OMEGA_TOWER_BACKING_WRAP_ID, OMEGA_TOWER_BACKING_WRAP_FILE,
     OMEGA_TOWER_SIGN_PLATE, OMEGA_TOWER_SIGN_CANVAS,
     OMEGA_TOWER_FLOW_SPEED, drawOmegaTowerSign, OMEGA_TOWER_GRAPHIC_FILE,
+    OMEGA_TOWER_VIDEO_FILE, omegaTowerVideoCoverUV,
 } from '@/lib/skyscraper/omega-tower-sign';
+
+// Merlin Dec 28 2026 16:51 approved aurora title video on the
+// placeholder plate, edge to edge like the lightning door
+// videos fill their frames. ONE load, module-cached (door
+// precedent); muted loop, cover-crop centre band, static
+// graphic underneath as fallback until the video can play.
+let sharedTitleVideo = null;
+function titleVideoTexture() {
+    if (sharedTitleVideo) return sharedTitleVideo;
+    const video = document.createElement('video');
+    video.src = OMEGA_TOWER_VIDEO_FILE;
+    video.muted = true;
+    video.loop = true;
+    video.playsInline = true;
+    video.preload = 'auto';
+    video.crossOrigin = 'anonymous';
+    const texture = new THREE.VideoTexture(video);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.minFilter = THREE.LinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.generateMipmaps = false;
+    const uv = omegaTowerVideoCoverUV();
+    texture.repeat.set(uv.repeatX, uv.repeatY);
+    texture.offset.set(uv.offsetX, uv.offsetY);
+    sharedTitleVideo = { video, texture, ready: false, listeners: new Set() };
+    video.addEventListener('canplay', () => {
+        sharedTitleVideo.ready = true;
+        for (const fn of [...sharedTitleVideo.listeners]) fn();
+    });
+    video.play().catch(() => { /* fallback graphic stays */ });
+    return sharedTitleVideo;
+}
 
 // Merlin Dec 28 2026: wrap the OMEGA TOWER words. The entrance
 // lettering above the tower door wears the omega-letter title
@@ -25,6 +58,15 @@ import {
 // Emissive/basic only — no new lights (Exterior CGI law).
 const OmegaTowerSign = memo(({ position = [0, -462, -4] }) => {
     const [wrap, setWrap] = useState(null);
+    const [videoReady, setVideoReady] = useState(false);
+    const titleVideo = useMemo(() => titleVideoTexture(), []);
+    useEffect(() => {
+        if (titleVideo.ready) { setVideoReady(true); return undefined; }
+        const fn = () => setVideoReady(true);
+        titleVideo.listeners.add(fn);
+        titleVideo.video.play().catch(() => {});
+        return () => titleVideo.listeners.delete(fn);
+    }, [titleVideo]);
     const haloRef = useRef();
     // Soft-edged glow sprite (radial falloff, no hard rectangle).
     const haloTex = useMemo(() => {
@@ -132,6 +174,28 @@ const OmegaTowerSign = memo(({ position = [0, -462, -4] }) => {
     });
 
     if (!wrap) {
+        // Video can land before the fallback wraps: show it
+        // edge to edge on the plate frame; plain sign only
+        // until either is ready, never a hole.
+        if (videoReady) {
+            const { width, height } = OMEGA_TOWER_SIGN_PLATE;
+            return (
+                <group position={position}>
+                    <mesh name="IGNORE_OmegaTowerSignPlate" dispose={null}>
+                        <boxGeometry args={[width, height, 0.09]} />
+                        <meshBasicMaterial color="#05070d" fog={false} toneMapped={false} />
+                    </mesh>
+                    <mesh position={[0, 0, 0.065]} dispose={null}>
+                        <planeGeometry args={[width, height]} />
+                        <meshBasicMaterial map={titleVideo.texture} fog={false} toneMapped={false} />
+                    </mesh>
+                    <mesh position={[0, 0, -0.065]} rotation={[0, Math.PI, 0]} dispose={null}>
+                        <planeGeometry args={[width, height]} />
+                        <meshBasicMaterial map={titleVideo.texture} fog={false} toneMapped={false} />
+                    </mesh>
+                </group>
+            );
+        }
         return (
             <SignText position={position} fontSize={5} color="#00f0ff">
                 {OMEGA_TOWER_WORD}
@@ -176,6 +240,22 @@ const OmegaTowerSign = memo(({ position = [0, -462, -4] }) => {
             <group rotation={[0, Math.PI, 0]}>
                 <FrameBorderWrap width={width} height={height} z={0.06} />
             </group>
+            {/* Approved aurora title video, edge to edge on the
+                same plate frame (exact plate width/height, no
+                letterbox/gap/stretch), front + turned back.
+                Transparent until it can play - the static
+                graphic underneath is the fallback, never a
+                black hole. */}
+            <mesh position={[0, 0, 0.065]} dispose={null}>
+                <planeGeometry args={[width, height]} />
+                <meshBasicMaterial map={titleVideo.texture} transparent
+                    opacity={videoReady ? 1 : 0} fog={false} toneMapped={false} />
+            </mesh>
+            <mesh position={[0, 0, -0.065]} rotation={[0, Math.PI, 0]} dispose={null}>
+                <planeGeometry args={[width, height]} />
+                <meshBasicMaterial map={titleVideo.texture} transparent
+                    opacity={videoReady ? 1 : 0} fog={false} toneMapped={false} />
+            </mesh>
         </group>
     );
 });
