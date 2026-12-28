@@ -476,7 +476,7 @@ export function buildCharacter(R, charDef, groundHeight) {
   function update(t, dt, dist) {
     /* Idle life for an unrigged figure: a breath, and a slow look
      * around. Small and dignified — no theatrics. */
-    body.position.y = Math.sin(t * 1.35 + phase) * 0.012;
+    body.position.y = Math.abs(Math.sin(t * 1.35 + phase)) * 0.012; // lift-only: feet stay planted (Dec 28)
     body.rotation.y = Math.sin(t * 0.23 + phase * 1.3) * 0.13;
 
     /* The name tag fades by distance (see labelOpacity): never in

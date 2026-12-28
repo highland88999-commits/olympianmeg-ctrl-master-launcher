@@ -242,7 +242,7 @@ export function buildMorgothFigure(R) {
       }
       return;
     }
-    body.position.y = Math.sin(t * 0.8) * 0.015;
+    body.position.y = Math.abs(Math.sin(t * 0.8)) * 0.015; // lift-only (Dec 28 floor law)
     // the saber ignites when he wakes
     const lit = morgoth.state === 'combat';
     bladeMat.emissiveIntensity = lit ? 2.4 : 0.15;

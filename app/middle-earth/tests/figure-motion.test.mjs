@@ -78,11 +78,13 @@ test('hero walking: step rhythm in counter-phase', () => {
   assert.ok(b.swayX < -0.04, 'weight over the other foot');
   assert.ok(Math.sign(a.rollZ) !== Math.sign(b.rollZ), 'roll flips with the step');
   assert.ok(Math.sign(a.twistY) !== Math.sign(b.twistY), 'twist flips with the step');
-  // Half a cycle apart (phase + π/2): the two-bobs-per-cycle bounce flips.
+  // Half a cycle apart (phase + π/2): both footfalls bounce UP —
+  // lift-only bob (Merlin Dec 28 floor law: no character walks
+  // through the floor; the old signed bob dipped feet under it).
   const c = heroMotionPose({ speed: 10, phase: Math.PI / 4 });
   const d = heroMotionPose({ speed: 10, phase: Math.PI / 4 + Math.PI / 2 });
   assert.ok(c.bobY > 0.07, 'bob up on one footfall');
-  assert.ok(d.bobY < -0.07, 'bob down on the next');
+  assert.ok(d.bobY > 0.07, 'bob up on the next footfall too, never through the floor');
   assert.ok(c.stepZ > 0 && d.stepZ < 0, 'forward surge alternates');
 });
 
@@ -106,7 +108,7 @@ test('horse gallop: standing still, moving only when the horse moves', () => {
   // Front and rear leg readouts run in counter-phase (diagonal pairs).
   assert.ok(Math.sign(g.legFront) !== Math.sign(g.legRear), 'legs counter-phase');
   const h = horseGallopPose({ speed: 12, phase: Math.PI / 2 + Math.PI });
-  assert.ok(Math.sign(g.bobY) !== Math.sign(h.bobY), 'bob flips across the stride');
+  assert.ok(h.bobY > 0.08, 'suspension lift on both halves of the stride, hooves never sink (Dec 28)');
 });
 
 test('horse gallop phase rate: one cycle per stride, capped', () => {

@@ -849,7 +849,7 @@ export function buildOrcFigure(R, orc) {
         if (o.isMesh && o.material) { o.material.transparent = fade < 1; o.material.opacity = fade; }
       });
     } else {
-      body.position.y = Math.sin(t * 2.1 + orc.home.x) * 0.02;
+      body.position.y = Math.abs(Math.sin(t * 2.1 + orc.home.x)) * 0.02; // lift-only: feet planted (Dec 28)
     }
   }
   function noteSwing() { swingAnim = 1; }

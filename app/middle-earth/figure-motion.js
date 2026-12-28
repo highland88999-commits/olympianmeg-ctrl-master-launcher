@@ -100,7 +100,7 @@ export function heroMotionPose({ speed = 0, phase = 0, swingP = 0, kind = 'melee
   const a = gaitAmp(speed);
   const s = Math.sin(phase); // once per step: weight shift, roll, twist
   const s2 = Math.sin(phase * 2); // twice per cycle: bob + surge, one per footfall
-  let bobY = s2 * 0.085 * a;
+  let bobY = Math.abs(s2) * 0.085 * a; // lift-only footfall bounce — signed bob walked feet through the floor (Dec 28)
   let leanX = -0.08 * a + s2 * 0.03 * a; // forward lean, dipping with each step
   let twistY = s * 0.16 * a; // pelvis/shoulders counter-rotate per step
   let rollZ = s * 0.11 * a; // lean over the planted foot
@@ -193,7 +193,7 @@ export function horseGallopPose({ speed = 0, phase = 0 } = {}) {
   if (a === 0) return { bobY: 0, pitchX: 0, rollZ: 0, legFront: 0, legRear: 0, maneSway: 0 };
   const s = Math.sin(phase);
   return {
-    bobY: s * 0.12 * a,
+    bobY: Math.abs(s) * 0.12 * a, // suspension lift only, hooves planted (Dec 28)
     pitchX: Math.sin(phase + 0.6) * 0.10 * a,
     rollZ: s * 0.03 * a,
     legFront: s * 0.5 * a,
@@ -217,7 +217,7 @@ export function heroSeatPose({ speed = 0, phase = 0, horseBobY = 0 } = {}) {
   const a = gaitAmp(speed);
   const s = Math.sin(phase);
   return {
-    bobY: horseBobY + Math.sin(phase * 2) * 0.02 * a,
+    bobY: Math.max(0, horseBobY) + Math.abs(Math.sin(phase * 2)) * 0.02 * a,
     leanX: -0.12 - s * 0.04 * a,
     twistY: s * 0.05 * a,
     rollZ: s * 0.04 * a,

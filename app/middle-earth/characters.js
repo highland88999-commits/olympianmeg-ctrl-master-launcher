@@ -256,7 +256,7 @@ export function buildFigure(R, def, groundHeight) {
   attachFigureModel(R, slot, d.model, height, () => { arrived = true; });
 
   function update(t, dt, dist) {
-    body.position.y = Math.sin(t * (creature ? 0.7 : 1.35) + phase) * (creature ? 0.02 : 0.012);
+    body.position.y = Math.abs(Math.sin(t * (creature ? 0.7 : 1.35) + phase)) * (creature ? 0.02 : 0.012); // lift-only: feet stay planted (Dec 28)
     body.rotation.y = Math.sin(t * 0.23 + phase * 1.3) * (creature ? 0.05 : 0.13);
     if (arrived) {
       /* The player's own tag never shows (hideLabel): the follow

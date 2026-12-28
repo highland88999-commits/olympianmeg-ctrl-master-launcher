@@ -48,6 +48,8 @@ import { companionFormationTarget, companionRenderLengthM, companionKeepOutM, ba
 import { EARTH2_MODEL_BY_SLUG } from '@/lib/earth2/models';
 import { tunnelCapture, tunnelCaptureAllowed, tunnelFrame, tunnelStep } from '@/lib/skyscraper/tunnel';
 import { tunnelDeckGroundY, collisionAppliesAtY, walkGroundY } from '@/lib/skyscraper/ramp';
+import { plazaGroundYAt, plazaPlotGroundY } from '@/lib/skyscraper/plaza-ground';
+import { stepPlantedY } from '@/lib/world/ground-plant';
 import { elevatorRideMs, elevatorArrivalPose, pullFactor, PULL_TIMEOUT_MS } from '@/lib/skyscraper/elevator';
 import { gaitPose, isHeavyCharacter, turnSpeedFactor } from '@/lib/skyscraper/gait';
 import {
@@ -647,7 +649,10 @@ export default function NexusEngine({
             x: playerPos.current.x, y: playerPos.current.y - 1.7, z: playerPos.current.z,
         }),
         setWalker: (w) => { playerPos.current.set(w.x, w.y + 1.7, w.z); },
-        groundYAt: () => (playerPos.current.y > -200 ? 0 : -480),
+        // Ground at the walker's own (x, z): plot slab / ramp /
+        // deck included — flat level planted grapple landings
+        // inside platforms (Dec 28 floor law).
+        groundYAt: (x, z) => plazaGroundYAt(x, z, playerPos.current.y),
         canUse: () => {
             const g = grappleGateRef.current;
             if (animStateRef.current !== 'FREE_ROAM') return '🪝 Not right now.';
@@ -958,12 +963,22 @@ export default function NexusEngine({
             }
             p.mesh.position.lerp(p.targetPos, 0.15);
             p.mesh.rotation.y += (p.targetRot - p.mesh.rotation.y) * 0.15;
+            // Feet planted (Dec 28): payload y is EYE height, so
+            // feet are eye-1.7 — the old eye-1.0 floated peers
+            // 0.7 m over the street and sank them into plot slabs.
+            // Ground at the peer's own (x, z) is the floor; a
+            // grapple perch above it still rides eye-1.7.
+            const peerFeetY = Math.max(
+                plazaGroundYAt(p.mesh.position.x, p.mesh.position.z, p.targetPos.y),
+                p.targetPos.y - 1.7,
+            );
+            p.mesh.position.y = peerFeetY + FIGURE_PROC_SIZE.y / 2;
             const handle = embRef.current.handleFor(peerId);
             if (handle) {
                 const host = embRef.current.hostFor(peerId);
                 host.position.set(
                     p.mesh.position.x,
-                    p.mesh.position.y - FIGURE_PROC_SIZE.y / 2,
+                    peerFeetY,
                     p.mesh.position.z
                 );
                 // Facing law: the handle faces +Z in host space,
@@ -1762,8 +1777,12 @@ export default function NexusEngine({
                 // (the band law dropped him to city level inside
                 // the tube, or snapped him to the clouds).
                 const dismountDeckY = tunnelDeckGroundY(pRef.current.x, pRef.current.y, pRef.current.z);
+                // Off-deck, land on the ground under the bike
+                // (plot slab included), eye 1.7 over it — flat
+                // level dropped the walker inside platforms.
                 let targetNormalY = dismountDeckY != null ? dismountDeckY + 1.6
-                    : isGhostMode ? -548.3 : ((pRef.current.y > -200) ? 1.7 : -478.3);
+                    : isGhostMode ? -548.3
+                    : plazaGroundYAt(pRef.current.x, pRef.current.z, pRef.current.y) + 1.7;
 
                 playerPos.current.set(pRef.current.x, targetNormalY, pRef.current.z);
             }
@@ -1867,6 +1886,16 @@ export default function NexusEngine({
                 const walkGround = walkGroundY(playerPos.current.x, playerPos.current.y, playerPos.current.z, isGhostMode);
                 let targetNormalY = walkGround.targetY;
                 const onDeck = walkGround.onDeck;
+                // Plot platforms (Dec 28 floor law): the stepped
+                // slabs stand 0.75 m proud of the city floor and
+                // ground was flat, so the character walked
+                // through every plot platform. Eye rides 1.7
+                // over the tread underfoot, like the street.
+                // Deck law above still overrides inside tunnels.
+                if (!onDeck && !isGhostMode && playerPos.current.y <= -200 && playerPos.current.y >= -500) {
+                    const plotY = plazaPlotGroundY(playerPos.current.x, playerPos.current.z);
+                    if (plotY != null) targetNormalY = Math.max(targetNormalY, plotY + 1.7);
+                }
                 // Ground safety (fe8b footage: black fall/flip):
                 // portal-scale height changes are teleports, snap
                 // instead of lerping 480 m through the void;
@@ -1884,6 +1913,11 @@ export default function NexusEngine({
                     // metres under the deck and loses it).
                     const rate = onDeck ? 30 : 10;
                     playerPos.current.y += (targetNormalY - playerPos.current.y) * (1 - Math.exp(-rate * dt));
+                    // Step UP plants instantly (Dec 28): easing up
+                    // to a platform/stair/deck left feet clipping
+                    // through it for the whole settle. Easing
+                    // down off a platform still settles smooth.
+                    if (targetNormalY > playerPos.current.y) playerPos.current.y = targetNormalY;
                 }
                 
                 if (!isGhostMode && !inMilesRoom) applySkyscraperCollision({ position: playerPos.current });
@@ -2119,7 +2153,11 @@ export default function NexusEngine({
             // Companions JOIN formation: side/back slots, never
             // stacked in camera (Earth 2 formation law).
             if (companionGroupRef.current) {
-                const groundY = currentFloor === 0 ? playerPos.current.y - 1.6 : 0;
+                // Feet planted at EACH companion's own (x, z)
+                // (Dec 28): copying the player's height sank a
+                // companion through a plot slab whenever its
+                // formation slot crossed one the player wasn't
+                // on (and floated it over the street vice versa).
                 companions.forEach((item, i) => {
                     const mesh = companionMeshesRef.current[item.uid];
                     if (!mesh) return;
@@ -2147,7 +2185,11 @@ export default function NexusEngine({
                         mesh.position.x = playerPos.current.x + (kx / kd) * keep;
                         mesh.position.z = playerPos.current.z + (kz / kd) * keep;
                     }
-                    mesh.position.y = groundY + Math.abs(Math.sin(state.clock.elapsedTime * 4 + i)) * 0.05;
+                    const ownGroundY = currentFloor === 0
+                        ? plazaGroundYAt(mesh.position.x, mesh.position.z, playerPos.current.y)
+                        : 0;
+                    mesh.position.y = stepPlantedY(mesh.position.y, ownGroundY, dt)
+                        + Math.abs(Math.sin(state.clock.elapsedTime * 4 + i)) * 0.05;
                     mesh.rotation.y = headingRef.current;
                 });
             }
@@ -2306,7 +2348,15 @@ export default function NexusEngine({
                 const obj = gltf.scene;
                 const len = companionRenderLengthM(1, entry.scaleM, entry.slug);
                 const bindLengthM = baby ? 1 : entry.scaleM;
-                obj.scale.setScalar(len / Math.max(bindLengthM, 0.001));
+                const companionScale = len / Math.max(bindLengthM, 0.001);
+                // Feet at the group origin whatever the GLB's
+                // origin (Dec 28): a centre-origin model sank
+                // half its height through the floor.
+                const companionBox = new THREE.Box3().setFromObject(obj);
+                obj.scale.setScalar(companionScale);
+                if (Number.isFinite(companionBox.min.y)) {
+                    obj.position.y = -companionBox.min.y * companionScale;
+                }
                 setCompanionObjects((prev) => prev[item.uid] ? prev : { ...prev, [item.uid]: obj });
             }).catch(() => {});
         });
@@ -2386,7 +2436,7 @@ export default function NexusEngine({
                 g.visible = true;
                 const sp = Array.isArray(d.statuePos) ? d.statuePos : d.pos;
                 st.x = sp[0]; st.z = sp[2];
-                g.position.set(sp[0], sp[1], sp[2]);
+                g.position.set(sp[0], plazaGroundYAt(sp[0], sp[2], sp[1]), sp[2]); // statue feet on its own ground (Dec 28)
                 if (Number.isFinite(d.statueHeading)) g.rotation.y = d.statueHeading;
                 if (!st.stoneApplied) {
                     st.stoneApplied = true;
@@ -2438,7 +2488,11 @@ export default function NexusEngine({
                 player: playerPos.current, dt, now,
             });
             st.x = r.x; st.z = r.z; st.attackAt = r.attackAt; st.heading = r.heading;
-            g.position.set(st.x, d.pos[1] + Math.abs(Math.sin(now / 280 + st.phase)) * (r.speed ? 0.09 : 0.015), st.z);
+            // Feet on the ground under the dummy itself (Dec 28):
+            // d.pos[1] is EYE height (-478.3) — dummies floated
+            // 1.7 m over the street and clipped plot slabs when
+            // an engaged one chased across a platform.
+            g.position.set(st.x, plazaGroundYAt(st.x, st.z, d.pos[1]) + Math.abs(Math.sin(now / 280 + st.phase)) * (r.speed ? 0.09 : 0.015), st.z);
             g.rotation.y = r.heading;
             if (r.attack) vitalsDamage(DEMOGORGON_STRIKE_DAMAGE); // shield first
         }

@@ -219,7 +219,7 @@ export function buildSarumanFigure(R) {
       }
       return;
     }
-    body.position.y = Math.sin(t * 0.9) * 0.012;
+    body.position.y = Math.abs(Math.sin(t * 0.9)) * 0.012; // lift-only (Dec 28 floor law)
     if (boss.flashT > 0) {
       const f = Math.min(1, boss.flashT / 0.18);
       robe.emissive.setRGB(0.4 * f, 0.1 * f, 0.1 * f);

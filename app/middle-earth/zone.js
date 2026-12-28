@@ -1436,7 +1436,7 @@ export function buildZone(THREE, podDef, T, opts) {
       if (!ok) continue;
       try {
         const amb = buildAmbient(ad.type, R, T);
-        amb.group.position.set(px, heightAt(px, pz), pz);
+        amb.group.position.set(px, groundHeight(px, pz), pz); // interior floors included: feet planted (Dec 28)
         group.add(amb.group);
         updaters.push(function (t, dt) { amb.update(t, dt); });
       } catch (e) { /* unknown ambient: skip */ }
@@ -1480,8 +1480,8 @@ export function buildZone(THREE, podDef, T, opts) {
     orcs.push(orc);
     try {
       const fig = buildOrcFigure(R, orc);
-      fig.group.position.set(orc.x, heightAt(orc.x, orc.z), orc.z);
-      fig.group.userData.groundY = heightAt(orc.x, orc.z);
+      fig.group.position.set(orc.x, groundHeight(orc.x, orc.z), orc.z);
+      fig.group.userData.groundY = groundHeight(orc.x, orc.z);
       fig.group.rotation.y = orc.yaw;
       orcGroup.add(fig.group);
       orcFigures.set(orc, fig);
@@ -1562,7 +1562,7 @@ export function buildZone(THREE, podDef, T, opts) {
     boss = createSaruman(BOSS_POS.x, BOSS_POS.z, !!options.gateOpen);
     try {
       bossFigure = buildSarumanFigure(R);
-      bossFigure.group.position.set(boss.x, heightAt(boss.x, boss.z), boss.z);
+      bossFigure.group.position.set(boss.x, groundHeight(boss.x, boss.z), boss.z); // feet planted (Dec 28)
       bossFigure.group.rotation.y = boss.yaw;
       group.add(bossFigure.group);
       colliders.push({ x: boss.x, z: boss.z, r: 0.8 });
@@ -1816,7 +1816,7 @@ export function buildZone(THREE, podDef, T, opts) {
         fig.group.position.x = orc.x;
         fig.group.position.z = orc.z;
         if (orc.state !== 'dead') {
-          fig.group.position.y = heightAt(orc.x, orc.z);
+          fig.group.position.y = groundHeight(orc.x, orc.z); // terrain + interior floors (Dec 28)
           fig.group.userData.groundY = fig.group.position.y;
           fig.group.rotation.y = orc.yaw;
         }
@@ -1856,7 +1856,7 @@ export function buildZone(THREE, podDef, T, opts) {
         if (fig) {
           fig.group.position.x = d.x;
           fig.group.position.z = d.z;
-          fig.group.position.y = heightAt(d.x, d.z);
+          fig.group.position.y = groundHeight(d.x, d.z); // terrain + interior floors (Dec 28)
           fig.group.userData.groundY = fig.group.position.y;
           fig.group.rotation.y = d.yaw;
           fig.update(t, dt, Math.hypot(d.x - player.x, d.z - player.z));
