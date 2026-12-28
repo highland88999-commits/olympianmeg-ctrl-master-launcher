@@ -1,0 +1,22 @@
+import assert from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { PLAZA_PORTALS } from '../lib/skyscraper/plaza-portals.js';
+assert.equal(PLAZA_PORTALS.excalibur.route, '/excalibur');
+assert.match(PLAZA_PORTALS.excalibur.wrap, /lightning/);
+assert.equal(PLAZA_PORTALS.miles.route, '/hub');
+assert.equal(PLAZA_PORTALS.hamunaptra.route, '/hamunaptra');
+assert.equal(PLAZA_PORTALS.dragon.route, '/ice-dragon');
+assert.equal(PLAZA_PORTALS.middleEarth.route, '/middle-earth');
+assert.equal(PLAZA_PORTALS.middleEarth.halo, 'MIDDLE EARTH');
+assert.equal(PLAZA_PORTALS.billboards.route, '/request-billboard');
+const ext = readFileSync(new URL('../app/skyscraper/components/Exterior.jsx', import.meta.url), 'utf8');
+for (const k of ['excalibur','miles','hamunaptra','dragon','middleEarth','billboards'])
+  assert.ok(ext.includes(`PLAZA_PORTALS.${k}`), k);
+assert.ok(ext.includes('useMilesVaultSurfaceTexture'), 'miles planet video');
+assert.ok(!ext.includes('OUTLAND FOREST'), 'forest renamed');
+assert.ok(!ext.includes("setActivePlot('EXCALIBUR')"), 'no uplink');
+assert.ok(!ext.includes("setActivePlot('HAMUNAPTRA')"));
+assert.ok(!ext.includes("setActivePlot('DRAGON')"));
+assert.ok(!ext.includes("setActivePlot('FOREST')"));
+assert.ok(!ext.includes("setActivePlot('BILLBOARDS')"));
+console.log('plaza-portals ok');

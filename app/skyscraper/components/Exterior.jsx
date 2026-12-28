@@ -46,6 +46,9 @@ import {
 import {
     mallFloorTexture, mallBorderTexture, scrollTexture, MALL_FLOOR_DRIFT,
 } from '@/lib/mall/wraps.js';
+// Plaza portals (Merlin, Dec 28 2026)
+import { PLAZA_PORTALS } from '@/lib/skyscraper/plaza-portals';
+import { useMilesVaultSurfaceTexture } from '@/lib/miles-vault/surface.js';
 
 const BLOCK_SIZE = 100; 
 
@@ -313,7 +316,7 @@ NeonTunnel.displayName = 'NeonTunnel';
 const BillboardNode = memo(({ onActivate, videoTex }) => {
     return (
         <group position={[0, 0, 0]}>
-            <ScrollingHalo text="VIDEO MATRIX UPLINK" height={2} color="#00e5ff" yOffset={18} speed={0.15} />
+            <ScrollingHalo text={PLAZA_PORTALS.billboards.halo} height={2} color="#00e5ff" yOffset={18} speed={0.15} />
             <group onPointerDown={(e) => { e.stopPropagation(); onActivate(); }} style={{ cursor: 'pointer' }}>
                 <mesh name="PORTAL_Billboards" position={[0, 8, 0]} dispose={null}>
                     <planeGeometry args={[16, 9]} />
@@ -342,7 +345,7 @@ const ForestNode = memo(({ onActivate }) => {
     
     return (
         <group position={[0, 0, 0]}>
-            <ScrollingHalo text="OUTLAND FOREST" height={2} color="#39ff14" yOffset={18} speed={0.15} />
+            <ScrollingHalo text={PLAZA_PORTALS.middleEarth.halo} height={2} color="#39ff14" yOffset={18} speed={0.15} />
             <group onPointerDown={(e) => { e.stopPropagation(); onActivate(); }} style={{ cursor: 'pointer' }}>
                 <mesh name="PORTAL_Forest" position={[0, 2, 0]} material={trunkMat} dispose={null}>
                     <cylinderGeometry args={[0.8, 1.2, 4, 6]} />
@@ -363,7 +366,7 @@ ForestNode.displayName = 'ForestNode';
 const DragonNode = memo(({ onActivate }) => {
     return (
         <group position={[0, 0, 0]}>
-            <ScrollingHalo text="THE GLACIAL DRAGON" height={2} color="#ffffff" yOffset={18} speed={0.15} />
+            <ScrollingHalo text={PLAZA_PORTALS.dragon.halo} height={2} color="#ffffff" yOffset={18} speed={0.15} />
             <group onPointerDown={(e) => { e.stopPropagation(); onActivate(); }} style={{ cursor: 'pointer' }}>
                 <mesh name="PORTAL_Dragon" position={[0, 5, 0]} dispose={null}>
                     <octahedronGeometry args={[6, 0]} />
@@ -752,6 +755,71 @@ const HermesMallPortal = memo(() => {
     );
 });
 HermesMallPortal.displayName = 'HermesMallPortal';
+
+// Excalibur (Merlin, Dec 28 2026): Camelot knighting, lightning wrap.
+const ExcaliburNode = memo(() => {
+    const mat = useMemo(() => {
+        const tex = new THREE.TextureLoader().load(PLAZA_PORTALS.excalibur.wrap);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = THREE.MirroredRepeatWrapping;
+        tex.wrapT = THREE.MirroredRepeatWrapping;
+        tex.repeat.set(2, 2);
+        return new THREE.MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.9, metalness: 0.4, roughness: 0.3 });
+    }, []);
+    return (
+        <group position={[0, 0, 0]}>
+            <ScrollingHalo text={PLAZA_PORTALS.excalibur.halo} height={1.8} color="#7df9ff" yOffset={14} speed={0.2} />
+            <mesh name="PORTAL_Excalibur" position={[0, 4, 0]} material={mat} onPointerDown={(e) => { e.stopPropagation(); window.location.assign(PLAZA_PORTALS.excalibur.route); }} dispose={null}>
+                <dodecahedronGeometry args={[5, 1]} />
+            </mesh>
+            <Sparkles count={60} position={[0, 4, 0]} scale={[12, 12, 12]} color="#7df9ff" size={4} speed={3} />
+        </group>
+    );
+});
+ExcaliburNode.displayName = 'ExcaliburNode';
+
+// Miles (Merlin, Dec 28 2026): same surface video as his planet in /hub.
+const MilesPortalNode = memo(() => {
+    const videoTex = useMilesVaultSurfaceTexture();
+    return (
+        <group position={[0, 0, 0]}>
+            <ScrollingHalo text={PLAZA_PORTALS.miles.halo} height={2.8} color="#cc0000" yOffset={20} speed={0.08} />
+            <mesh key={videoTex ? 'video' : 'plain'} name="PORTAL_Miles" position={[0, 6, 0]} onPointerDown={(e) => { e.stopPropagation(); window.location.assign(PLAZA_PORTALS.miles.route); }} dispose={null}>
+                <boxGeometry args={[10, 14, 0.5]} />
+                {videoTex ? <meshBasicMaterial map={videoTex} toneMapped={false} /> : <meshStandardMaterial color="#14343a" emissive="#3a8a92" emissiveIntensity={0.6} metalness={1} roughness={0} />}
+                <lineSegments dispose={null}><edgesGeometry args={[new THREE.BoxGeometry(10, 14, 0.5)]} /><lineBasicMaterial color="#0088ff" /></lineSegments>
+            </mesh>
+            <Sparkles count={80} position={[0, 6, 0]} scale={[12, 16, 4]} color="#0088ff" size={4} speed={2} />
+        </group>
+    );
+});
+MilesPortalNode.displayName = 'MilesPortalNode';
+
+// Descension (Merlin, Dec 28 2026): works (drop to city), keep + wrap.
+const DescensionPortal = memo(({ onDropToCity }) => {
+    const mat = useMemo(() => {
+        const tex = new THREE.TextureLoader().load(PLAZA_PORTALS.excalibur.wrapAlt);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = THREE.MirroredRepeatWrapping;
+        tex.wrapT = THREE.MirroredRepeatWrapping;
+        return new THREE.MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 1.1, transparent: true, opacity: 0.95, side: THREE.DoubleSide });
+    }, []);
+    return (
+        <group position={[0, 0.1, 0]}>
+            <ScrollingHalo text="DESCENSION PORTAL" height={1.5} color="#00ffff" yOffset={5} speed={0.2} />
+            <mesh name="PORTAL_Descend" rotation={[-Math.PI/2, 0, 0]} material={mat} onPointerDown={(e) => { e.stopPropagation(); if (onDropToCity) onDropToCity(); }} dispose={null}>
+                <circleGeometry args={[4, 32]} />
+            </mesh>
+            <mesh rotation={[-Math.PI/2, 0, 0]} position={[0, 0.05, 0]} dispose={null}>
+                <ringGeometry args={[4, 4.35, 32]} />
+                <meshStandardMaterial color="#00ffff" emissive="#00ffff" emissiveIntensity={2.5} transparent opacity={0.9} side={THREE.DoubleSide} />
+            </mesh>
+            <Sparkles count={60} scale={[8, 10, 8]} size={4} color="#00ffff" speed={2} position={[0, 4, 0]} />
+        </group>
+    );
+});
+DescensionPortal.displayName = 'DescensionPortal';
+
 
 // CGI: the tower's flanks had no face — only the front wore its
 // video, the east/west sides were bare box edges. Two proud
@@ -1162,8 +1230,8 @@ export default function Exterior({
                 </group>
             </Plot>
 
-            <Plot gridX={-4} gridZ={0} name="BillboardMatrix" mapName="Video Matrix" mapColor="#00e5ff">
-                <BillboardNode onActivate={() => setActivePlot('BILLBOARDS')} videoTex={videoTex} />
+            <Plot gridX={-4} gridZ={0} name="BillboardMatrix" mapName="Billboard Request" mapColor="#00e5ff">
+                <BillboardNode onActivate={() => window.location.assign(PLAZA_PORTALS.billboards.route)} videoTex={videoTex} />
             </Plot>
 
             <Plot gridX={2} gridZ={0} name="UnderworldGate" mapName="Abyssal Gate" mapColor="#ff0044">
@@ -1175,11 +1243,11 @@ export default function Exterior({
 
             {/* 🚀 HAMUNAPTRA NODE PLACED 1 PARCEL AWAY */}
             <Plot gridX={-1} gridZ={0} name="Hamunaptra" mapName="Hamunaptra" mapColor="#d4af37">
-                <AnubisNode onActivate={() => setActivePlot('HAMUNAPTRA')} />
+                <AnubisNode onActivate={() => window.location.assign(PLAZA_PORTALS.hamunaptra.route)} />
             </Plot>
 
-            <Plot gridX={4} gridZ={0} name="ForestOutland" mapName="Outland Forest" mapColor="#39ff14">
-                <ForestNode onActivate={() => setActivePlot('FOREST')} />
+            <Plot gridX={4} gridZ={0} name="MiddleEarth" mapName={PLAZA_PORTALS.middleEarth.mapName} mapColor="#39ff14">
+                <ForestNode onActivate={() => window.location.assign(PLAZA_PORTALS.middleEarth.route)} />
             </Plot>
 
             {/* Store portal (Merlin Dec 28 2026): the Midas statue
@@ -1228,31 +1296,16 @@ export default function Exterior({
                 <HermesMallPortal />
             </Plot>
 
-            <Plot gridX={3} gridZ={3} name="Excalibur" mapName="Excalibur" mapColor="#ff00ff">
-                <group position={[0, 0, 0]}>
-                    <ScrollingHalo text="EXCALIBUR" height={1.8} color="#cc0000" yOffset={14} speed={0.2} />
-                    <mesh name="PORTAL_Excalibur" position={[0, 4, 0]} onPointerDown={(e) => { e.stopPropagation(); setActivePlot('EXCALIBUR'); }} dispose={null}>
-                        <dodecahedronGeometry args={[5, 1]} />
-                        <meshStandardMaterial color="#050508" metalness={0.9} roughness={0.2} />
-                    </mesh>
-                    <Sparkles count={40} position={[0, 4, 0]} scale={[10, 10, 10]} color="#ff00ff" size={4} speed={3} />
-                </group>
+            <Plot gridX={3} gridZ={3} name="Excalibur" mapName="Excalibur · Camelot" mapColor="#7df9ff" platformWrap={PLAZA_PORTALS.excalibur.wrap}>
+                <ExcaliburNode />
             </Plot>
 
-            <Plot gridX={0} gridZ={6} name="GlacialDragon" mapName="Glacial Dragon" mapColor="#ffffff">
-                <DragonNode onActivate={() => setActivePlot('DRAGON')} />
+            <Plot gridX={0} gridZ={6} name="IceDragon" mapName="Ice Dragon" mapColor="#ffffff">
+                <DragonNode onActivate={() => window.location.assign(PLAZA_PORTALS.dragon.route)} />
             </Plot>
             
-            <Plot gridX={0} gridZ={-6} name="MilesRoom" mapName="Diamond In The Rough" mapColor="#0088ff">
-                <group position={[0, 0, 0]}>
-                    <ScrollingHalo text="ONLY MY SON MAY ENTER HERE." height={2.8} color="#cc0000" yOffset={20} speed={0.08} />
-                    <mesh name="PORTAL_Miles" position={[0, 6, 0]} onPointerDown={(e) => { e.stopPropagation(); setShowMilesModal(true); }} dispose={null}>
-                        <boxGeometry args={[10, 14, 0.5]} />
-                        <meshStandardMaterial color="#000" metalness={1} roughness={0} />
-                        <lineSegments dispose={null}><edgesGeometry args={[new THREE.BoxGeometry(10, 14, 0.5)]} /><lineBasicMaterial color="#0088ff" /></lineSegments>
-                    </mesh>
-                    <Sparkles count={80} position={[0, 6, 0]} scale={[12, 16, 4]} color="#0088ff" size={4} speed={2} />
-                </group>
+            <Plot gridX={0} gridZ={-6} name="MilesRoom" mapName="Miles Planet" mapColor="#0088ff">
+                <MilesPortalNode />
             </Plot>
 
             <group position={[0, 0, -4.5]}>
@@ -1265,14 +1318,7 @@ export default function Exterior({
                     <Sparkles count={60} scale={[8, 10, 8]} size={4} color="#ff00ff" speed={2} position={[0, 4, 0]} />
                 </group>
 
-                <group position={[0, 0.1, 0]}>
-                    <ScrollingHalo text="DESCENSION PORTAL" height={1.5} color="#00ffff" yOffset={5} speed={0.2} />
-                    <mesh name="PORTAL_Descend" rotation={[-Math.PI/2, 0, 0]} onPointerDown={(e) => { e.stopPropagation(); if (onDropToCity) onDropToCity(); }} dispose={null}>
-                        <circleGeometry args={[4, 32]} />
-                        <meshStandardMaterial color="#00ffff" emissive="#00ffff" emissiveIntensity={2} transparent opacity={0.4} />
-                    </mesh>
-                    <Sparkles count={60} scale={[8, 10, 8]} size={4} color="#00ffff" speed={2} position={[0, 4, 0]} />
-                </group>
+                <DescensionPortal onDropToCity={onDropToCity} />
             </group>
 
             {/* FLOOR-DROP PORTAL (Dec 2, 2026): the way out of the
