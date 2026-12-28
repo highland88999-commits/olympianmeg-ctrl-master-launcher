@@ -40,6 +40,8 @@ import { applyProjectileWrap } from '@/lib/combat/projectile-wraps';
 import { getCurrentLock, targetFrameFor, lockLook, dampLockLook, lockAimPoint } from '@/lib/combat/target-lock';
 import { dualWieldPose, yodaStaffPose, isYoda } from '@/lib/combat/dual-wield';
 import { attachWeaponToHand, handWorldPosition } from '@/lib/combat/weapon-grip';
+import { swordOperatorPose } from '@/lib/combat/sword-operator';
+import { tameTripoMaterials } from '@/lib/characters/tame-materials';
 import { freeHandChainOrigin } from '@/lib/ghost-rider/chain';
 import { hallPortals } from '@/lib/skyscraper/tower-halls';
 import { companionFormationTarget, companionRenderLengthM, companionKeepOutM, babyModelPath, canonicalCompanionSpecies } from '@/lib/earth2/breeding';
@@ -1423,7 +1425,26 @@ export default function NexusEngine({
             drawnWeaponRef.current.visible = !!(cv && cv.on && cv.weaponClass && cv.weaponClass !== 'unarmed' && cv.weaponClass !== 'builtin');
             showWeaponVariant(drawnWeaponRef.current, cv ? cv.weaponClass : null);
             const accS = isYoda(walkerCharacterId) ? 0.33 : 1; drawnWeaponRef.current.position.set(0.48 * accS, (1.05 + dual.main.y) * accS, (-0.35 + dual.main.z) * accS);
-            drawnWeaponRef.current.rotation.set(dual.main.rx, 0, dual.main.rz);
+            // SWORD OPERATION (Dec 28 footage): a drawn saber/blade
+            // swings its STYLE combo form (saber-flow for a
+            // lightsaber, the character's Argon cutlass/rapier
+            // style for steel), not one generic arc. Grip position
+            // is re-parked on the hand bone below; this is the
+            // blade's orientation through the form.
+            const swordOp = swordOperatorPose({
+                characterId: walkerCharacterId,
+                weaponClass: cv ? cv.weaponClass : null,
+                step: cv ? cv.strikeStep : 0,
+                ageS: strikeAgeS,
+                guarding: !!(cv && cv.on && aimingRef.current),
+            });
+            if (swordOp) {
+                drawnWeaponRef.current.rotation.set(
+                    -0.18 + swordOp.arm.rx, swordOp.arm.ry,
+                    0.12 + swordOp.arm.rz * 0.8);
+            } else {
+                drawnWeaponRef.current.rotation.set(dual.main.rx, 0, dual.main.rz);
+            }
         }
         const yoda = isYoda(walkerCharacterId);
         if (offhandWeaponRef.current) {
@@ -2011,7 +2032,25 @@ export default function NexusEngine({
                 // move only in recoil) — gun strikes take the
                 // walk/idle + recoil path below.
                 const gunStrike = cvStrike && (cvStrike.weaponClass === 'firearm' || cvStrike.weaponClass === 'native');
-                if (strikeAge < 320 && animState === 'FREE_ROAM' && !gunStrike) {
+                const swordGuarding = !!(cvStrike && cvStrike.on && aimingRef.current);
+                const swordOpNow = (strikeAge < 460 || swordGuarding)
+                    ? swordOperatorPose({
+                        characterId: walkerCharacterId,
+                        weaponClass: cvStrike ? cvStrike.weaponClass : null,
+                        step: cvStrike ? cvStrike.strikeStep : 0,
+                        ageS: strikeAge / 1000,
+                        guarding: swordGuarding && strikeAge >= 460,
+                    }) : null;
+                if (swordOpNow && animState === 'FREE_ROAM') {
+                    // The character OPERATES the saber/blade: style
+                    // combo form through the pose driver's sword
+                    // branch, grip parked on the posed hand below.
+                    selfHandle.update('sword', dt, state.clock.elapsedTime, {
+                        weaponSide: 'R', weaponHeld: true, weaponCarry: true,
+                        weaponClass: cvStrike.weaponClass,
+                        sword: { ...swordOpNow, guarding: swordGuarding && strikeAge >= 460 },
+                    });
+                } else if (strikeAge < 320 && animState === 'FREE_ROAM' && !gunStrike) {
                     // The model's own arm/leg strikes — single
                     // aligned pair, no cheater arms.
                     const isLeg = cvStrike.limb && cvStrike.limb.includes('leg');
@@ -2303,13 +2342,24 @@ export default function NexusEngine({
                 // Visibility: the raw model reads near-black in the
                 // plaza — warm emissive lift on cloned materials so
                 // the creature reads against the dark ground.
+                // Black-figure root (Dec 28 audit): untamed Tripo
+                // metalness renders pitch black with no env map —
+                // tame first, then the warm emissive lift. Clone
+                // per material (arrays included) so the stone
+                // statue recolor never leaks into the source.
+                tameTripoMaterials(obj);
                 obj.traverse((n) => {
                     if (n.isMesh && n.material) {
-                        n.material = n.material.clone();
-                        if (n.material.emissive) {
-                            n.material.emissive.set('#3a1c12');
-                            n.material.emissiveIntensity = 0.65;
-                        }
+                        const liftMat = (m) => {
+                            const c = m.clone();
+                            if (c.emissive) {
+                                c.emissive.set('#3a1c12');
+                                c.emissiveIntensity = 0.65;
+                            }
+                            return c;
+                        };
+                        n.material = Array.isArray(n.material)
+                            ? n.material.map(liftMat) : liftMat(n.material);
                     }
                 });
                 obj.scale.setScalar(scale);

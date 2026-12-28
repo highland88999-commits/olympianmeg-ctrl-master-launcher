@@ -44,7 +44,7 @@ import {
 import { CHARACTERS } from '@/lib/characters/roster';
 import { supabase } from '@/lib/supabase';
 import ControlsCore from '@/components/world/ControlsCore';
-import { swordPose } from '@/lib/combat/sword-forms';
+import { swordOperatorPose } from '@/lib/combat/sword-operator';
 import {
   SWORD_STYLES, SWORD_STYLE_KEYS, styleForCharacter, nextSwordMove,
   resolveSwordHit, spawnPirateCrew, damagePirate, crewCleared,
@@ -117,7 +117,7 @@ function crewFigure(loader, id, accent) {
   const group = new THREE.Group();
   const body = new THREE.Mesh(
     new THREE.CapsuleGeometry(0.55, 1.1, 4, 10),
-    wrapMat(loader, HULL_WRAP, accent, 1, 1),
+    figureMat(loader, accent),
   );
   body.position.y = 1.15;
   group.add(body);
@@ -167,9 +167,28 @@ function healthBarSprite(name, accent = '#fca5a5') {
 // the right hand. The sword arm holds its guard anchor steady
 // outside a swing (arm/gun stable law); the free arm and legs
 // swing with the gait; the head turns to look.
+// Figure material (Dec 28 black-figure audit): the hull wrap is
+// a near-black abyssal panel (mean ~#142a41) — as a diffuse MAP
+// it multiplied the whole body to a black silhouette, tint
+// surviving only as a whisper of emissive through the same dark
+// map. The body now carries the accent as its diffuse color and
+// the wrap as emissiveMap only: wrap still reads, figure reads
+// first. Ships/landmarks keep wrapMat (dark hulls are theirs).
+function figureMat(loader, accent) {
+  const tex = loader.load(HULL_WRAP);
+  tex.wrapS = THREE.MirroredRepeatWrapping;
+  tex.wrapT = THREE.MirroredRepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({
+    color: new THREE.Color(accent), roughness: 0.8, metalness: 0,
+    emissive: new THREE.Color(accent), emissiveMap: tex,
+    emissiveIntensity: 0.38,
+  });
+}
+
 function avatarFigure(loader, characterId, accent, bladeColor) {
   const group = new THREE.Group();
-  const mat = wrapMat(loader, HULL_WRAP, accent, 1, 1);
+  const mat = figureMat(loader, accent);
   const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.52, 1.05, 4, 10), mat);
   torso.position.y = 1.35;
   group.add(torso);
@@ -855,7 +874,7 @@ export default function ArgonPage() {
         return {
           ...pirate, fig, bar, slot: i, local,
           prof: styleForCharacter(pirate.id),
-          attackAt: 0, swingAt: -9, crossT: 0, boarded: false,
+          attackAt: 0, swingAt: -9, swingStep: 0, crossT: 0, boarded: false,
         };
       });
       S.pirateHp = S.pirates.reduce((n, x) => n + x.hp, 0);
@@ -1514,13 +1533,18 @@ export default function ArgonPage() {
         if (distP < 6.4 && nowS > pirate.attackAt && S.mode === 'foot') {
           pirate.attackAt = nowS + 1.7 - pace * 0.8;
           pirate.swingAt = nowS;
+          pirate.swingStep = (pirate.swingStep || 0) + 1;
           takeSwordHit(characterName(pirate.id), PIRATE_HIT_DAMAGE, prof.signature);
         }
         const parts = pirate.fig.userData.parts;
         if (parts) {
-          const pose = swordPose({
-            move: 'light', step: pirate.slot,
-            ageS: (nowS - pirate.swingAt) / Math.max(0.6, prof.skills.tempoMult),
+          // The pirate fences their OWN style combo (Dec 28):
+          // step advances per swing, form is the move's form —
+          // not one fixed generic form picked by slot.
+          const pose = swordOperatorPose({
+            characterId: pirate.id, weaponClass: 'blade',
+            styleKey: prof.styleKey, step: (pirate.swingStep || 1) - 1,
+            ageS: nowS - pirate.swingAt,
           });
           parts.armR.rotation.z = -0.5 + pose.arm.rz * 0.8;
           parts.armR.rotation.x = pose.arm.rx;
@@ -1540,11 +1564,17 @@ export default function ArgonPage() {
         const parts = playerFig.userData.parts;
         const moving = Math.hypot(S.moveInput.x || 0, S.moveInput.y || 0) > 0.08;
         const swingAge = nowS - S.swingAt;
-        const pose = swordPose({
-          move: S.swingMove && S.swingMove.ability === 'airborne' ? 'jump' : 'light',
+        // Style combo operation (Dec 28): the arm swings the
+        // move's own form (cutlass pommel-check, deck sweeper…)
+        // at the style's guard height, tempo from personality.
+        const pose = swordOperatorPose({
+          characterId: S.characterId, weaponClass: 'blade',
+          styleKey: S.styleKey,
           step: S.swingMove ? S.swingMove.comboStep : 0,
-          ageS: swingAge / Math.max(0.6, S.skills.tempoMult || 1),
-          guarding: nowS < S.parryUntil,
+          ageS: swingAge,
+          guarding: nowS < S.parryUntil && swingAge > 0.46,
+          airborne: !!(S.swingMove && S.swingMove.ability === 'airborne'),
+          parried: !!(S.swingMove && S.swingMove.ability === 'parry-counter'),
         });
         if (parts) {
           const gait = moving ? Math.sin(S.walkPhase) : 0;
