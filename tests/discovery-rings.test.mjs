@@ -45,12 +45,14 @@ const ext = readFileSync(new URL('../app/skyscraper/components/Exterior.jsx', im
 for (const needle of ['DiscoveryRings', 'plazaWrapMat(PLAZA_PORTALS.hamunaptra.wrap',
   'plazaWrapMat(PLAZA_PORTALS.dragon.wrap', 'PLAZA_PORTALS.colosseum.wrap',
   'PLAZA_PORTALS.omega.wrap', 'PLAZA_PORTALS.saber.wrap',
-  'PLAZA_PORTALS.store.wrap', 'platformWrap={PLAZA_PORTALS.miles.platformWrap}',
-  'platformWrap={PLAZA_PORTALS.middleEarth.platformWrap}',
-  'platformWrap={PLAZA_PORTALS.billboards.platformWrap}']) {
+  'PLAZA_PORTALS.store.wrap',
+  // Merlin Dec 28 2026: all platforms share the Omega graphic.
+  'sharedPlatformMaterial', 'material={sharedPlatformMat}']) {
   assert.ok(ext.includes(needle), needle);
 }
 const ringsSrc = readFileSync(new URL('../app/skyscraper/components/DiscoveryRings.jsx', import.meta.url), 'utf8');
 assert.ok(ringsSrc.includes('REALM_FLOORS'), 'all programs from realm register');
 assert.ok(ringsSrc.includes('InstancedMesh'), 'instanced discovery rings');
+assert.ok(ringsSrc.includes('sharedPlatformMaterial(THREE, { fog: false })'),
+  'discovery platforms wear the shared Omega graphic');
 console.log(`discovery-rings ok: ${placed.length} portals, ${rings.length} rings`);

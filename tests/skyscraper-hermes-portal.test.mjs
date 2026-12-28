@@ -80,11 +80,13 @@ test('portal wrap matches the mall graphic and theme', () => {
   assert.equal(HERMES_PORTAL_HALO.color, MALL_MAGENTA);
   assert.equal(HERMES_PORTAL_PLOT.mapColor, MALL_MAGENTA);
   assert.equal(HERMES_PORTAL_WRAP.signBackground, '#0b0714');
-  // Loaded through the mall wrap loaders (mirrored every edge),
-  // and the platform under the portal wears the same graphic.
+  // Loaded through the mall wrap loaders (mirrored every edge).
+  // The platform under the portal wears the ONE shared Omega
+  // platform graphic (Merlin Dec 28 2026, all platforms share).
   assert.match(exterior, /mallFloorTexture\(THREE, loader, HERMES_PORTAL_WRAP\.bodyTexturePath/);
   assert.match(exterior, /mallBorderTexture\(THREE, loader, HERMES_PORTAL_WRAP\.borderTexturePath/);
-  assert.match(exterior, /platformWrap=\{HERMES_PORTAL_WRAP\.bodyTexturePath\}/);
+  assert.match(exterior, /material=\{sharedPlatformMat\}/);
+  assert.ok(!exterior.includes('platformWrap'));
 });
 
 test('pass-through volume: inside the mouth fires, outside never does', () => {

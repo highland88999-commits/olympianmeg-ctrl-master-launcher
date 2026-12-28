@@ -48,6 +48,7 @@ import {
 } from '@/lib/mall/wraps.js';
 // Plaza portals (Merlin, Dec 28 2026)
 import { PLAZA_PORTALS } from '@/lib/skyscraper/plaza-portals';
+import { sharedPlatformMaterial } from '@/lib/skyscraper/shared-platform';
 import { useMilesVaultSurfaceTexture } from '@/lib/miles-vault/surface.js';
 import DiscoveryRings from './DiscoveryRings';
 
@@ -67,6 +68,16 @@ const plazaWrapMat = (path, { repeat = [2, 2], emissiveIntensity = 0.75, color =
     });
 };
 
+// Merlin Dec 28 2026 (later): ALL /skyscraper platforms share
+// ONE graphic — the Omega Arch platform wrap (Omega repo
+// graphics pulled in the Dec 28 footage batch). One cached
+// texture load + material for every platform in this file
+// (plot slabs, node-tower base discs, Anubis base, Colosseum
+// base) and, via the same cache, the discovery-ring discs.
+// Mirrored every edge, emissive. Portal bodies keep their
+// own wraps; only platforms share.
+const sharedPlatformMat = sharedPlatformMaterial(THREE);
+
 const BLOCK_SIZE = 100; 
 
 // FLOOR-DROP PORTAL (Dec 2, 2026): the ring in the cloud floor
@@ -77,22 +88,23 @@ const BLOCK_SIZE = 100;
 // the drop lands on the city floor below at (x, -478.3, z).
 export const SKY_DROP_PORTAL = { x: 0, z: -14, r: 4.5 };
 const ROAD_WIDTH = 12;
-// Merlin Dec 28 2026: the node-tower PLATFORMS share one graphic
-// (the light-loop, same as the towers — see TensegrityBuilding);
-// the FLOOR ITSELF wears its own invented-theme graphic, "Omega
-// Current" (lib/skyscraper/plaza-floor-wrap): near-black obsidian
-// slabs with cyan/gold energy veins that POP, flowing across the
-// ground toward the platforms/player. One graphic for the whole
-// floor — city ground plane, its streamed chunks, and the plot
-// slabs the platforms sit on — at one 40 m tile size, mirrored in
-// every edge, emissive so the veins glow after dark. Geometry,
+// Merlin Dec 28 2026: the FLOOR ITSELF wears its own invented-
+// theme graphic, "Omega Current" (lib/skyscraper/plaza-floor-
+// wrap): near-black obsidian slabs with cyan/gold energy veins
+// that POP, flowing across the ground toward the platforms/
+// player. One graphic for the whole floor — city ground plane
+// and its streamed chunks — at one 40 m tile size, mirrored in
+// every edge, emissive so the veins glow after dark. The plot
+// slabs/platforms standing on it wear the shared Omega
+// platform graphic instead (sharedPlatformMat above). Geometry,
 // names and ground/walk logic are untouched; only the skin moves.
 // Plain dark fallback colour if the image fails to load.
 const plazaFloorTextures = [];
 // vSign: home plane + slab tops carry v toward world -z, streamed
 // chunk UVs carry v toward +z (lib/infinite/streaming), so the
 // chunk texture takes the opposite v offset for the SAME world
-// flow direction.
+// flow direction. (Plot slabs left the floor flow Dec 28: they
+// wear the shared Omega platform graphic, static.)
 function plazaFloorMaterial(repeat, vSign = 1) {
     const material = new THREE.MeshStandardMaterial({
         color: PLAZA_FLOOR_WRAP.fallbackColor,
@@ -115,7 +127,6 @@ function plazaFloorMaterial(repeat, vSign = 1) {
     plazaFloorTextures.push({ tex, vSign });
     return material;
 }
-const slabMaterial = plazaFloorMaterial(PLAZA_FLOOR_WRAP.slabRepeat);
 const plazaFloorMat = plazaFloorMaterial(PLAZA_FLOOR_WRAP.homeRepeat);
 // Streamed chunks carry world-metre UVs (tileM per repeat), so
 // repeat 1 here is the same 40 m tile past the home floor's edge.
@@ -403,13 +414,13 @@ DragonNode.displayName = 'DragonNode';
 // 🚀 NEW: ANUBIS STATUE PORTAL NODE
 const AnubisNode = memo(({ onActivate }) => {
     const bodyMat = useMemo(() => plazaWrapMat(PLAZA_PORTALS.hamunaptra.wrap, { color: '#cbb98f', emissiveIntensity: 0.55 }), []);
-    const baseMat = useMemo(() => plazaWrapMat(PLAZA_PORTALS.hamunaptra.platformWrap, { emissiveIntensity: 0.5 }), []);
     const headMat = useMemo(() => plazaWrapMat(PLAZA_PORTALS.hamunaptra.wrapAlt, { color: '#cbb98f', emissiveIntensity: 0.55 }), []);
     return (
         <group position={[0, 0, 0]}>
             <ScrollingHalo text="CITY OF THE DEAD" height={2} color="#d4af37" yOffset={28} speed={0.15} />
             <group onPointerDown={(e) => { e.stopPropagation(); onActivate(); }} style={{ cursor: 'pointer' }}>
-                <mesh position={[0, 2, 0]} material={baseMat} dispose={null}>
+                {/* Base = platform: shared Omega platform graphic. */}
+                <mesh position={[0, 2, 0]} material={sharedPlatformMat} dispose={null}>
                     <boxGeometry args={[14, 4, 14]} />
                 </mesh>
                 <mesh position={[0, 12, 0]} material={bodyMat} dispose={null} castShadow>
@@ -491,15 +502,17 @@ const TensegrityBuilding = memo(({ width, height, color, wrapTex }) => {
     // Merlin Dec 28 2026 phone footage: the tower bases were thin
     // cone-edge legs floating over the plot slab. Now every node
     // tower is a SOLID tapered body wearing the same light-loop
-    // graphic as the crown, sitting on a solid wrapped platform
-    // disc on the slab (group y 15, slab top at local y -15).
+    // graphic as the crown, sitting on a solid platform disc on
+    // the slab (group y 15, slab top at local y -15). The disc
+    // is a platform, so it wears the shared Omega platform
+    // graphic like every other platform (Dec 28, later).
     const baseRadius = width * 0.55;
     const platformRadius = width * 0.68;
     const bodyHeight = height + 13; // platform top (-13) to crown
     return (
         <group position={[0, 15, 0]}>
-            {/* Solid platform the tower sits upon, same wrap. */}
-            <mesh position={[0, -14, 0]} material={matTop} dispose={null}>
+            {/* Solid platform the tower sits upon: shared Omega. */}
+            <mesh position={[0, -14, 0]} material={sharedPlatformMat} dispose={null}>
                 <cylinderGeometry args={[platformRadius, platformRadius * 1.06, 2, 48]} />
             </mesh>
             {/* Solid tapered base/body, same light-loop graphic. */}
@@ -527,14 +540,16 @@ const colosseumCoreMat = new THREE.MeshStandardMaterial({ color: "#ffffff", emis
 const ColosseumNode = memo(({ onActivate }) => {
     // Merlin Dec 28 2026: plaza Colosseum wrapped like the pit,
     // wrap flowing DOWNWARD at the Fortress beam rate (0.12/s,
-    // lib/colosseum/wraps COLOSSEUM_WRAP_FLOW_DOWN).
+    // lib/colosseum/wraps COLOSSEUM_WRAP_FLOW_DOWN). The base is
+    // a platform: shared Omega platform graphic, static — its
+    // texture is the one shared load, so flowing it would drag
+    // every platform in the scene with it.
     const mats = useMemo(() => ({
         ring: plazaWrapMat(PLAZA_PORTALS.colosseum.wrap, { repeat: [6, 1], emissiveIntensity: 0.9, side: THREE.DoubleSide }),
-        base: plazaWrapMat(PLAZA_PORTALS.colosseum.wrapAlt, { emissiveIntensity: 0.5 }),
-        core: plazaWrapMat(PLAZA_PORTALS.colosseum.platformWrap, { emissiveIntensity: 1 }),
+        core: plazaWrapMat(PLAZA_PORTALS.colosseum.coreWrap, { emissiveIntensity: 1 }),
     }), []);
     useFrame((_, delta) => {
-        for (const m of [mats.ring, mats.base, mats.core]) {
+        for (const m of [mats.ring, mats.core]) {
             if (m.map) m.map.offset.y = (m.map.offset.y + 0.12 * delta) % 1;
         }
     });
@@ -545,7 +560,7 @@ const ColosseumNode = memo(({ onActivate }) => {
                 {colosseumRings.map((r, i) => (
                     <mesh key={i} position={[0, r.y, 0]} rotation={[-Math.PI / 2, 0, 0]} geometry={r.geo} material={mats.ring} dispose={null} />
                 ))}
-                <mesh position={[0, 0.5, 0]} geometry={colosseumBaseGeo} material={mats.base} dispose={null} />
+                <mesh position={[0, 0.5, 0]} geometry={colosseumBaseGeo} material={sharedPlatformMat} dispose={null} />
                 <mesh name="PORTAL_Colosseum" position={[0, 4, 0]} geometry={colosseumCoreGeo} material={mats.core} dispose={null} />
             </group>
             <Sparkles count={150} scale={[25, 20, 25]} size={4} color="#ffd700" position={[0, 10, 0]} speed={1} />
@@ -971,25 +986,13 @@ const TowerCrownBeacon = memo(() => {
 });
 TowerCrownBeacon.displayName = 'TowerCrownBeacon';
 
-const Plot = memo(({ gridX, gridZ, spanX = 1, spanZ = 1, name, mapName, mapColor = '#ffffff', platformWrap = null, children }) => {
+const Plot = memo(({ gridX, gridZ, spanX = 1, spanZ = 1, name, mapName, mapColor = '#ffffff', children }) => {
     const { registerPlot, unregisterPlot } = useMapObjects();
 
-    // Merlin Dec 27 2026 21:34 CST: the platform under the crossed
-    // sabers wears a Star Wars space graphic. Opt-in per plot —
-    // every other plot keeps the shared plaza slab. Mirrored on
-    // every edge; emissiveMap so the galaxy reads in the dark city.
-    const platformMaterial = useMemo(() => {
-        if (!platformWrap) return slabMaterial;
-        const tex = new THREE.TextureLoader().load(platformWrap);
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.wrapS = THREE.MirroredRepeatWrapping;
-        tex.wrapT = THREE.MirroredRepeatWrapping;
-        tex.repeat.set(2, 2);
-        return new THREE.MeshStandardMaterial({
-            map: tex, emissive: "#ffffff", emissiveMap: tex, emissiveIntensity: 0.55,
-            roughness: 0.4, metalness: 0.2,
-        });
-    }, [platformWrap]);
+    // Merlin Dec 28 2026: every plot platform wears the ONE
+    // shared Omega platform graphic (sharedPlatformMat, one
+    // cached load) — saber, colosseum, store, hermes, omega
+    // and every other plaza plot alike, no per-plot opt-in.
 
     const { posX, posZ, layers, parcelWidth, parcelDepth } = useMemo(() => {
         const pX = gridX * BLOCK_SIZE + ((spanX - 1) * BLOCK_SIZE) / 2;
@@ -1024,7 +1027,7 @@ const Plot = memo(({ gridX, gridZ, spanX = 1, spanZ = 1, name, mapName, mapColor
         <group position={[posX, -479.75, posZ]} name={`Plot_${name}`}>
             {layers.map((layer, idx) => (
                 <group key={`layer-${idx}`}>
-                    <mesh position={[0, layer.y, 0]} geometry={layer.geo} material={platformMaterial} receiveShadow dispose={null} />
+                    <mesh position={[0, layer.y, 0]} geometry={layer.geo} material={sharedPlatformMat} receiveShadow dispose={null} />
                     <lineSegments position={[0, layer.edgeY, 0]} geometry={layer.edges} material={lineMaterial} dispose={null} />
                 </group>
             ))}
@@ -1148,8 +1151,9 @@ export default function Exterior({
         // travels toward the platforms/player — direction from
         // plaza centre to the camera (rides with the player),
         // eased so it swings smoothly, integrated into every
-        // floor texture's offset (slabs, home floor, chunks all
-        // share the one current; platforms keep the light-loop).
+        // floor texture's offset (home floor + chunks share
+        // the one current; platforms wear the shared Omega
+        // platform graphic, static).
         const targetDir = plazaFloorFlowDirection(camera.position.x, camera.position.z, floorFlowDirRef.current);
         floorFlowDirRef.current = plazaFloorSmoothDirection(floorFlowDirRef.current, targetDir, delta);
         const step = plazaFloorOffsetDelta(floorFlowDirRef.current, delta);
@@ -1300,7 +1304,7 @@ export default function Exterior({
                 </group>
             </Plot>
 
-            <Plot gridX={-4} gridZ={0} name="BillboardMatrix" mapName="Billboard Request" mapColor="#00e5ff" platformWrap={PLAZA_PORTALS.billboards.platformWrap}>
+            <Plot gridX={-4} gridZ={0} name="BillboardMatrix" mapName="Billboard Request" mapColor="#00e5ff">
                 <BillboardNode onActivate={() => window.location.assign(PLAZA_PORTALS.billboards.route)} videoTex={videoTex} />
             </Plot>
 
@@ -1312,22 +1316,20 @@ export default function Exterior({
             </Plot>
 
             {/* 🚀 HAMUNAPTRA NODE PLACED 1 PARCEL AWAY */}
-            <Plot gridX={-1} gridZ={0} name="Hamunaptra" mapName="Hamunaptra" mapColor="#d4af37" platformWrap={PLAZA_PORTALS.hamunaptra.platformWrap}>
+            <Plot gridX={-1} gridZ={0} name="Hamunaptra" mapName="Hamunaptra" mapColor="#d4af37">
                 <AnubisNode onActivate={() => window.location.assign(PLAZA_PORTALS.hamunaptra.route)} />
             </Plot>
 
-            <Plot gridX={4} gridZ={0} name="MiddleEarth" mapName={PLAZA_PORTALS.middleEarth.mapName} mapColor="#39ff14" platformWrap={PLAZA_PORTALS.middleEarth.platformWrap}>
+            <Plot gridX={4} gridZ={0} name="MiddleEarth" mapName={PLAZA_PORTALS.middleEarth.mapName} mapColor="#39ff14">
                 <ForestNode onActivate={() => window.location.assign(PLAZA_PORTALS.middleEarth.route)} />
             </Plot>
 
             {/* Store portal (Merlin Dec 28 2026): the Midas statue
                 now links straight to our native /store — not the
-                old external apparel uplink. Platform wrapped in
-                the store collection's hero plate (catalog
-                store-hero-plate: golden merchant hall, hoodies
-                and mugs), mirrored every edge + emissive via
-                Plot's platformWrap, so it glows readable. */}
-            <Plot gridX={-3} gridZ={-3} name="Apparel" mapName="Olympus Store" mapColor="#FFD700" platformWrap={PLAZA_PORTALS.store.platformWrap}>
+                old external apparel uplink. Statue wears the
+                hero plate gold-tinted; platform wears the shared
+                Omega platform graphic like every platform. */}
+            <Plot gridX={-3} gridZ={-3} name="Apparel" mapName="Olympus Store" mapColor="#FFD700">
                 <group position={[0, 1, 0]}>
                     <ScrollingHalo text="OLYMPUS STORE" height={2} color="#FFD700" yOffset={22} speed={0.15} />
                     <GiantGoldHoodie onActivate={() => window.location.assign('/store')} />
@@ -1336,36 +1338,36 @@ export default function Exterior({
                 </group>
             </Plot>
 
-            <Plot gridX={3} gridZ={-3} name="SaberForge" mapName="Saber Forge" mapColor="#ff0000" platformWrap={PLAZA_PORTALS.saber.platformWrap}>
+            <Plot gridX={3} gridZ={-3} name="SaberForge" mapName="Saber Forge" mapColor="#ff0000">
                 {/* Crossed sabers (Merlin Dec 27 2026): entry now goes to our native saber forge, not the external lightsaber company uplink. */}
                 <SaberForgeNode onActivate={() => setActivePlot('SABER_FORGE_CUTSCENE')} />
             </Plot>
 
-            <Plot gridX={-4} gridZ={4} spanX={2} spanZ={2} name="Colosseum" mapName="The Colosseum" mapColor="#00ffff" platformWrap={PLAZA_PORTALS.colosseum.platformWrap}>
+            <Plot gridX={-4} gridZ={4} spanX={2} spanZ={2} name="Colosseum" mapName="The Colosseum" mapColor="#00ffff">
                 <ColosseumNode onActivate={() => setActivePlot('COLOSSEUM')} />
             </Plot>
 
-            <Plot gridX={4} gridZ={4} name="OmegaArch" mapName="Omega Arch" mapColor="#ffaa00" platformWrap={PLAZA_PORTALS.omega.platformWrap}>
+            <Plot gridX={4} gridZ={4} name="OmegaArch" mapName="Omega Arch" mapColor="#ffaa00">
                 <OmegaArchNode onActivate={() => setActivePlot('OMEGA_ARCH')} />
             </Plot>
 
             {/* Hermes Mall portal (Merlin, Dec 28 2026): display
-                states the mall intent, wrap matches the mall
-                (gold streaks + magenta, platform included), tap
-                or walk through goes to /hermes. */}
-            <Plot gridX={-3} gridZ={3} name={HERMES_PORTAL_PLOT.name} mapName={HERMES_PORTAL_PLOT.mapName} mapColor={HERMES_PORTAL_PLOT.mapColor} platformWrap={HERMES_PORTAL_WRAP.bodyTexturePath}>
+                states the mall intent, body wrap matches the mall
+                (gold streaks + magenta), platform shared Omega,
+                tap or walk through goes to /hermes. */}
+            <Plot gridX={-3} gridZ={3} name={HERMES_PORTAL_PLOT.name} mapName={HERMES_PORTAL_PLOT.mapName} mapColor={HERMES_PORTAL_PLOT.mapColor}>
                 <HermesMallPortal />
             </Plot>
 
-            <Plot gridX={3} gridZ={3} name="Excalibur" mapName="Excalibur · Camelot" mapColor="#7df9ff" platformWrap={PLAZA_PORTALS.excalibur.wrap}>
+            <Plot gridX={3} gridZ={3} name="Excalibur" mapName="Excalibur · Camelot" mapColor="#7df9ff">
                 <ExcaliburNode />
             </Plot>
 
-            <Plot gridX={0} gridZ={6} name="IceDragon" mapName="Ice Dragon" mapColor="#ffffff" platformWrap={PLAZA_PORTALS.dragon.platformWrap}>
+            <Plot gridX={0} gridZ={6} name="IceDragon" mapName="Ice Dragon" mapColor="#ffffff">
                 <DragonNode onActivate={() => window.location.assign(PLAZA_PORTALS.dragon.route)} />
             </Plot>
             
-            <Plot gridX={0} gridZ={-6} name="MilesRoom" mapName="Miles Planet" mapColor="#0088ff" platformWrap={PLAZA_PORTALS.miles.platformWrap}>
+            <Plot gridX={0} gridZ={-6} name="MilesRoom" mapName="Miles Planet" mapColor="#0088ff">
                 <MilesPortalNode />
             </Plot>
 

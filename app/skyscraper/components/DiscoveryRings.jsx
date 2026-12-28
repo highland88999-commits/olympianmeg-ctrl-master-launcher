@@ -2,9 +2,9 @@
 // Discovery rings (Merlin, Dec 28 2026): every program not
 // already on the plaza stands wrapped out on the infinite
 // land, in rings every direction, further out ring by ring.
-// Ground discovery ring + beacon per portal are instanced and
-// fog-off, so the rings read from the plaza and while
-// travelling; the wrapped portal body + name only mount within
+// Ground discovery ring + beacon + platform disc per portal
+// are instanced and fog-off, so the rings read from the plaza
+// and while travelling; the wrapped portal body + name only mount within
 // NEAR_M of the camera, so a phone never loads ~260 wrap
 // textures at once. Tap a portal (or its ring) to go there.
 import { memo, useMemo, useRef, useState } from 'react';
@@ -15,6 +15,7 @@ import {
     discoveryPlacements, DISCOVERY_PORTAL_RADIUS_M,
 } from '@/lib/skyscraper/discovery-rings';
 import SignText from './SignText';
+import { sharedPlatformMaterial } from '@/lib/skyscraper/shared-platform';
 
 const GROUND_Y = -479.9;
 const NEAR_M = 900; // derived, Merlin to ratify
@@ -26,6 +27,12 @@ const ringGeo = new THREE.RingGeometry(
 const beaconGeo = new THREE.CylinderGeometry(0.35, 0.35, 60, 8, 1, true);
 const bodyGeo = new THREE.CylinderGeometry(6, 7.5, 16, 24);
 const discGeo = new THREE.CircleGeometry(5.4, 40);
+// Platform disc each discovery portal stands on (Merlin Dec 28
+// 2026: all /skyscraper platforms share one graphic) — the
+// shared Omega platform wrap, same one cached texture load as
+// the plaza platforms, mirrored + emissive, fog-off variant so
+// it reads from the plaza like its ring/beacon.
+const platformGeo = new THREE.CircleGeometry(DISCOVERY_PORTAL_RADIUS_M, 48);
 
 const DiscoveryPortal = memo(({ p }) => {
     const mat = useMemo(() => {
@@ -77,7 +84,7 @@ const DiscoveryRings = memo(() => {
     const checkAt = useRef(0);
     const nearKey = useRef('');
 
-    const { ringMesh, beaconMesh } = useMemo(() => {
+    const { ringMesh, beaconMesh, platformMesh } = useMemo(() => {
         const dummy = new THREE.Object3D();
         const color = new THREE.Color();
         const rings = new THREE.InstancedMesh(
@@ -96,7 +103,16 @@ const DiscoveryRings = memo(() => {
             }),
             placements.length,
         );
+        const platforms = new THREE.InstancedMesh(
+            platformGeo,
+            sharedPlatformMaterial(THREE, { fog: false }),
+            placements.length,
+        );
         placements.forEach((p, i) => {
+            dummy.position.set(p.x, GROUND_Y + 0.08, p.z);
+            dummy.rotation.set(-Math.PI / 2, 0, 0);
+            dummy.updateMatrix();
+            platforms.setMatrixAt(i, dummy.matrix);
             dummy.position.set(p.x, GROUND_Y + 0.15, p.z);
             dummy.rotation.set(-Math.PI / 2, 0, 0);
             dummy.updateMatrix();
@@ -110,11 +126,13 @@ const DiscoveryRings = memo(() => {
         });
         rings.instanceMatrix.needsUpdate = true;
         beacons.instanceMatrix.needsUpdate = true;
+        platforms.instanceMatrix.needsUpdate = true;
         if (rings.instanceColor) rings.instanceColor.needsUpdate = true;
         if (beacons.instanceColor) beacons.instanceColor.needsUpdate = true;
         rings.name = 'IGNORE_DiscoveryRings';
         beacons.name = 'IGNORE_DiscoveryBeacons';
-        return { ringMesh: rings, beaconMesh: beacons };
+        platforms.name = 'IGNORE_DiscoveryPlatforms';
+        return { ringMesh: rings, beaconMesh: beacons, platformMesh: platforms };
     }, [placements]);
 
     useFrame(({ camera, clock }) => {
@@ -136,6 +154,14 @@ const DiscoveryRings = memo(() => {
 
     return (
         <group>
+            {/* Shared Omega platform under every discovery portal;
+                tap a platform to go to its program. */}
+            <primitive object={platformMesh} onPointerDown={(e) => {
+                const p = placements[e.instanceId];
+                if (!p) return;
+                e.stopPropagation();
+                window.location.assign(p.route);
+            }} />
             <primitive object={ringMesh} />
             <primitive object={beaconMesh} />
             {near.map((p) => <DiscoveryPortal key={p.slug} p={p} />)}

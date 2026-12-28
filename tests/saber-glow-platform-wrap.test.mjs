@@ -1,6 +1,7 @@
-// Crossed-saber glow + platform wrap (Merlin Dec 27 2026 21:34 CST):
-// red/blue glow sheaths around the crossed sabers, and the platform
-// under them wrapped in a Star Wars space graphic (house galaxy art).
+// Crossed-saber glow + platform wrap (Merlin Dec 27 2026 21:34 CST;
+// platform superseded Dec 28 2026): red/blue glow sheaths around
+// the crossed sabers, and the platform under them wearing the ONE
+// shared Omega platform graphic like every /skyscraper platform.
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
@@ -15,9 +16,8 @@ t('glow is additive, no depth write', exterior.includes('AdditiveBlending') && e
 t('white-hot cores keep portal names', exterior.includes('name="PORTAL_SaberRed"') && exterior.includes('name="PORTAL_SaberBlue"') && exterior.includes('saberCoreMat'));
 t('glow breathes on the clock', /useFrame\(\(\{ clock, camera \}\)/.test(exterior) && exterior.includes('saberRedInnerMat.opacity'));
 t('no new real lights for the glow', !exterior.slice(exterior.indexOf('const SaberForgeNode'), exterior.indexOf("SaberForgeNode.displayName")).includes('pointLight'));
-t('platform wrap opt-in on Plot, default slab', exterior.includes('platformWrap = null') && exterior.includes('if (!platformWrap) return slabMaterial'));
-t('saber platform wears galaxy space graphic', exterior.includes('platformWrap="/art/star-wars/galaxy.jpg"'));
-t('saber + store plots are wrapped', (exterior.match(/platformWrap="/g) || []).length === 2);
+t('all plot platforms share the Omega graphic', exterior.includes('material={sharedPlatformMat}') && !exterior.includes('platformWrap'));
+t('shared platform material built once', (exterior.match(/sharedPlatformMaterial\(THREE\)/g) || []).length === 1);
 t('wrap mirrored every edge + emissive', exterior.includes('tex.wrapS = THREE.MirroredRepeatWrapping') && exterior.includes('emissiveMap: tex'));
 // Entry moved to the cutscene in page.jsx (Dec 27); the stale
 // Exterior-only check failed on the base tree — assert the
