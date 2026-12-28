@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import {
     LIGHTNING_DOOR, createLightningDoor, stepLightningDoor,
+    lightningDoorCoverUV,
 } from '@/lib/skyscraper/lightning-door';
 import FrameBorderWrap from './FrameBorderWrap'; // Dec 28 blue frame borders
 import { FRAME_BORDER_GROUND_RUN } from '@/lib/skyscraper/frame-border-wrap';
@@ -114,10 +115,14 @@ const FRAG = /* glsl */`
     uniform sampler2D uLoop;
     uniform sampler2D uOpen;
     uniform float uMix;
+    uniform vec2 uRepeat;
+    uniform vec2 uOffset;
     varying vec2 vUv;
     void main() {
-        vec4 a = texture2D(uLoop, vUv);
-        vec4 b = texture2D(uOpen, vUv);
+        // Cover-crop centre band: never stretched, any frame.
+        vec2 uv = vUv * uRepeat + uOffset;
+        vec4 a = texture2D(uLoop, uv);
+        vec4 b = texture2D(uOpen, uv);
         gl_FragColor = mix(a, b, uMix);
     }
 `;
@@ -134,6 +139,7 @@ export default function LightningDoor({
 
     const material = useMemo(() => {
         const d = sharedDoor();
+        const cover = lightningDoorCoverUV(width, height);
         return new THREE.ShaderMaterial({
             vertexShader: VERT,
             fragmentShader: FRAG,
@@ -141,11 +147,13 @@ export default function LightningDoor({
                 uLoop: { value: d.loopTex },
                 uOpen: { value: d.openTex },
                 uMix: { value: 0 },
+                uRepeat: { value: new THREE.Vector2(cover.repeatX, cover.repeatY) },
+                uOffset: { value: new THREE.Vector2(cover.offsetX, cover.offsetY) },
             },
             side: THREE.DoubleSide,
             toneMapped: false,
         });
-    }, []);
+    }, [width, height]);
 
     useEffect(() => {
         const onEvent = (e) => {

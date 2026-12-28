@@ -1,8 +1,6 @@
 'use client';
-import { useRef } from 'react';
 import * as THREE from 'three';
-import { useFrame } from '@react-three/fiber';
-import { useTexture, useVideoTexture, Text, Sparkles } from '@react-three/drei';
+import { useTexture, useVideoTexture, Text } from '@react-three/drei';
 import { AdaptivePOM } from './POMMaterial';
 import CityViewWindow from './CityViewWindow';
 
@@ -35,47 +33,25 @@ const HoloPortal = ({ videoUrl, fallbackUrl, position, rotation, isMobile }) => 
     );
 };
 
-const VortexExit = ({ onExit }) => {
-    const ringRef = useRef();
-    
-    useFrame((state, delta) => {
-        if (ringRef.current) {
-            ringRef.current.rotation.z -= delta * 1.5;
-        }
-    });
-
+// Merlin Dec 28 2026 17:49: the circle over the exit
+// portal goes and the lightning door video goes where the
+// black was (12 x 12 at y=5, z=29.9 - mounted in
+// NexusEngine as the inside LightningDoor, EXIT_DOOR_FRAME
+// law). The red EXIT sign above it stays.
+const VortexExit = () => {
     return (
         <group position={[0, 0, 29.9]} rotation={[0, Math.PI, 0]}>
-            <mesh position={[0, 5, 0]}>
-                <planeGeometry args={[12, 12]} />
-                <meshBasicMaterial color="#000000" />
-            </mesh>
-
-            <group position={[0, 5, 0.2]}>
-                <Sparkles count={200} scale={[10, 10, 2]} size={6} speed={1.5} color="#00ffff" opacity={0.8} />
-                <Sparkles count={100} scale={[6, 6, 2]} size={4} speed={3} color="#39ff14" opacity={0.8} />
-                <mesh ref={ringRef}>
-                    <torusGeometry args={[3.5, 0.05, 16, 100]} />
-                    <meshBasicMaterial color="#00ffff" transparent opacity={0.4} />
-                </mesh>
-            </group>
-
-            <Text font="/fonts/DejaVuSans.ttf" 
-                position={[0, 12.5, 0.3]} 
-                fontSize={1.8} 
-                color="#ff0000" 
+            <Text font="/fonts/DejaVuSans.ttf"
+                position={[0, 12.5, 0.3]}
+                fontSize={1.8}
+                color="#ff0000"
                 letterSpacing={0.2}
-                anchorX="center" 
+                anchorX="center"
                 anchorY="middle"
             >
                 EXIT
                 <meshBasicMaterial color="#ff0000" toneMapped={false} />
             </Text>
-
-            <mesh position={[0, 5, 0.5]} onClick={(e) => { e.stopPropagation(); onExit(); }}>
-                <planeGeometry args={[12, 12]} />
-                <meshBasicMaterial transparent opacity={0} />
-            </mesh>
         </group>
     );
 };
@@ -132,7 +108,7 @@ export default function Floor1({ elevation, isMobile, setCurrentFloor }) {
                 <meshStandardMaterial color="#00ffff" emissive="#00ffff" emissiveIntensity={2} />
             </mesh>
 
-            <VortexExit onExit={() => setCurrentFloor(0)} />
+            <VortexExit />
         </group>
     );
 }

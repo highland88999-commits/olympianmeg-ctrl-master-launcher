@@ -54,6 +54,7 @@ import { useMilesVaultSurfaceTexture } from '@/lib/miles-vault/surface.js';
 import DiscoveryRings from './DiscoveryRings';
 import TridentNode from './TridentNode'; // Dec 28 trident -> Atlantis 2
 import LightningDoor from './LightningDoor'; // Dec 28 lightning front door videos
+import { frontDoorFrameUnderTitle } from '@/lib/skyscraper/lightning-door'; // Dec 28 door frame edge to edge under title
 import FrameBorderWrap from './FrameBorderWrap'; // Dec 28 all-frames blue border
 import { TRIDENT_PLOT, TRIDENT_MAP_NAME } from '@/lib/skyscraper/trident-cutscene';
 
@@ -1358,10 +1359,9 @@ export default function Exterior({
                 position={[-42, -469.9, 2]} rotation={[0, 0.38, 0]} sharedTex={omegaFlagTex} />
             <AdPanel surfaceId="lobby-panel-right" width={LOBBY_AD_PANEL.widthM} height={LOBBY_AD_PANEL.heightM}
                 position={[42, -469.9, 2]} rotation={[0, -0.38, 0]} sharedTex={omegaFlagTex} />
-            <mesh position={[0, -468, -4.5]} dispose={null}>
-                <cylinderGeometry args={[0.35, 0.35, 22, 10]} />
-                <meshBasicMaterial color="#00f0ff" transparent opacity={0.55} />
-            </mesh>
+            {/* Sign support pole removed Dec 28 2026: it would
+                cross the middle of the door frame under the
+                title. */}
             {/* Physical units + decay 1.5: intensity 2 delivered
                 ~nothing at plaza distance (Dec 22 black spawn). */}
             <pointLight position={[100, -450, 100]} color="#00ffff" intensity={1600} distance={800} decay={1.5} />
@@ -1482,8 +1482,18 @@ export default function Exterior({
                         wall loops; click fades to the seam-door
                         video, enter at the blinding peak, fades
                         back. Same shared videos as cloud + inside. */}
-                    <group position={[0, 3, -0.32]}>
-                        <LightningDoor id="outside" width={5.7} height={5.9}
+                    {/* Door frame UNDER the title video, edge
+                        to edge with it (Merlin Dec 28 2026
+                        17:47): outer edges align with the
+                        title frame, top border flush under
+                        the title's bottom border, down to the
+                        ground, same plane z=-4 as the title.
+                        Law: frontDoorFrameUnderTitle. */}
+                    <group position={[0, frontDoorFrameUnderTitle().centreAboveGround, 0.5]}>
+                        <LightningDoor id="outside"
+                            width={frontDoorFrameUnderTitle().width}
+                            height={frontDoorFrameUnderTitle().height}
+                            groundDrop={0}
                             onPass={enterTower} />
                     </group>
                 </group>

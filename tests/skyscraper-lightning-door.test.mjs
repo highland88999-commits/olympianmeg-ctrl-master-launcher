@@ -2,7 +2,10 @@ import assert from 'node:assert';
 import {
     LIGHTNING_DOOR, createLightningDoor, stepLightningDoor, lightningDoorMix,
     lightningSensorFire, lightningDoorDist,
+    frontDoorFrameUnderTitle, insideFrontDoorReach,
+    EXIT_DOOR_FRAME, insideExitDoorReach, lightningDoorCoverUV,
 } from '../lib/skyscraper/lightning-door.js';
+import { readFileSync } from 'node:fs';
 
 let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; };
@@ -88,5 +91,45 @@ ok(r.pass, 'late reach passes now');
 s = stepLightningDoor(createLightningDoor(), 'trigger', 0, false, true).state;
 s = stepLightningDoor(s, 'reach', 1000).state;
 ok(stepLightningDoor(s, 'ended', 2000).pass, 'reached early end passes');
+
+// Door frame under the title, edge to edge (Merlin Dec 28
+// 2026 17:47): outer edges align, top flush under title
+// bottom border, face runs ground to that border.
+const ff = frontDoorFrameUnderTitle();
+ok(ff.outerWidth === ff.titleOuterWidth, 'door/title outer edges align');
+ok(ff.outerTop === ff.titleBottomOuter, 'door top flush under title frame');
+ok(ff.width === 34.1 && Math.abs(ff.height - 12.25) < 1e-9, 'door face 34.1 x 12.25');
+ok(Math.abs(ff.centreAboveGround - ff.height / 2) < 1e-9, 'door face bottom on ground');
+ok(insideFrontDoorReach(17, -4), 'walk through frame edge counts');
+ok(!insideFrontDoorReach(17.2, -4), 'outside frame width no reach');
+ok(!insideFrontDoorReach(0, 10), 'spawn side no reach');
+// Exit: video where the black was, circle gone, EXIT kept.
+ok(EXIT_DOOR_FRAME.width === 12 && EXIT_DOOR_FRAME.height === 12
+    && EXIT_DOOR_FRAME.centreY === 5 && EXIT_DOOR_FRAME.z === 29.9,
+    'exit door fills the black 12x12');
+ok(EXIT_DOOR_FRAME.exitSignY > EXIT_DOOR_FRAME.centreY + EXIT_DOOR_FRAME.height / 2,
+    'EXIT sign above the door frame');
+ok(insideExitDoorReach(5.9, 27) && !insideExitDoorReach(6.1, 27)
+    && !insideExitDoorReach(0, 10), 'exit reach across frame, not spawn');
+// Cover-crop: sampled ratio equals frame ratio, centred.
+for (const [w, h] of [[34.1, 12.25], [12, 12], [12, 10]]) {
+    const uv = lightningDoorCoverUV(w, h);
+    const sampled = (960 * uv.repeatX) / (540 * uv.repeatY);
+    ok(Math.abs(sampled - w / h) < 1e-9, `cover ratio ${w}x${h}`);
+    ok(Math.abs(uv.offsetX - (1 - uv.repeatX) / 2) < 1e-9
+        && Math.abs(uv.offsetY - (1 - uv.repeatY) / 2) < 1e-9,
+        `cover centred ${w}x${h}`);
+}
+// Source wiring pins.
+const ext = readFileSync(new URL('../app/skyscraper/components/Exterior.jsx', import.meta.url), 'utf8');
+ok(ext.includes('frontDoorFrameUnderTitle().width'), 'city door uses title-frame law');
+ok(!ext.includes('width={5.7} height={5.9}'), 'old small city door gone');
+const fl1 = readFileSync(new URL('../app/skyscraper/components/Floor1.jsx', import.meta.url), 'utf8');
+ok(!fl1.includes('torusGeometry'), 'exit circle gone');
+ok(!fl1.includes('color="#000000"'), 'exit black plane gone');
+ok(fl1.includes('EXIT'), 'EXIT sign kept');
+const eng = readFileSync(new URL('../app/skyscraper/components/NexusEngine.jsx', import.meta.url), 'utf8');
+ok(eng.includes('EXIT_DOOR_FRAME.width'), 'inside door at black frame size');
+ok(!eng.includes('position={[0, 3, 20]}'), 'duplicate small inside door gone');
 
 console.log(`skyscraper-lightning-door: ${n} checks pass`);

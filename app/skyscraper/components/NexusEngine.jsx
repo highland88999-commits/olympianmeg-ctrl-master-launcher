@@ -14,7 +14,7 @@ import {
 } from '@/lib/skyscraper/tower-drop-portal';
 import Elevator from './Elevator';
 import LightningDoor from './LightningDoor'; // Dec 28 lightning door, exit inside
-import { LIGHTNING_DOOR, lightningSensorFire, lightningDoorDist } from '@/lib/skyscraper/lightning-door';
+import { LIGHTNING_DOOR, lightningSensorFire, lightningDoorDist, EXIT_DOOR_FRAME, insideFrontDoorReach, insideExitDoorReach } from '@/lib/skyscraper/lightning-door';
 import AdPanel from './AdPanel';
 import FloorLoader from './FloorLoader';
 import SkyCycle from './SkyCycle';
@@ -2127,7 +2127,8 @@ export default function NexusEngine({
                     // (arm-on-exit, so spawn/restore inside
                     // never auto-enters) registers the pass.
                     const doorStep = stepPortalTrigger(doorTriggerRef.current,
-                        insidePortal(TOWER_DOOR_PORTAL, playerPos.current.x, playerPos.current.z));
+                        insidePortal(TOWER_DOOR_PORTAL, playerPos.current.x, playerPos.current.z)
+                        || insideFrontDoorReach(playerPos.current.x, playerPos.current.z));
                     doorTriggerRef.current = doorStep.state;
                     if (doorStep.fire) {
                         window.dispatchEvent(new CustomEvent(LIGHTNING_DOOR.eventName,
@@ -2166,8 +2167,8 @@ export default function NexusEngine({
                 // the seam-door video and exits at the blinding
                 // peak. Arm-on-exit: spawn (z=10) never auto-fires.
                 if (!isGhostMode && currentFloor === 1) {
-                    const atExit = Math.abs(playerPos.current.x) < 3
-                        && playerPos.current.z > 18;
+                    const atExit = insideExitDoorReach(
+                        playerPos.current.x, playerPos.current.z);
                     const exitStep = stepPortalTrigger(exitDoorTriggerRef.current, atExit);
                     exitDoorTriggerRef.current = exitStep.state;
                     if (exitStep.fire && typeof window !== 'undefined') {
@@ -3120,15 +3121,20 @@ export default function NexusEngine({
             {currentFloor !== 0 && (
                 <TowerDropPortal onDrop={() => { if (animState === 'FREE_ROAM' && !isGhostMode) dropToMainFloor(); }} />
             )}
-            {/* EXIT inside (Merlin Dec 28 2026): inside face of
-                the front door, behind the Floor 1 spawn, same
-                lightning loop/open videos + fades as outside.
-                The video is the door and the label — no EXIT
-                sign, NO motion sensor: click it or walk
-                through it only, exit at the blinding peak. */}
+            {/* EXIT inside (Merlin Dec 28 2026 17:49): the
+                circle over the exit portal is gone, the
+                lightning door video fills where the black
+                was (12 x 12, centre y=5, z=29.9), and the
+                red EXIT sign stays above it (Floor1). Same
+                loop/open videos + fades, NO motion sensor:
+                click it or walk through it only, exit at
+                the blinding peak. */}
             {currentFloor === 1 && (
-                <group position={[0, 3, 20]} rotation={[0, Math.PI, 0]}>
-                    <LightningDoor id="inside" width={5.7} height={5.9}
+                <group position={[0, EXIT_DOOR_FRAME.centreY, EXIT_DOOR_FRAME.z]} rotation={[0, Math.PI, 0]}>
+                    <LightningDoor id="inside"
+                        width={EXIT_DOOR_FRAME.width}
+                        height={EXIT_DOOR_FRAME.height}
+                        groundDrop={-1}
                         name="PORTAL_LightningDoorExit"
                         onPass={() => { if (animState === 'FREE_ROAM' && !isGhostMode) exitTower(); }} />
                 </group>
