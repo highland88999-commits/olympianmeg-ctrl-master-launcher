@@ -3,15 +3,15 @@
 // control — so the chain could never be held; he equipped the
 // Rusty Grappling Hook instead and the grapple rope was cyan.
 // Law now: grapple rope/line BLACK everywhere it renders, and
-// the chain equips as the ONE held weapon (ATTACK throws it).
+// the chain equips as SECONDARY weapon (Merlin Dec 27 20:31; CHAIN orb throws it).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { GRAPPLE_ROPE_COLOR } from '../lib/earth2/grapple.js';
 import {
   addFlamingChainItem, createItem, emptyBackpackRecord,
-  equippedWeaponEntry, equippableEntries, isFlamingChainEntry,
-  sanitizeBackpackRecord, setActiveWeapon, weaponHand, weaponReticle,
+  activeSecondaryEntry, equippedWeaponEntry, equippableEntries, isFlamingChainEntry,
+  sanitizeBackpackRecord, setActiveSecondary, setActiveWeapon, weaponHand, weaponReticle,
 } from '../lib/backpack/backpack.js';
 import { backpackWeaponProfile } from '../lib/alien-predator/hunt.js';
 import { handlingProfile } from '../lib/combat/martial-arts.js';
@@ -47,38 +47,36 @@ function packWithChainAndHook() {
   return { rec, chain, hook };
 }
 
-describe('Flaming Chain equips as the held weapon', () => {
+describe('Flaming Chain equips as the secondary weapon', () => {
   it('chain entry carries weaponClass chain + reticle, kind unchanged', () => {
     const { chain } = packWithChainAndHook();
     assert.equal(chain.meta.weaponClass, 'chain');
     assert.ok(weaponReticle(chain));
     assert.ok(isFlamingChainEntry(chain));
-    assert.equal(weaponHand(chain), 'melee');
+    assert.equal(weaponHand(chain), 'secondary');
     assert.equal(weaponClassFor(chain), 'chain');
   });
-  it('tapping equip takes the one held slot; previous weapon stows', () => {
+  it('tapping equip takes the secondary slot; primary stays held', () => {
     const { rec, chain, hook } = packWithChainAndHook();
     let r = setActiveWeapon(rec, hook.uid, 'skyscraper');
-    assert.equal(equippedWeaponEntry(r).uid, hook.uid);
-    r = setActiveWeapon(r, chain.uid, 'skyscraper');
-    assert.equal(equippedWeaponEntry(r).uid, chain.uid);
-    assert.equal(equippedWeaponEntry(r).kind, 'flaming-chain');
-    // one-weapon law: exactly one active uid, hook no longer held
-    assert.equal(r.activeWeaponUid, chain.uid);
+    r = setActiveSecondary(r, chain.uid, 'skyscraper');
+    assert.equal(equippedWeaponEntry(r).uid, hook.uid, 'primary untouched');
+    assert.equal(activeSecondaryEntry(r).uid, chain.uid);
+    assert.equal(r.activeSecondaryUid, chain.uid);
   });
   it('unequip works and equip persists through sanitize (reload)', () => {
     const { rec, chain } = packWithChainAndHook();
-    let r = setActiveWeapon(rec, chain.uid, 'skyscraper');
+    let r = setActiveSecondary(rec, chain.uid, 'skyscraper');
     const reloaded = sanitizeBackpackRecord(JSON.parse(JSON.stringify(r)));
-    assert.equal(equippedWeaponEntry(reloaded).uid, chain.uid, 'equipped chain survives reload');
-    r = setActiveWeapon(reloaded, null, 'skyscraper');
-    assert.equal(equippedWeaponEntry(r), null);
-    assert.equal(r.activeWeaponUid, null);
+    assert.equal(activeSecondaryEntry(reloaded).uid, chain.uid, 'secondary chain survives reload');
+    r = setActiveSecondary(reloaded, null, 'skyscraper');
+    assert.equal(activeSecondaryEntry(r), null);
+    assert.equal(r.activeSecondaryUid, null);
   });
-  it('SWAP cycle list includes the chain beside weapons', () => {
+  it('SWAP cycle is primary weapons only (chain is secondary)', () => {
     const { rec, chain, hook } = packWithChainAndHook();
     const uids = equippableEntries(rec).map((e) => e.uid);
-    assert.ok(uids.includes(chain.uid) && uids.includes(hook.uid));
+    assert.ok(!uids.includes(chain.uid) && uids.includes(hook.uid));
   });
   it('combat profile: chain, 300 m, no ammo, no generic damage', () => {
     const { chain } = packWithChainAndHook();
@@ -93,19 +91,20 @@ describe('Flaming Chain equips as the held weapon', () => {
   });
   it('PACK rows equip (HUD + profile), not select-only', () => {
     const hud = read('components/backpack/BackpackHud.jsx');
-    assert.ok(hud.includes('isChain ? () => updateBackpack((rec) => setActiveWeapon(rec, chainEquipped ? null : it.uid, realm))'));
-    assert.ok(hud.includes('Equip ${it.name}'));
+    assert.ok(hud.includes('setActiveSecondary(rec, chainEquipped ? null : it.uid, realm)'));
+    assert.ok(hud.includes('Equip secondary ${it.name}'));
     const prof = read('components/profile/BackpackSection.jsx');
-    assert.ok(prof.includes('if (isWeapon || isChain) updateBackpack'));
+    assert.ok(prof.includes('setActiveSecondary(rec, isSecondaryEquipped ? null : e.uid)'));
   });
-  it('Skyscraper ATTACK throws/pulls via shared hook + ChainFx; FIRE orb reads CHAIN', () => {
+  it('Skyscraper secondary throws/pulls via shared hook + ChainFx; CHAIN orb only when active', () => {
     const page = read('app/skyscraper/page.jsx');
     assert.ok(page.includes('useChainThrow({'));
     assert.ok(page.includes("entry.kind === 'flaming-chain'"));
     assert.ok(page.includes('ct.pullChain()') && page.includes('ct.throwChain()'));
     assert.ok(page.includes('chainFx={chainThrow.chainFx}'));
     assert.ok(read('app/skyscraper/components/NexusEngine.jsx').includes('<ChainFx chainFx={chainFx}'));
-    assert.ok(read('components/combat/AttackOrbCombat.jsx').includes("profile.chain ? 'CHAIN' : 'FIRE'"));
+    const orb = read('components/combat/AttackOrbCombat.jsx');
+    assert.ok(orb.includes('{secondary && (') && orb.includes('secondary.label'));
     assert.ok(read('components/combat/useCombatMode.js').includes('equippableEntries'));
   });
 });

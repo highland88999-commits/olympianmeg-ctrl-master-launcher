@@ -29,7 +29,7 @@ import {
 import { aimTapEnd, createAimState, setAimInput, setFiring } from '@/lib/enyo/aim';
 import { backpackWeaponFacePath } from '@/lib/alien-predator/wraps';
 import { hitFlash } from '@/lib/alien-predator/shared';
-import { equippedWeaponEntry, equippableEntries, setActiveWeapon } from '@/lib/backpack/backpack';
+import { activeSecondaryEntry, equippedWeaponEntry, equippableEntries, setActiveWeapon } from '@/lib/backpack/backpack';
 import {
   abilityReadyInMs, createSaberState, saberAbility, saberExhausted,
   saberGuardTick, saberParryReady, saberScaledProfile, saberStyleFor,
@@ -91,11 +91,20 @@ function stampWizard(fireProfile) {
     : fireProfile;
 }
 
-export function useCombatMode({ realm = 'combat', onFire, onJump, canFire, targetElement = null, getLockFrame = null } = {}) {
+export function useCombatMode({ realm = 'combat', onFire, onSecondaryFire, onJump, canFire, targetElement = null, getLockFrame = null } = {}) {
   const backpackRecord = useBackpack();
   useVitals(); // re-render when permanent ATTACK upgrades land
   const attunementState = useElementalAttunement(); // aura/attunement on the profile
   const entry = equippedWeaponEntry(backpackRecord);
+  // SECONDARY (Merlin, Dec 27 2026): chain/head active beside
+  // the primary — its fire orb appears only while active.
+  const secondaryEntry = activeSecondaryEntry(backpackRecord);
+  const secondaryProfile = secondaryEntry ? combatProfile(secondaryEntry) : null;
+  const secondary = secondaryEntry ? {
+    label: secondaryEntry.kind === 'flaming-chain' ? 'CHAIN' : 'GAZE',
+    name: secondaryEntry.name,
+    kind: secondaryEntry.kind,
+  } : null;
   // SWAP cycle: weapons + the Flaming Chain (equippable held
   // weapon, Merlin Dec 27) — one held at a time.
   const weapons = equippableEntries(backpackRecord);
@@ -118,6 +127,8 @@ export function useCombatMode({ realm = 'combat', onFire, onJump, canFire, targe
   const hudJsonRef = useRef('');
   const onFireRef = useRef(onFire);
   onFireRef.current = onFire;
+  const onSecondaryFireRef = useRef(onSecondaryFire);
+  onSecondaryFireRef.current = onSecondaryFire;
   const canFireRef = useRef(canFire);
   canFireRef.current = canFire;
   const onJumpRef = useRef(onJump);
@@ -361,19 +372,6 @@ export function useCombatMode({ realm = 'combat', onFire, onJump, canFire, targe
       const totalMult = puMult * permMult;
       if (totalMult !== 1 && fireProfile.damage) fireProfile = { ...fireProfile, damage: fireProfile.damage * totalMult };
       fireProfile = stampWizard(stampAttunement(fireProfile, targetElementRef.current));
-      // FLAMING CHAIN HELD (Merlin Dec 27): ATTACK/FIRE throws
-      // the chain (first press wraps+holds, next pulls+burns).
-      // Stamp it on the profile for the host and broadcast so a
-      // realm mounting useChainThrow hears it even without a
-      // custom onFire branch.
-      if (liveEntry && liveEntry.kind === 'flaming-chain') {
-        fireProfile.chain = true;
-        try {
-          window.dispatchEvent(new CustomEvent('olympus:chain-fire', {
-            detail: { realm: realmRef.current },
-          }));
-        } catch { /* bus is a courtesy */ }
-      }
       // Target lock: the strike resolves against the locked
       // target (host reads profile.targetLock; cone waived
       // inside weapon range, character turns to it).
@@ -428,6 +426,37 @@ let result = null;
     syncHud();
     return true;
   }, [syncHud, refreshLock, lockFrame]);
+
+  // SECONDARY FIRE (Merlin, Dec 27 2026): chain throws/pulls,
+  // head gazes/petrifies. Broadcast for realms mounting their
+  // own handler (useChainThrow / petrify), then host callback:
+  // onSecondaryFire if given, else onFire with the secondary
+  // profile + entry (hosts keying profile.chain / entry.kind
+  // keep working unchanged).
+  const secondaryFire = useCallback(() => {
+    const c = combatRef.current;
+    if (!c.on) return false;
+    if (canFireRef.current && !canFireRef.current()) return false;
+    const liveSecondary = activeSecondaryEntry(getBackpackRecord());
+    if (!liveSecondary) return false;
+    const prof = { ...combatProfile(liveSecondary), secondary: true };
+    const isChain = liveSecondary.kind === 'flaming-chain';
+    try {
+      window.dispatchEvent(new CustomEvent(isChain ? 'olympus:chain-fire' : 'olympus:medusa-gaze', {
+        detail: { realm: realmRef.current, secondary: true },
+      }));
+    } catch { /* bus is a courtesy */ }
+    c.swingAtMs = Date.now();
+    let result = null;
+    try {
+      result = onSecondaryFireRef.current
+        ? onSecondaryFireRef.current(prof, c.aim.aiming, liveSecondary)
+        : (onFireRef.current ? onFireRef.current(prof, c.aim.aiming, liveSecondary) : null);
+    } catch { result = null; }
+    if (result === true || (result && result.hit)) c.lastHitAt = c.time;
+    syncHud();
+    return true;
+  }, [syncHud]);
 
   const stopFire = useCallback((e) => {
     const c = combatRef.current;
@@ -628,6 +657,10 @@ let result = null;
     hud,
     profile,
     entry,
+    secondary,
+    secondaryEntry,
+    secondaryProfile,
+    secondaryFire,
     offhandEntry,
     weapons,
     facePath: entry ? backpackWeaponFacePath(entry) : backpackWeaponFacePath('firearm'),
@@ -675,6 +708,8 @@ export function combatHudProps(combat, anchor = {}) {
     onSaberAbility: combat.saberAbilityFire,
     lock: combat.hud.lock,
     onLockTap: combat.tapLock,
+    secondary: combat.secondary,
+    onSecondaryFire: combat.secondaryFire,
     onReload: combat.reload,
     onSwap: combat.swap,
     ...anchor,

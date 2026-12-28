@@ -62,6 +62,10 @@ export default function AttackOrbCombat({
   // useCombatMode ({id,name,distanceM,screen,miss}) + tap.
   lock = null,
   onLockTap,
+  // Secondary weapon (Merlin, Dec 27 2026): {label:'CHAIN'|'GAZE',
+  // name} when chain/head is active, else null — orb only then.
+  secondary = null,
+  onSecondaryFire,
   showPill = true,
   // Realms whose ControlsCore already owns the JUMP orb pass
   // showJump={false} — one JUMP orb, never two (Merlin Dec 21).
@@ -226,7 +230,7 @@ export default function AttackOrbCombat({
 
       {/* FIRE — hold to keep firing on the weapon's own beat. */}
       <OrbButton
-        ariaLabel={profile && profile.chain ? 'Throw the Flaming Chain — tap again to pull and burn' : `Fire ${weaponName}`}
+        ariaLabel={`Fire ${weaponName}`}
         accent={RED}
         size={HUD_RIGHT.fire.size}
         fn="fire"
@@ -236,8 +240,26 @@ export default function AttackOrbCombat({
         onClick={(e) => e.preventDefault()}
         style={{ position: 'absolute', right: HUD_RIGHT.fire.right, bottom: HUD_RIGHT.fire.bottom, zIndex: 30 }}
       >
-        <span style={{ fontSize: 11 }}>{profile && profile.chain ? 'CHAIN' : 'FIRE'}</span>
+        <span style={{ fontSize: 11 }}>FIRE</span>
       </OrbButton>
+
+      {/* SECONDARY FIRE — only while the Flaming Chain or
+          Medusa's Head is the active secondary weapon. Plain
+          circle orb left of AIM, no overlap (hud-layout). */}
+      {secondary && (
+        <OrbButton
+          ariaLabel={secondary.label === 'CHAIN'
+            ? 'Secondary fire — throw the Flaming Chain, tap again to pull and burn'
+            : "Secondary fire — Medusa's gaze, petrifies foes in front of you"}
+          accent={secondary.label === 'CHAIN' ? '#ff6a3c' : '#7ee787'}
+          size={HUD_RIGHT.secondary.size}
+          onPointerDown={() => onSecondaryFire && onSecondaryFire()}
+          onClick={(e) => e.preventDefault()}
+          style={{ position: 'absolute', right: HUD_RIGHT.secondary.right, bottom: HUD_RIGHT.secondary.bottom, zIndex: 30 }}
+        >
+          <span style={{ fontSize: 10, letterSpacing: 0.4, whiteSpace: 'nowrap' }}>{secondary.label}</span>
+        </OrbButton>
+      )}
 
       {/* JUMP bottom-right (Merlin Dec 21 night); RELOAD / SWAP rest above FIRE between PACK and JUMP. RELOAD only when the weapon
           spends ammo; SWAP only when the pack holds a weapon. */}
