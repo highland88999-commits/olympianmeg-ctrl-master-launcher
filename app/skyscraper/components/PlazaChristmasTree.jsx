@@ -9,7 +9,10 @@ import { buildChristmasTree, buildMistletoe } from '@/lib/seasonal/tree';
 import { wireWrapTexture } from '@/lib/hub/wrap-textures';
 import { texturePath } from '@/lib/textures/catalog';
 import {
-    PHOTO_WRAP_ID, PHOTO_WRAP_FILE, PHOTO_SIGN_CANVAS, drawPhotoWordSign,
+    PHOTO_POLE_WRAP_ID, PHOTO_POLE_WRAP_FILE,
+    PHOTO_GLOBE_WRAP_ID, PHOTO_GLOBE_WRAP_FILE,
+    PHOTO_WORD_WRAP_ID, PHOTO_WORD_WRAP_FILE,
+    PHOTO_SIGN_CANVAS, drawPhotoWordSign,
 } from '@/lib/skyscraper/photo-wrap';
 import {
     PLAZA_TREE_POSITION, PLAZA_TREE_SCALE, PLAZA_TREE_LABEL,
@@ -28,12 +31,11 @@ import {
 // (render-then-read in the same task, so no preserveDrawingBuffer
 // cost on every frame). Flash ring confirms the shot.
 //
-// Merlin Dec 23 2026 23:39 CST: "Create a wrap for this photo
-// function and wrap the words in the same graphic" — the orb,
-// its post, the sign plate and the PHOTO letters all wear the
-// one photo-function-wrap graphic (lib/skyscraper/photo-wrap).
-// Plain green/black stands only until the graphic lands, never
-// a hole; the orb light pulses so the wrap feels alive.
+// Merlin Dec 27 2026 19:56-19:58 CST sent three graphic wraps
+// for this sign: pole = wrap 1 nebula, globe = wrap 2 blue,
+// sign background = wrap 3 (arrived byte-identical to wrap 2),
+// and the word PHOTO in our yellow sun wrap. Plain stands only
+// until the graphics land, never a hole; orb light pulses.
 const PlazaChristmasTree = memo(() => {
     const visible = useMemo(() => plazaTreeVisible(), []);
     const { gl, scene, camera, clock } = useThree();
@@ -47,9 +49,19 @@ const PlazaChristmasTree = memo(() => {
         let cancelled = false;
         let made = null;
         const loader = new THREE.TextureLoader();
-        loader.load(texturePath(PHOTO_WRAP_ID) || PHOTO_WRAP_FILE, (tex) => {
-            if (cancelled) { tex.dispose(); return; }
-            const mk = (rx, ry) => {
+        const load = (id, file) => loader.loadAsync(texturePath(id) || file).catch(() => null);
+        Promise.all([
+            load(PHOTO_POLE_WRAP_ID, PHOTO_POLE_WRAP_FILE),
+            load(PHOTO_GLOBE_WRAP_ID, PHOTO_GLOBE_WRAP_FILE),
+            load(PHOTO_WORD_WRAP_ID, PHOTO_WORD_WRAP_FILE),
+        ]).then(([poleTex, globeTex, sunTex]) => {
+            if (cancelled) {
+                [poleTex, globeTex, sunTex].forEach((t) => t && t.dispose());
+                return;
+            }
+            if (!poleTex && !globeTex) return;
+            const mk = (tex, rx, ry) => {
+                if (!tex) return null;
                 const t = tex.clone();
                 t.wrapS = THREE.MirroredRepeatWrapping;
                 t.wrapT = THREE.MirroredRepeatWrapping;
@@ -59,21 +71,33 @@ const PlazaChristmasTree = memo(() => {
                 t.needsUpdate = true;
                 return t;
             };
-            const canvas = document.createElement('canvas');
-            canvas.width = PHOTO_SIGN_CANVAS.width;
-            canvas.height = PHOTO_SIGN_CANVAS.height;
-            drawPhotoWordSign(canvas.getContext('2d'), tex.image);
-            const words = new THREE.CanvasTexture(canvas);
-            words.colorSpace = THREE.SRGBColorSpace;
-            words.anisotropy = 4;
-            made = { base: tex, orb: mk(2, 1), post: mk(1, 2), plate: mk(1, 1), words };
+            let words = null;
+            if (globeTex) {
+                const canvas = document.createElement('canvas');
+                canvas.width = PHOTO_SIGN_CANVAS.width;
+                canvas.height = PHOTO_SIGN_CANVAS.height;
+                drawPhotoWordSign(canvas.getContext('2d'), globeTex.image,
+                    sunTex ? sunTex.image : null);
+                words = new THREE.CanvasTexture(canvas);
+                words.colorSpace = THREE.SRGBColorSpace;
+                words.anisotropy = 4;
+            }
+            made = {
+                base: [poleTex, globeTex, sunTex],
+                post: mk(poleTex, 1, 2),
+                orb: mk(globeTex, 1, 1),
+                plate: mk(globeTex, 1, 1),
+                words,
+            };
             setPhotoWrap(made);
-        }, undefined, () => {
-            // Graphic refused — plain orb/sign stand, never a hole.
         });
         return () => {
             cancelled = true;
-            if (made) Object.values(made).forEach((t) => t.dispose());
+            if (made) {
+                made.base.forEach((t) => t && t.dispose());
+                [made.post, made.orb, made.plate, made.words]
+                    .forEach((t) => t && t.dispose());
+            }
         };
     }, [visible]);
 
@@ -154,7 +178,7 @@ const PlazaChristmasTree = memo(() => {
                         map={photoWrap ? photoWrap.post : null}
                         emissiveMap={photoWrap ? photoWrap.post : null}
                         color={photoWrap ? '#ffffff' : '#10161f'}
-                        emissive="#1d7a4a" emissiveIntensity={0.35}
+                        emissive="#ffffff" emissiveIntensity={0.30}
                         metalness={0.35} roughness={0.4} />
                 </mesh>
                 <mesh onPointerDown={takePhoto} dispose={null}>
@@ -163,7 +187,7 @@ const PlazaChristmasTree = memo(() => {
                         map={photoWrap ? photoWrap.orb : null}
                         emissiveMap={photoWrap ? photoWrap.orb : null}
                         color={photoWrap ? '#ffffff' : '#0b2a1a'}
-                        emissive={photoWrap ? '#b9ffd2' : '#2dff8f'}
+                        emissive={photoWrap ? '#cfe8ff' : '#2dff8f'}
                         emissiveIntensity={photoWrap ? 0.55 : 0.85}
                         roughness={0.25} metalness={0.4} />
                 </mesh>
@@ -171,11 +195,10 @@ const PlazaChristmasTree = memo(() => {
                     <sphereGeometry args={[1.25, 24, 24]} />
                     <meshBasicMaterial color="#ffffff" transparent opacity={0} depthWrite={false} />
                 </mesh>
-                {photoWrap ? (
+                {photoWrap && photoWrap.words ? (
                     <Billboard position={[0, 1.65, 0]}>
-                        {/* Sign plate + both word faces wear the same
-                            graphic as the orb; back face turned, never
-                            mirrored (sign law). */}
+                        {/* Sign background wrap 3, PHOTO in yellow
+                            sun; back face turned, never mirrored. */}
                         <mesh onPointerDown={takePhoto} dispose={null}>
                             <boxGeometry args={[2.55, 1.4, 0.09]} />
                             <meshStandardMaterial map={photoWrap.plate}

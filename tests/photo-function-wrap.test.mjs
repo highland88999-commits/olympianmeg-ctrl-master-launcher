@@ -7,7 +7,10 @@ import { readFileSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import {
-  PHOTO_WRAP_ID, PHOTO_WRAP_FILE, PHOTO_WRAP_SURFACES,
+  PHOTO_POLE_WRAP_ID, PHOTO_POLE_WRAP_FILE,
+  PHOTO_GLOBE_WRAP_ID, PHOTO_GLOBE_WRAP_FILE,
+  PHOTO_SIGN_BG_WRAP_ID, PHOTO_WORD_WRAP_ID, PHOTO_WORD_WRAP_FILE,
+  PHOTO_WRAP_SURFACES,
   PHOTO_WORD, PHOTO_SIGN_CANVAS, drawPhotoWordSign,
 } from '../lib/skyscraper/photo-wrap.js';
 import { textureById, texturePath } from '../lib/textures/catalog.js';
@@ -15,29 +18,41 @@ import { textureById, texturePath } from '../lib/textures/catalog.js';
 const ROOT = new URL('..', import.meta.url).pathname;
 const read = (p) => readFileSync(join(ROOT, p), 'utf8');
 
-describe('photo function wrap graphic', () => {
-  it('is registered in the texture catalog, file byte-identical', () => {
-    const entry = textureById(PHOTO_WRAP_ID);
-    assert.ok(entry, 'catalog entry exists');
-    assert.equal(entry.file, PHOTO_WRAP_FILE);
-    assert.equal(texturePath(PHOTO_WRAP_ID), PHOTO_WRAP_FILE);
-    assert.equal(entry.status, 'current');
-    const treePath = join(ROOT, 'public', PHOTO_WRAP_FILE.slice(1));
-    assert.equal(statSync(treePath).size, entry.bytes);
-    assert.equal(
-      createHash('md5').update(readFileSync(treePath)).digest('hex'),
-      entry.md5,
-    );
-    assert.equal(entry.width, 1024);
-    assert.equal(entry.height, 1024);
+describe('photo sign wraps (Merlin Dec 27 2026)', () => {
+  it('wrap 1 nebula + wrap 2/3 blue registered, files byte-identical', () => {
+    for (const [id, file, w, h] of [
+      [PHOTO_POLE_WRAP_ID, PHOTO_POLE_WRAP_FILE, 1170, 658],
+      [PHOTO_GLOBE_WRAP_ID, PHOTO_GLOBE_WRAP_FILE, 1170, 585],
+    ]) {
+      const entry = textureById(id);
+      assert.ok(entry, 'catalog entry exists');
+      assert.equal(entry.file, file);
+      assert.equal(texturePath(id), file);
+      assert.equal(entry.status, 'current');
+      const treePath = join(ROOT, 'public', file.slice(1));
+      assert.equal(statSync(treePath).size, entry.bytes);
+      assert.equal(
+        createHash('md5').update(readFileSync(treePath)).digest('hex'),
+        entry.md5,
+      );
+      assert.equal(entry.width, w);
+      assert.equal(entry.height, h);
+    }
+    // Wrap 3 arrived byte-identical to wrap 2; word = yellow sun.
+    assert.equal(PHOTO_SIGN_BG_WRAP_ID, PHOTO_GLOBE_WRAP_ID);
+    assert.equal(PHOTO_WORD_WRAP_ID, 'star-g-yellow-sun');
+    assert.equal(texturePath(PHOTO_WORD_WRAP_ID), PHOTO_WORD_WRAP_FILE);
   });
 
-  it('one graphic for the whole function: orb, post, plate, words', () => {
+  it('pole wrap1, globe wrap2, sign bg wrap3, word yellow sun', () => {
     assert.deepEqual(PHOTO_WRAP_SURFACES, [
-      'photo-orb', 'photo-post', 'photo-sign-plate', 'photo-sign-words',
+      'photo-post:wrap-1-nebula', 'photo-orb:wrap-2-blue',
+      'photo-sign-plate:wrap-3-blue', 'photo-sign-words:yellow-sun',
     ]);
     const src = read('app/skyscraper/components/PlazaChristmasTree.jsx');
-    assert.match(src, /texturePath\(PHOTO_WRAP_ID\)/);
+    assert.match(src, /load\(PHOTO_POLE_WRAP_ID, PHOTO_POLE_WRAP_FILE\)/);
+    assert.match(src, /load\(PHOTO_GLOBE_WRAP_ID, PHOTO_GLOBE_WRAP_FILE\)/);
+    assert.match(src, /load\(PHOTO_WORD_WRAP_ID, PHOTO_WORD_WRAP_FILE\)/);
     assert.match(src, /map=\{photoWrap \? photoWrap\.orb : null\}/);
     assert.match(src, /emissiveMap=\{photoWrap \? photoWrap\.orb : null\}/);
     assert.match(src, /map=\{photoWrap \? photoWrap\.post : null\}/);
@@ -53,7 +68,7 @@ describe('photo function wrap graphic', () => {
     assert.match(src, /rotation=\{\[0, Math\.PI, 0\]\}/);
   });
 
-  it('the PHOTO words are filled with the same graphic', () => {
+  it('sign bg is wrap 3, PHOTO words filled with yellow sun', () => {
     const calls = [];
     const pattern = { setTransform() { calls.push(['patternTransform']); } };
     const ctx = {
@@ -65,19 +80,20 @@ describe('photo function wrap graphic', () => {
       strokeText(word) { calls.push(['strokeText', word]); },
       fillText(word) { calls.push(['fillText', word, this.fillStyle]); },
     };
-    const img = { id: 'the-one-graphic' };
-    assert.equal(drawPhotoWordSign(ctx, img), true);
-    // Plate painted from the graphic at canvas size.
+    const img = { id: 'wrap-3-blue' };
+    const sun = { id: 'yellow-sun' };
+    assert.equal(drawPhotoWordSign(ctx, img, sun), true);
+    // Background painted from wrap 3 at canvas size.
     assert.deepEqual(calls.find((c) => c[0] === 'drawImage'),
       ['drawImage', img, PHOTO_SIGN_CANVAS.width, PHOTO_SIGN_CANVAS.height]);
-    // Letters filled with a repeat pattern of the SAME graphic.
+    // Letters filled with a repeat pattern of the yellow sun.
     assert.deepEqual(calls.find((c) => c[0] === 'createPattern'),
-      ['createPattern', img, 'repeat']);
+      ['createPattern', sun, 'repeat']);
     const fills = calls.filter((c) => c[0] === 'fillText');
     assert.ok(fills.length >= 2 && fills.every((c) => c[1] === PHOTO_WORD));
     assert.equal(fills[fills.length - 1][2], pattern,
       'final word fill is the graphic pattern, not a flat colour');
     assert.equal(drawPhotoWordSign(null, img), false);
-    assert.equal(drawPhotoWordSign(ctx, null), false);
+    assert.equal(drawPhotoWordSign(ctx, null, sun), false);
   });
 });
