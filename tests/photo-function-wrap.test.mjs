@@ -12,6 +12,7 @@ import {
   PHOTO_SIGN_BG_WRAP_ID, PHOTO_WORD_WRAP_ID, PHOTO_WORD_WRAP_FILE,
   PHOTO_WRAP_SURFACES,
   PHOTO_WORD, PHOTO_SIGN_CANVAS, drawPhotoWordSign,
+  PHOTO_WRAP_FLOW_DIRECTION, PHOTO_WRAP_FLOW_SPEED,
 } from '../lib/skyscraper/photo-wrap.js';
 import { textureById, texturePath } from '../lib/textures/catalog.js';
 
@@ -95,5 +96,40 @@ describe('photo sign wraps (Merlin Dec 27 2026)', () => {
       'final word fill is the graphic pattern, not a flat colour');
     assert.equal(drawPhotoWordSign(null, img), false);
     assert.equal(drawPhotoWordSign(ctx, null, sun), false);
+  });
+
+  it('graphics flow downward like the Fortress beam (Merlin Dec 27 19:58)', () => {
+    assert.equal(PHOTO_WRAP_FLOW_DIRECTION, 'down');
+    assert.equal(PHOTO_WRAP_FLOW_SPEED, 0.12);
+    const src = read('app/skyscraper/components/PlazaChristmasTree.jsx');
+    // Pole, globe, plate scroll downward at beam rate.
+    for (const part of ['post', 'orb', 'plate']) {
+      assert.match(src, new RegExp(
+        `scrollGraphic\\(photoWrap\\.${part}, step, 'water', PHOTO_WRAP_FLOW_SPEED\\)`));
+    }
+    // Sign face redrawn throttled with advancing flow phase.
+    assert.match(src, /flowTimer >= 1 \/ 15/);
+    assert.match(src, /photoWrap\.flowPhase/);
+    assert.match(src, /words\.needsUpdate = true/);
+    // Phase 0.25: bg drawn a quarter-height down + mirrored
+    // copy above the seam; word still filled with sun pattern.
+    const draws = [];
+    const pattern = { setTransform() {} };
+    const ctx = {
+      save() {}, restore() {}, scale() {},
+      drawImage(img, x, y, w, h) { draws.push([img, x, y, w, h]); },
+      fillRect() {}, strokeRect() {},
+      createPattern() { return pattern; },
+      strokeText() {}, fillText() {},
+    };
+    const img = { id: 'wrap-3-blue' };
+    const sun = { id: 'yellow-sun' };
+    assert.equal(drawPhotoWordSign(ctx, img, sun,
+      PHOTO_SIGN_CANVAS.width, PHOTO_SIGN_CANVAS.height, 0.25), true);
+    const quarter = PHOTO_SIGN_CANVAS.height * 0.25;
+    assert.ok(draws.some((d) => d[0] === img && d[2] === quarter),
+      'background graphic shifted down by flow phase');
+    assert.ok(draws.some((d) => d[0] === img && d[2] === -quarter),
+      'mirrored copy above seam, no hole at top');
   });
 });

@@ -7,12 +7,13 @@ import { useFrame, useThree } from '@react-three/fiber';
 import SignText from './SignText';
 import { buildChristmasTree, buildMistletoe } from '@/lib/seasonal/tree';
 import { wireWrapTexture } from '@/lib/hub/wrap-textures';
+import { scrollGraphic } from '@/lib/wraps/flow';
 import { texturePath } from '@/lib/textures/catalog';
 import {
     PHOTO_POLE_WRAP_ID, PHOTO_POLE_WRAP_FILE,
     PHOTO_GLOBE_WRAP_ID, PHOTO_GLOBE_WRAP_FILE,
     PHOTO_WORD_WRAP_ID, PHOTO_WORD_WRAP_FILE,
-    PHOTO_SIGN_CANVAS, drawPhotoWordSign,
+    PHOTO_SIGN_CANVAS, PHOTO_WRAP_FLOW_SPEED, drawPhotoWordSign,
 } from '@/lib/skyscraper/photo-wrap';
 import {
     PLAZA_TREE_POSITION, PLAZA_TREE_SCALE, PLAZA_TREE_LABEL,
@@ -36,6 +37,9 @@ import {
 // sign background = wrap 3 (arrived byte-identical to wrap 2),
 // and the word PHOTO in our yellow sun wrap. Plain stands only
 // until the graphics land, never a hole; orb light pulses.
+// Merlin Dec 27 2026 19:58 CST: graphics move downward like
+// the Fortress light beam — pole, globe, sign plate and the
+// sign face (blue bg + yellow-sun letters) all flow down.
 const PlazaChristmasTree = memo(() => {
     const visible = useMemo(() => plazaTreeVisible(), []);
     const { gl, scene, camera, clock } = useThree();
@@ -72,13 +76,14 @@ const PlazaChristmasTree = memo(() => {
                 return t;
             };
             let words = null;
+            let signCanvas = null;
             if (globeTex) {
-                const canvas = document.createElement('canvas');
-                canvas.width = PHOTO_SIGN_CANVAS.width;
-                canvas.height = PHOTO_SIGN_CANVAS.height;
-                drawPhotoWordSign(canvas.getContext('2d'), globeTex.image,
+                signCanvas = document.createElement('canvas');
+                signCanvas.width = PHOTO_SIGN_CANVAS.width;
+                signCanvas.height = PHOTO_SIGN_CANVAS.height;
+                drawPhotoWordSign(signCanvas.getContext('2d'), globeTex.image,
                     sunTex ? sunTex.image : null);
-                words = new THREE.CanvasTexture(canvas);
+                words = new THREE.CanvasTexture(signCanvas);
                 words.colorSpace = THREE.SRGBColorSpace;
                 words.anisotropy = 4;
             }
@@ -88,6 +93,11 @@ const PlazaChristmasTree = memo(() => {
                 orb: mk(globeTex, 1, 1),
                 plate: mk(globeTex, 1, 1),
                 words,
+                signCanvas,
+                bgImage: globeTex ? globeTex.image : null,
+                sunImage: sunTex ? sunTex.image : null,
+                flowPhase: 0,
+                flowTimer: 0,
             };
             setPhotoWrap(made);
         });
@@ -130,6 +140,30 @@ const PlazaChristmasTree = memo(() => {
         if (orbMatRef.current && photoWrap) {
             // The light on the wrap animates (wrap law).
             orbMatRef.current.emissiveIntensity = 0.55 + 0.18 * Math.sin(state.clock.elapsedTime * 2.4);
+        }
+        if (photoWrap) {
+            // Graphics move downward like the Fortress light
+            // beam (Merlin Dec 27 2026): 'water' is the flow
+            // law's downward direction; beam rate speed.
+            const step = Math.min(dt, 0.05);
+            scrollGraphic(photoWrap.post, step, 'water', PHOTO_WRAP_FLOW_SPEED);
+            scrollGraphic(photoWrap.orb, step, 'water', PHOTO_WRAP_FLOW_SPEED);
+            scrollGraphic(photoWrap.plate, step, 'water', PHOTO_WRAP_FLOW_SPEED);
+            // Sign face redrawn throttled (15 fps): blue bg and
+            // yellow-sun letter pattern flow down, word stays.
+            if (photoWrap.words && photoWrap.signCanvas && photoWrap.bgImage) {
+                photoWrap.flowTimer += step;
+                if (photoWrap.flowTimer >= 1 / 15) {
+                    photoWrap.flowPhase = (photoWrap.flowPhase
+                        + PHOTO_WRAP_FLOW_SPEED * photoWrap.flowTimer) % 1;
+                    photoWrap.flowTimer = 0;
+                    drawPhotoWordSign(photoWrap.signCanvas.getContext('2d'),
+                        photoWrap.bgImage, photoWrap.sunImage,
+                        PHOTO_SIGN_CANVAS.width, PHOTO_SIGN_CANVAS.height,
+                        photoWrap.flowPhase);
+                    photoWrap.words.needsUpdate = true;
+                }
+            }
         }
         if (flashRef.current) {
             const age = state.clock.elapsedTime - flash;
