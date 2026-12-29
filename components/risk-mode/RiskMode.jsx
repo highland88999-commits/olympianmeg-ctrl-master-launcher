@@ -101,11 +101,13 @@ export default function RiskMode() {
   const [copied, setCopied] = useState('');
   const [videoDone, setVideoDone] = useState(false);
   const [showRules, setShowRules] = useState(false);
-  // Game-screen panels dock in the layout flow and minimize
-  // to a plain circle orb — they never cover the board
-  // (Merlin, Dec 28 2026: board legibility beats panels).
+  // Game screen: the board IS the screen (Merlin, Dec 29 2026
+  // footage: panels ate the map, board was an unreadable strip).
+  // Every panel starts collapsed to a plain circle orb at the
+  // screen edge; expanded panels overlay briefly and minimize
+  // back. Nothing docks in flow and squeezes the map.
   const [panels, setPanels] = useState(
-    { players: true, info: true, play: true, log: false });
+    { players: false, info: false, play: false, log: false });
   const [viewReset, setViewReset] = useState(0);
   const rngRef = useRef(mulberry32(Date.now() % 2147483647));
   const gameRef = useRef(null);
@@ -677,32 +679,59 @@ export default function RiskMode() {
   const dockOrb = (key, label) => orb(
     panels[key] ? 'MIN' : label, panels[key], () => togglePanel(key), 46, false,
     `${panels[key] ? 'Minimize' : 'Expand'} ${label.toLowerCase()} panel`);
+  const hint = game.phase === 'reinforce'
+    ? `${game.reinforcements} armies${myTurn ? ' — tap your tile' : ''}`
+    : game.phase === 'attack'
+      ? (myTurn ? 'Tap your tile, then a touching enemy' : 'Watching the attack…')
+      : game.phase === 'fortify' ? 'Fortified — end the turn when ready'
+        : winner ? `${winner.name} holds the whole map` : '';
   return (
     <main style={{
-      height: '100dvh', display: 'flex', flexDirection: 'column',
+      height: '100dvh', position: 'relative',
       background: '#050507', color: '#f8fafc', fontFamily: 'system-ui, sans-serif',
       overflow: 'hidden', boxSizing: 'border-box',
-      // Reserve the fixed STATS orb/panel's space (its live
-      // bottom edge, published by VitalsHud) so it never sits
-      // on the player rows (Merlin, Dec 28 2026 footage).
-      paddingTop: 'calc(var(--olympus-stats-bottom, 124px) + 6px)',
     }}>
+      {/* Board dominant: full screen, behind every orb. */}
+      <div style={{ position: 'absolute', inset: 0 }}>
+        {board ? (
+          <RiskBoard3D territories={board.territories} state={game}
+            selected={selected} targets={targets} onPick={onPick}
+            viewReset={viewReset} />
+        ) : null}
+      </div>
+
+      {/* Edge orbs under the fixed STATS/mail orbs — never on
+          them, never in flow. Title/scope live in INFO. */}
       <header style={{
-        padding: '2px 14px 6px', textAlign: 'center', flex: '0 0 auto',
+        position: 'absolute', left: 0, right: 0, zIndex: 5,
+        top: 'calc(var(--olympus-stats-bottom, 124px) + 6px)',
+        display: 'flex', gap: 8, alignItems: 'center',
+        padding: '0 10px 0 70px', pointerEvents: 'none',
       }}>
-        <strong style={{ letterSpacing: 3 }}>RISK <span style={{ color: GOLD }}>MODE</span></strong>
-        <div style={{ fontSize: 12.5, color: '#cbd5e1' }}>
-          {game.scopeLabel} · {board?.note}
-          {cloud ? ` · lobby ${cloud.code}${cloud.spectate ? ' · spectating' : ''}` : ' · local'}
-        </div>
-        <div style={{ display: 'flex', gap: 6, justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
+        <span style={{ pointerEvents: 'auto', display: 'contents' }}>
           {dockOrb('players', 'PLAYERS')}
-          {!panels.players ? (
-            <span style={{ fontSize: 12.5, color: '#cbd5e1' }}>
-              {turnPlayer?.name} · {game.phase}
-            </span>
-          ) : null}
-          {panels.players ? game.players.map((p) => (
+          {dockOrb('info', 'INFO')}
+          {orb('FIT MAP', false, () => {
+            setSelected(null); setViewReset((n) => n + 1);
+          }, 46, false, 'Fit the whole board in view')}
+        </span>
+        <span style={{
+          marginLeft: 'auto', fontSize: 12.5, fontWeight: 700,
+          background: 'rgba(8,8,12,0.82)', borderRadius: 999,
+          padding: '6px 12px', color: GOLD, whiteSpace: 'nowrap',
+        }}>
+          {game.phase === 'ended' ? 'Game over'
+            : `${turnPlayer?.name} · ${game.phase}`}
+        </span>
+      </header>
+      {panels.players ? (
+        <div style={{
+          ...panel, position: 'absolute', zIndex: 6, left: 10, right: 10,
+          top: 'calc(var(--olympus-stats-bottom, 124px) + 60px)',
+          maxHeight: '34dvh', overflowY: 'auto', padding: '10px 12px',
+          display: 'flex', gap: 6, flexWrap: 'wrap',
+        }} onClick={() => togglePanel('players')}>
+          {game.players.map((p) => (
             <span key={p.id} style={{
               display: 'inline-flex', gap: 6, alignItems: 'center',
               border: `2px solid ${game.turn === p.id ? GOLD : '#334155'}`,
@@ -713,92 +742,91 @@ export default function RiskMode() {
               {p.name} · {p.flagCountry} · {ownedBy(game, p.id).length} tiles
               {p.alive ? '' : ' · out'}
             </span>
-          )) : null}
+          ))}
         </div>
-      </header>
+      ) : null}
 
-      <section aria-label="Turn info" style={{
-        ...panel, flex: '0 0 auto', margin: '0 10px 6px',
-        padding: '6px 10px', fontSize: 13,
-        maxHeight: '20dvh', overflowY: 'auto',
-      }}>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          {dockOrb('info', 'INFO')}
-          {orb('FIT MAP', false, () => {
-            setSelected(null); setViewReset((n) => n + 1);
-          }, 46, false, 'Fit the whole board in view')}
-          <strong style={{ color: GOLD }}>
-            {game.phase === 'ended' ? 'Game over'
-              : `${turnPlayer?.name} · ${game.phase}`}
+      {panels.info ? (
+        <section aria-label="Turn info" style={{
+          ...panel, position: 'absolute', zIndex: 6, left: 10, right: 10,
+          top: 'calc(var(--olympus-stats-bottom, 124px) + 60px)',
+          padding: '10px 12px', fontSize: 13,
+          maxHeight: '34dvh', overflowY: 'auto',
+        }} onClick={() => togglePanel('info')}>
+          <strong style={{ letterSpacing: 3 }}>
+            RISK <span style={{ color: GOLD }}>MODE</span>
           </strong>
-          {!panels.info && notice
-            ? <span style={{ color: '#fca5a5' }}>{notice}</span> : null}
-        </div>
-        {panels.info ? (
-          <>
-            <div style={{ color: '#e2e8f0', marginTop: 4 }}>
-              {game.phase === 'reinforce'
-                ? `${game.reinforcements} armies to place${myTurn ? ' — tap your tile' : ''}. Next trade pays ${tradeValue(game.tradeCount)}.`
-                : game.phase === 'attack'
-                  ? (myTurn ? 'Tap your tile, then a touching enemy tile. Or fortify / end.' : 'Watching the attack…')
-                  : game.phase === 'fortify' ? 'Fortified. End the turn when ready.'
-                    : winner ? `${winner.name} (${winner.flagCountry}) holds the whole map.` : ''}
+          <div style={{ fontSize: 12.5, color: '#cbd5e1' }}>
+            {game.scopeLabel} · {board?.note}
+            {cloud ? ` · lobby ${cloud.code}${cloud.spectate ? ' · spectating' : ''}` : ' · local'}
+          </div>
+          <div style={{ color: '#e2e8f0', marginTop: 6 }}>
+            {game.phase === 'reinforce'
+              ? `${game.reinforcements} armies to place${myTurn ? ' — tap your tile' : ''}. Next trade pays ${tradeValue(game.tradeCount)}.`
+              : game.phase === 'attack'
+                ? (myTurn ? 'Tap your tile, then a touching enemy tile. Or fortify / end.' : 'Watching the attack…')
+                : game.phase === 'fortify' ? 'Fortified. End the turn when ready.'
+                  : winner ? `${winner.name} (${winner.flagCountry}) holds the whole map.` : ''}
+          </div>
+          {selectedT ? (
+            <div style={{ color: '#cbd5e1', marginTop: 4 }}>
+              {selectedT.name} · {game.players.find((pl) => pl.id === game.owners[selectedT.id])?.name}
+              {' '}· {game.troops[selectedT.id]} soldiers · {selectedT.group}
+              {' '}· touches {game.adjacency[selectedT.id]
+                .map((id) => board.territories.find((t) => t.id === id)?.name)
+                .filter(Boolean).join(', ')}
             </div>
-            {selectedT ? (
-              <div style={{ color: '#cbd5e1', marginTop: 4 }}>
-                {selectedT.name} · {game.players.find((pl) => pl.id === game.owners[selectedT.id])?.name}
-                {' '}· {game.troops[selectedT.id]} soldiers · {selectedT.group}
-                {' '}· touches {game.adjacency[selectedT.id]
-                  .map((id) => board.territories.find((t) => t.id === id)?.name)
-                  .filter(Boolean).join(', ')}
-              </div>
-            ) : null}
-            {notice ? <div style={{ color: '#fca5a5', marginTop: 4 }}>{notice}</div> : null}
-          </>
-        ) : null}
-      </section>
-
-      <div style={{ flex: '1 1 auto', minHeight: 0, position: 'relative' }}>
-        {board ? (
-          <RiskBoard3D territories={board.territories} state={game}
-            selected={selected} targets={targets} onPick={onPick}
-            viewReset={viewReset} />
-        ) : null}
-      </div>
+          ) : null}
+          {notice ? <div style={{ color: '#fca5a5', marginTop: 4 }}>{notice}</div> : null}
+          <div style={{ color: '#94a3b8', fontSize: 11.5, marginTop: 6 }}>
+            Tap to hide · drag the board to roam, pinch to zoom
+          </div>
+        </section>
+      ) : null}
+      {!panels.info && notice ? (
+        <div style={{
+          position: 'absolute', zIndex: 5, left: 10, right: 10,
+          top: 'calc(var(--olympus-stats-bottom, 124px) + 60px)',
+          color: '#fca5a5', fontSize: 13, textAlign: 'center',
+          background: 'rgba(8,8,12,0.82)', borderRadius: 999, padding: '6px 12px',
+        }}>{notice}</div>
+      ) : null}
 
       <section style={{
-        flex: '0 0 auto', ...panel, borderRadius: 0, borderLeft: 'none',
-        borderRight: 'none', borderBottom: 'none',
-        maxHeight: '38dvh', overflowY: 'auto', paddingTop: 8, paddingBottom: 8,
+        position: 'absolute', zIndex: 5, left: 0, right: 0, bottom: 0,
+        background: 'rgba(5,5,7,0.88)', borderTop: `1px solid ${GOLD}55`,
+        maxHeight: '42dvh', overflowY: 'auto',
+        padding: '8px 10px calc(8px + env(safe-area-inset-bottom))',
+        boxSizing: 'border-box',
       }}>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: panels.play || panels.log ? 8 : 0 }}>
-          {dockOrb('play', 'PLAY')}
-          {dockOrb('log', 'LOG')}
-          {!panels.play && myTurn && game.phase !== 'ended'
-            ? orb('END TURN', false, () => act(endTurn(game, game.turn), 'end'), 54)
-            : null}
-          <span style={{ fontSize: 12.5, color: '#94a3b8' }}>
-            {hand.length ? `${turnPlayer?.name} holds ${hand.length} card${hand.length === 1 ? '' : 's'}` : 'No cards yet'}
+        {/* One compact instruction line; tap opens INFO. */}
+        <button type="button" onClick={() => togglePanel('info')}
+          aria-label="Expand info panel"
+          style={{
+            display: 'block', width: '100%', textAlign: 'left',
+            background: 'none', border: 'none', cursor: 'pointer',
+            color: '#e2e8f0', fontSize: 13, padding: '0 2px 6px',
+          }}>
+          {hint}
+          <span style={{ color: '#94a3b8' }}>
+            {' '}· {hand.length ? `${hand.length} card${hand.length === 1 ? '' : 's'}` : 'no cards'}
+            {' '}· next reinforcements {turnPlayer ? reinforcementsFor(game, turnPlayer.id) : 0}
           </span>
-        </div>
-        {panels.play ? (
-        <>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-          {game.phase === 'reinforce' && myTurn ? (
-            <>
-              {[1, 5, 0].map((n) => (
-                <span key={n} style={{ display: 'contents' }}>
-                  {orb(n === 0 ? 'PLACE ALL' : `PLACE ${n}`, placeCount === n,
-                    () => setPlaceCount(n), 54)}
-                </span>
-              ))}
-            </>
-          ) : null}
+        </button>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: panels.play || panels.log ? 8 : 0 }}>
+          {dockOrb('play', 'CARDS')}
+          {dockOrb('log', 'LOG')}
+          {game.phase === 'reinforce' && myTurn ? [1, 5, 0].map((n) => (
+            <span key={n} style={{ display: 'contents' }}>
+              {orb(n === 0 ? 'PLACE ALL' : `PLACE ${n}`, placeCount === n,
+                () => setPlaceCount(n), 52)}
+            </span>
+          )) : null}
           {game.phase === 'attack' && myTurn ? (
             <>
               {[1, 2, 3].map((n) => (
                 <span key={n} style={{ display: 'contents' }}>
-                  {orb(`${n} DICE`, diceCount === n, () => setDiceCount(n), 54)}
+                  {orb(`${n} DICE`, diceCount === n, () => setDiceCount(n), 52)}
                 </span>
               ))}
               {orb('FORTIFY', !!fortifyFrom, () => {
@@ -806,25 +834,25 @@ export default function RiskMode() {
                   setFortifyFrom(fortifyFrom ? null : selected);
                   setNotice(fortifyFrom ? '' : 'Now tap a touching tile of yours.');
                 } else setNotice('Pick your tile first, then FORTIFY.');
-              }, 54)}
+              }, 52)}
             </>
           ) : null}
           {myTurn && game.phase !== 'ended'
-            ? orb('END TURN', false, () => act(endTurn(game, game.turn), 'end'), 62)
+            ? orb('END TURN', false, () => act(endTurn(game, game.turn), 'end'), 58)
             : null}
-          {cloud ? (
-            <>
-              {orb('COPY JOIN LINK', false, () => copyText(joinLink(cloud.code), 'join link'), 54)}
-              {orb('SHARE SPECTATOR', false,
-                () => shareText(spectatorLink(cloud.code), 'Watch my Risk Mode game'), 54)}
-            </>
-          ) : null}
-          <span style={{ fontSize: 12.5, color: '#94a3b8' }}>
-            Reinforcements next turn for {turnPlayer?.name}:{' '}
-            {turnPlayer ? reinforcementsFor(game, turnPlayer.id) : 0}
-            {copied ? ` · copied ${copied}` : ''}
-          </span>
         </div>
+        {panels.play ? (
+        <>
+        {cloud ? (
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            {orb('COPY JOIN LINK', false, () => copyText(joinLink(cloud.code), 'join link'), 54)}
+            {orb('SHARE SPECTATOR', false,
+              () => shareText(spectatorLink(cloud.code), 'Watch my Risk Mode game'), 54)}
+            {copied ? <span style={{ fontSize: 12.5, color: '#86efac' }}>copied {copied}</span> : null}
+          </div>
+        ) : !hand.length ? (
+          <div style={{ fontSize: 12.5, color: '#94a3b8' }}>No cards yet — conquer a tile to draw.</div>
+        ) : null}
 
         {hand.length ? (
           <div style={{ marginTop: 10 }}>
