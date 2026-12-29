@@ -74,22 +74,22 @@ test('right column order is BACKPACK / FIRE / JUMP, never reordered', () => {
 });
 
 test('right-column home slots stack JUMP bottom-right, FIRE above, BACKPACK on top', () => {
-  assert.equal(ORB_SIZE, 56);
-  assert.equal(ORB_GAP, 10);
+  assert.equal(ORB_SIZE, 52);
+  assert.equal(ORB_GAP, 8);
   const slots = rightColumnHomeSlots(14);
-  assert.deepEqual(slots.jump, { right: 14, bottom: 14 });
-  assert.deepEqual(slots.fire, { right: 14, bottom: 80 });
-  assert.deepEqual(slots.backpack, { right: 14, bottom: 146 });
+  assert.deepEqual(slots.jump, { right: 8, bottom: 14 });
+  assert.deepEqual(slots.fire, { right: 8, bottom: 74 });
+  assert.deepEqual(slots.backpack, { right: 8, bottom: 134 });
   // A world with a bottom-right button row parks the column above it.
   const raised = rightColumnHomeSlots(80);
-  assert.deepEqual(raised.jump, { right: 14, bottom: 80 });
-  assert.deepEqual(raised.fire, { right: 14, bottom: 146 });
-  assert.deepEqual(raised.backpack, { right: 14, bottom: 212 });
+  assert.deepEqual(raised.jump, { right: 8, bottom: 80 });
+  assert.deepEqual(raised.fire, { right: 8, bottom: 140 });
+  assert.deepEqual(raised.backpack, { right: 8, bottom: 200 });
 });
 
 test('joystick home is fixed bottom-left, 14 px off each edge', () => {
-  assert.deepEqual(JOYSTICK_HOME, { left: 14, bottom: 14 });
-  assert.equal(JOYSTICK_SIZE, 124);
+  assert.deepEqual(JOYSTICK_HOME, { left: 8, bottom: 8 });
+  assert.equal(JOYSTICK_SIZE, 112);
 });
 
 // ── config: opt-in per slot, nothing invented ───────────────────────
@@ -106,7 +106,7 @@ test('resolveControlsCore requires a world slug and opts in per slot', () => {
   assert.equal(bare.showHpOrbs, false);
   assert.equal(bare.showFullscreen, false);
   assert.equal(bare.showHint, false);
-  assert.equal(bare.columnBottom, 14);
+  assert.equal(bare.columnBottom, 8);
   assert.equal(bare.hint, null);
   assert.equal(bare.hp, null);
   assert.equal(bare.orbs, null);
