@@ -336,8 +336,14 @@ function buildDragon(mats) {
 
 // --- hunter body: solid third person, backpack back, one weapon held ---
 function NativeHunter({ groupRef, limbRefs, wrapUrl }) {
+  // Dec 28 2026 crash fix: this body renders INSIDE the R3F Canvas,
+  // so it must never contain DOM elements - a hidden span data-wrap
+  // pin here threw "Span is not part of the THREE namespace" and
+  // killed /ice-dragon (and /ice-monster, same component) on load.
+  // The wrap now actually faces the backpack panel, as intended.
   const cloth = { color: '#1d2f3d', roughness: 0.9 };
   const trim = { color: '#9fe8ff', roughness: 0.4, metalness: 0.4, emissive: '#0d3d55', emissiveIntensity: 0.6 };
+  const packWrap = useMemo(() => (wrapUrl ? wrapTex(wrapUrl, 1) : null), [wrapUrl]);
   return (
     <group ref={groupRef}>
       {[-0.16, 0.16].map((x, i) => (
@@ -404,10 +410,10 @@ function NativeHunter({ groupRef, limbRefs, wrapUrl }) {
         <mesh position={[0, 0.05, 0.15]}>
           <boxGeometry args={[0.42, 0.5, 0.05]} />
           <meshStandardMaterial color="#ffffff" roughness={0.6}
+            map={packWrap} emissiveMap={packWrap}
             emissive="#9fe8ff" emissiveIntensity={0.25} />
         </mesh>
       </group>
-      <span hidden data-wrap={wrapUrl} />
     </group>
   );
 }
