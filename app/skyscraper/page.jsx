@@ -25,6 +25,7 @@ import { useChainThrow } from '@/components/chain/useChainThrow';
 import { CHAIN_BURN_MESSAGE_MS } from '@/lib/ghost-rider/chain';
 import { registerTargetProvider } from '@/lib/combat/target-lock';
 import { nextCombo, builtinWeaponFor, isBuiltinStrike, builtinStrikeDamage, handlingProfile } from '@/lib/combat/martial-arts';
+import { martialTechniqueFor, martialImpact } from '@/lib/combat/martial-moves';
 import { freeHandFor, staffCombatFormFor } from '@/lib/combat/dual-wield';
 import { muzzleWorldOrigin, straightShotEndpoint, aimRayClosest, isProjectileClass } from '@/lib/combat/weapon-fire';
 import { useThanosSnap, ThanosSnapOrb } from '@/components/combat/ThanosSnap';
@@ -487,6 +488,26 @@ export default function OmegaTower() {
         setStrikeEffects((prev) => [...prev.slice(-5), { ...fx, id, at: Date.now() }]);
         setTimeout(() => setStrikeEffects((prev) => prev.filter((f) => f.id !== id)), 420);
     };
+    // Martial impact sound (Merlin Dec 29, good force):
+    // synthesized thud/whoosh, no asset, quiet + short.
+    const impactAudioRef = useRef(null);
+    const playImpactSound = (sound) => {
+        try {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC || !sound) return;
+            if (!impactAudioRef.current) impactAudioRef.current = new AC();
+            const ac = impactAudioRef.current;
+            if (ac.state === 'suspended') ac.resume();
+            const osc = ac.createOscillator(); const gain = ac.createGain();
+            osc.type = sound.kind === 'whoosh' ? 'triangle' : 'sine';
+            osc.frequency.setValueAtTime(sound.freqHz, ac.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(Math.max(40, sound.freqHz * 0.45), ac.currentTime + sound.seconds);
+            gain.gain.setValueAtTime(sound.gain, ac.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + sound.seconds);
+            osc.connect(gain); gain.connect(ac.destination);
+            osc.start(); osc.stop(ac.currentTime + sound.seconds);
+        } catch { /* sound never blocks a strike */ }
+    };
     // Target lock frame (Merlin Dec 23 2026): live
     // Demogorgon positions + camera yaw from the engine;
     // sentinel dragons lockable but invulnerable, named.
@@ -807,19 +828,24 @@ export default function OmegaTower() {
                 return { hit: false };
             }
             let damage; let label; let limb = 'right-hand'; let boom = handling.boom;
+            let martialMove = null; let impact = null;
             if (unarmed) {
                 const combo = nextCombo(comboRef.current, true);
                 comboRef.current = combo;
+                const tech = martialTechniqueFor(walkerPick, combo.streak);
+                martialMove = tech.id;
+                impact = martialImpact(tech.id, { hit: true, streak: combo.streak });
                 if (builtin && isBuiltinStrike({ streak: combo.streak, aiming })) {
                     damage = builtinStrikeDamage(20);
                     label = `${builtin.label} · 200%`;
                     limb = builtin.part.includes('tail') ? 'right-leg' : 'right-hand';
                     boom = builtin.kind === 'ranged';
                 } else {
-                    damage = Math.max(1, Math.round(20 * combo.mult));
-                    label = `${combo.move.label} · combo x${combo.streak} · ${Math.round(combo.mult * 100)}%`;
-                    limb = combo.move.limb;
+                    damage = Math.max(1, Math.round(20 * combo.mult * impact.forceFactor));
+                    label = `${tech.label} · combo x${combo.streak} · ${Math.round(combo.mult * 100)}%`;
+                    limb = tech.limb;
                 }
+                playImpactSound(impact.sound);
                 setComboHud(label);
             } else {
                 damage = Math.round(profile.damage || 0);
@@ -861,11 +887,21 @@ export default function OmegaTower() {
             }
             // Engaging this one wakes ONLY this one; others stay sentry.
             setDummies((prev) => engageOnly(
-                prev.map((d) => d.id === best.d.id ? { ...best.d } : d),
+                prev.map((d) => {
+                    if (d.id !== best.d.id) return d;
+                    const struck = { ...best.d };
+                    if (impact && !killed) {
+                        struck.pos = [struck.pos[0] + fwd.x * impact.knockbackM,
+                            struck.pos[1], struck.pos[2] + fwd.z * impact.knockbackM];
+                        struck.staggerUntil = Date.now() + impact.staggerMs;
+                        struck.hitstopMs = impact.hitstopMs;
+                    }
+                    return struck;
+                }),
                 killed ? null : best.d.id));
             pushFx({ from, to: isProjectileClass(handling.weaponClass) ? shotTo(best.dist) : [best.d.pos[0], best.d.pos[1] + 1.4, best.d.pos[2]], boom, bullet: ['firearm','native'].includes(handling.weaponClass) && !profile.elemental, arrow: handling.weaponClass === 'bow' && !staffOrbShot, orb: staffOrbShot, element: staffOrbShot ? profile.elemental.element : null, color: profile.elemental ? profile.elemental.color : (boom ? '#ffb35c' : '#ffd76a') });
             strikeStepRef.current += 1;
-            combatVisualRef.current = { ...combatVisualRef.current, on: true, weaponClass: handling.weaponClass, strikeAt: Date.now(), limb, strikeHand: profile.strikeHand || 'main', strikeStep: strikeStepRef.current, element: profile.elemental ? profile.elemental.element : combatVisualRef.current.element };
+            combatVisualRef.current = { ...combatVisualRef.current, on: true, weaponClass: handling.weaponClass, strikeAt: Date.now(), limb, martialMove, impact, spearStep: strikeStepRef.current, strikeHand: profile.strikeHand || 'main', strikeStep: strikeStepRef.current, element: profile.elemental ? profile.elemental.element : combatVisualRef.current.element };
             return { hit: true, damage, killed };
         },
     });

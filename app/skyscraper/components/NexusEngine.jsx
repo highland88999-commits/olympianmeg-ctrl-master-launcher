@@ -44,6 +44,7 @@ import { vitalsDamage } from '@/lib/vitals/bridge';
 import { demogorgonStep, DEMOGORGON_HEIGHT_M, DEMOGORGON_STRIKE_DAMAGE } from '@/lib/combat/demogorgon-sentry';
 import { elevatorScenePhase, ELEVATOR_STAND_POS, ELEVATOR_INSIDE_POS, ELEVATOR_SCENE_TIMEOUT_MS } from '@/lib/skyscraper/elevator';
 import { stowPoseFor } from '@/lib/combat/martial-arts';
+import { MARTIAL_TECHNIQUES } from '@/lib/combat/martial-moves';
 import { applyProjectileWrap } from '@/lib/combat/projectile-wraps';
 // Target lock (Merlin Dec 23 2026): while locked, the camera
 // leans to the target at a capped rate and the character
@@ -1494,6 +1495,14 @@ export default function NexusEngine({
                 * Math.min(1, dt * 14);
             currentEuler.current.y = camCurrentRef.current.yaw;
             currentEuler.current.x = camCurrentRef.current.pitch;
+            // Martial impact camera-feel (Merlin Dec 29):
+            // subtle pitch kick at impact, decays in ~180ms,
+            // never a shake.
+            { const cvK = combatVisualRef ? combatVisualRef.current : null;
+              const ageK = cvK && cvK.strikeAt ? Date.now() - cvK.strikeAt : 1e9;
+              if (cvK && cvK.impact && ageK < 180) {
+                  currentEuler.current.x += cvK.impact.cameraKick * Math.sin(Math.PI * ageK / 180);
+              } }
             targetEuler.current.copy(currentEuler.current);
         }
 
@@ -2561,6 +2570,41 @@ export default function NexusEngine({
                             guarding: aimingRef.current && strikeAge >= 560,
                             counter: aimingRef.current && strikeAge < 560,
                         },
+                    });
+                } else if (cvStrike && cvStrike.weaponClass === 'spear' && cvStrike.on
+                    && (strikeAge < 520 || aimingRef.current) && animState === 'FREE_ROAM') {
+                    // SPEAR (Merlin Dec 29 research): lan deflect
+                    // out / na press down / zha thrust heels-
+                    // waist-tip, feint, sweep-hook, overhand;
+                    // front hand steers, rear drives, shaft
+                    // slides, tip eyebrow height. Aiming holds
+                    // lan guard; striking out of it counters.
+                    selfHandle.update('spear', dt, state.clock.elapsedTime, {
+                        weaponSide: 'R', weaponHeld: true, weaponCarry: true, courage: true,
+                        weaponClass: 'spear',
+                        lookYaw: Math.atan2(Math.sin(camCurrentRef.current.yaw - headingRef.current), Math.cos(camCurrentRef.current.yaw - headingRef.current)),
+                        lookPitch: camCurrentRef.current.pitch || 0,
+                        spear: { step: cvStrike.strikeStep || 0,
+                            phase: Math.min(1, strikeAge / 460),
+                            guarding: aimingRef.current && strikeAge >= 520,
+                            counter: aimingRef.current && strikeAge < 520 },
+                    });
+                } else if (cvStrike && cvStrike.martialMove && strikeAge < 560 && animState === 'FREE_ROAM') {
+                    // MARTIAL TECHNIQUE (Merlin Dec 29): the body
+                    // throws the named move — jab/cross/hook/
+                    // uppercut/kicks/roundhouse/headbutt/elbow/
+                    // knee/sweep/block-counter — hip weight
+                    // transfer + impact hold in the pose driver.
+                    const tech = MARTIAL_TECHNIQUES[cvStrike.martialMove];
+                    selfHandle.update('martial', dt, state.clock.elapsedTime, {
+                        weaponSide: 'R', weaponHeld: false, courage: true,
+                        weaponClass: 'unarmed',
+                        lookYaw: Math.atan2(Math.sin(camCurrentRef.current.yaw - headingRef.current), Math.cos(camCurrentRef.current.yaw - headingRef.current)),
+                        lookPitch: camCurrentRef.current.pitch || 0,
+                        martial: { move: cvStrike.martialMove,
+                            phase: Math.min(1, strikeAge / ((tech ? tech.seconds : 0.4) * 1000)),
+                            guarding: aimingRef.current && strikeAge >= 400,
+                            counter: cvStrike.martialMove === 'block-counter' },
                     });
                 } else if (strikeAge < 320 && animState === 'FREE_ROAM' && !gunStrike) {
                     // The model's own arm/leg strikes — single
