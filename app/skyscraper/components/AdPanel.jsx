@@ -15,6 +15,42 @@ import FrameBorderWrap from './FrameBorderWrap'; // Dec 28 all-frames blue borde
 import { frameBorderWidthFor } from '@/lib/skyscraper/frame-border-wrap';
 
 let manifestPromise = null;
+// House video (Merlin Dec 28 2026 late: "put my omega video on
+// all backpacks until someone advertises"): ONE <video> load
+// per source, shared by every panel instance wearing it —
+// each panel clones the texture handle for its own cover-crop
+// over the same playing video. A sold advertiser creative
+// (manifest + wearer opt-in) overrides it on that surface.
+const houseVideoCache = new Map();
+function houseVideoTexture(src, width, height) {
+    if (!src || typeof document === 'undefined') return null;
+    let entry = houseVideoCache.get(src);
+    if (!entry) {
+        const video = document.createElement('video');
+        video.src = src;
+        video.muted = true; video.setAttribute('muted', '');
+        video.loop = true; video.playsInline = true;
+        video.setAttribute('playsinline', '');
+        video.play().catch(() => {});
+        entry = { video };
+        houseVideoCache.set(src, entry);
+    }
+    // Per-panel VideoTexture over the ONE shared <video>: one
+    // load total, each panel crops/updates independently.
+    const tex = new THREE.VideoTexture(entry.video);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    // Cover-crop, never stretch (same law as creative images).
+    const mediaAspect = 1280 / 720;
+    const panelAspect = width / height;
+    if (mediaAspect > panelAspect) {
+        tex.repeat.set(panelAspect / mediaAspect, 1);
+        tex.offset.set((1 - tex.repeat.x) / 2, 0);
+    } else if (mediaAspect < panelAspect) {
+        tex.repeat.set(1, mediaAspect / panelAspect);
+        tex.offset.set(0, (1 - tex.repeat.y) / 2);
+    }
+    return tex;
+}
 function loadManifest() {
     if (!manifestPromise) {
         manifestPromise = fetch('/billboards/manifest.json')
@@ -74,6 +110,9 @@ export default function AdPanel({
     // creative is never fetched/loaded by this panel — one video
     // load total, however many copies wear it.
     sharedTex = null,
+    // House video worn until a sold ad overrides (backpacks:
+    // Merlin's Omega video, Dec 28 2026 late). One shared load.
+    houseVideoSrc = null,
 }) {
     const [creative, setCreative] = useState(null);
     const [creativeTex, setCreativeTex] = useState(null);
@@ -129,7 +168,12 @@ export default function AdPanel({
         return () => { disposed = true; };
     }, [creative, enabled, width, height, sharedTex]);
 
-    const tex = sharedTex || (enabled && creativeTex ? creativeTex : houseTex);
+    const houseVideoTex = useMemo(
+        () => houseVideoTexture(houseVideoSrc, width, height),
+        [houseVideoSrc, width, height]);
+    // Advertiser override wins; until someone advertises the
+    // house video stands; canvas card is the last fallback.
+    const tex = sharedTex || (enabled && creativeTex ? creativeTex : (houseVideoTex || houseTex));
     // Front/back Hermes creative textures (video or canvas card).
     const [frontTex, setFrontTex] = useState(null);
     const [backTex, setBackTex] = useState(null);

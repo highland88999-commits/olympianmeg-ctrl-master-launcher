@@ -31,7 +31,9 @@ import { ChainFx } from '@/components/chain/ChainFx';
 import { createCameraState, dragCamera, dampCamera, cameraRelativeMove, turnHeadingToward, cameraPose, deoverlapLabels, seedCameraLook, ADS_FOV } from '@/lib/world/camera-law';
 // FACING LAW (Dec 22): measured GLB facing — model forward ==
 // heading, backpack on the back, peers included. No exceptions.
-import { modelYawOffset, peerHostYaw, BACKPACK_LOCAL, gaitLeanRotationX } from '@/lib/world/facing-law';
+import { modelYawOffset, peerHostYaw, BACKPACK_LOCAL, BACKPACK_PANEL, BACKPACK_PANEL_LOCAL, backpackStraighten, gaitLeanRotationX } from '@/lib/world/facing-law';
+import { OMEGA_FLAG_VIDEO_SRC } from '@/lib/skyscraper/omega-flag';
+import { staffCombatPose } from '@/lib/combat/conviction';
 import { flameCutsceneAt, hearthFor, flameOrbCentre } from '@/lib/skyscraper/eternal-flame-cutscene';
 import { stickTargets, stepVelocity, steerYaw, isWallHitName, walkStep, WALK_SPEED, BACKPEDAL_FACTOR, stepJump, JUMP_VELOCITY, createJumpStreak, pressJumpStreak, landJumpStreak, jumpStreakBrokenByPause, chaseCameraOffset, stepJumpCameraFollow, cameraGroundFloorY, WALK_ACCEL, BIKE_ACCEL, BIKE_BRAKE, BIKE_MAX_SPEED } from '@/lib/skyscraper/movement';
 import { SUPER_SPEED_RESPAWN_MS } from '@/lib/powerups/superspeed';
@@ -1610,8 +1612,13 @@ export default function NexusEngine({
                     (1.05 + swordOp.arm.y) * accS,
                     (-0.35 + swordOp.arm.z) * accS);
             } else {
+                // Staff form roll (side strike / figure-eight /
+                // low sweep turn the shaft through the arc).
+                const staffRoll = cv && cv.weaponClass === 'staff' && cv.on
+                    ? staffCombatPose({ step: cv.strikeStep || 0, p: Math.min(1, strikeAgeS / 0.46), guarding: !!aimingRef.current }).staffRoll
+                    : 0;
                 drawnWeaponRef.current.rotation.set(
-                    dual.main.rx, dual.main.ry || 0, dual.main.rz, 'YXZ');
+                    dual.main.rx, dual.main.ry || 0, dual.main.rz + staffRoll, 'YXZ');
             }
         }
         const yoda = isYoda(walkerCharacterId);
@@ -2250,8 +2257,20 @@ export default function NexusEngine({
                     gaitGroupRef.current.rotation.z = Math.max(-0.45, Math.min(0.45, pose.roll + (strikeRollRef.current || 0)));
                     gaitGroupRef.current.scale.set(1, pose.squash, 1);
                     const accScale = isYoda(walkerCharRef.current) ? 0.33 : 1;
-                    [backpackGroupRef, rightArmRef, leftArmRef, stowedWeaponRef, drawnWeaponRef, offhandWeaponRef, staffRef].forEach((r) => { if (r.current) r.current.scale.setScalar(accScale); });
-                    if (backpackGroupRef.current) backpackGroupRef.current.position.set(BACKPACK_LOCAL.x * accScale, BACKPACK_LOCAL.y * accScale, BACKPACK_LOCAL.z * accScale);
+                    [rightArmRef, leftArmRef, stowedWeaponRef, drawnWeaponRef, offhandWeaponRef, staffRef].forEach((r) => { if (r.current) r.current.scale.setScalar(accScale); });
+                    if (backpackGroupRef.current) {
+                        backpackGroupRef.current.position.set(BACKPACK_LOCAL.x * accScale, BACKPACK_LOCAL.y * accScale, BACKPACK_LOCAL.z * accScale);
+                        // STRAIGHTENED (Merlin Dec 28 late): counter
+                        // the gait lean/roll/squash so the pack face
+                        // stays square and upright to the camera.
+                        const straight = backpackStraighten({
+                            gaitLeanX: gaitGroupRef.current.rotation.x,
+                            gaitRollZ: gaitGroupRef.current.rotation.z,
+                            gaitSquashY: pose.squash,
+                        });
+                        backpackGroupRef.current.rotation.set(straight.rotationX, straight.rotationY, straight.rotationZ);
+                        backpackGroupRef.current.scale.set(accScale, accScale * straight.scaleY, accScale);
+                    }
                     if (rightArmRef.current) rightArmRef.current.position.set(0.42 * accScale, 1.55 * accScale, 0);
                     if (leftArmRef.current) leftArmRef.current.position.set(-0.42 * accScale, 1.55 * accScale, 0);
                     if (nativeAvatarRef.current) nativeAvatarRef.current.scale.setScalar(accScale);
@@ -2309,17 +2328,34 @@ export default function NexusEngine({
                     // combo form through the pose driver's sword
                     // branch, grip parked on the posed hand below.
                     selfHandle.update('sword', dt, state.clock.elapsedTime, {
-                        weaponSide: 'R', weaponHeld: true, weaponCarry: true,
+                        weaponSide: 'R', weaponHeld: true, weaponCarry: true, courage: true,
                         weaponClass: cvStrike.weaponClass,
                         lookYaw: Math.atan2(Math.sin(camCurrentRef.current.yaw - headingRef.current), Math.cos(camCurrentRef.current.yaw - headingRef.current)),
                         lookPitch: camCurrentRef.current.pitch || 0,
                         sword: { ...swordOpNow, guarding: swordGuarding && strikeAge >= 460 },
                     });
+                } else if (cvStrike && cvStrike.weaponClass === 'staff' && cvStrike.on
+                    && (strikeAge < 460 || aimingRef.current) && animState === 'FREE_ROAM') {
+                    // WIZARD STAFF COMBAT (Merlin Dec 28 late): two
+                    // hands on the staff through the combo form;
+                    // aiming holds the middle block. The elemental
+                    // cast still fires from the thrust.
+                    selfHandle.update('staff', dt, state.clock.elapsedTime, {
+                        weaponSide: 'R', weaponHeld: true, weaponCarry: true, courage: true,
+                        weaponClass: 'staff',
+                        lookYaw: Math.atan2(Math.sin(camCurrentRef.current.yaw - headingRef.current), Math.cos(camCurrentRef.current.yaw - headingRef.current)),
+                        lookPitch: camCurrentRef.current.pitch || 0,
+                        staff: {
+                            step: cvStrike.strikeStep || 0,
+                            phase: Math.min(1, strikeAge / 460),
+                            guarding: aimingRef.current && strikeAge >= 460,
+                        },
+                    });
                 } else if (strikeAge < 320 && animState === 'FREE_ROAM' && !gunStrike) {
                     // The model's own arm/leg strikes — single
                     // aligned pair, no cheater arms.
                     const isLeg = cvStrike.limb && cvStrike.limb.includes('leg');
-                    selfHandle.update(isLeg ? 'kick' : 'punch', dt, state.clock.elapsedTime, { actionT: strikeAge / 1000, actionDur: 0.32, weaponSide: 'R', weaponHeld: !!(cvStrike && cvStrike.on && cvStrike.weaponClass && cvStrike.weaponClass !== 'unarmed'), weaponClass: cvStrike ? cvStrike.weaponClass : null, lookYaw: Math.atan2(Math.sin(camCurrentRef.current.yaw - headingRef.current), Math.cos(camCurrentRef.current.yaw - headingRef.current)), lookPitch: camCurrentRef.current.pitch || 0 });
+                    selfHandle.update(isLeg ? 'kick' : 'punch', dt, state.clock.elapsedTime, { actionT: strikeAge / 1000, actionDur: 0.32, weaponSide: 'R', weaponHeld: !!(cvStrike && cvStrike.on && cvStrike.weaponClass && cvStrike.weaponClass !== 'unarmed'), weaponClass: cvStrike ? cvStrike.weaponClass : null, courage: true, lookYaw: Math.atan2(Math.sin(camCurrentRef.current.yaw - headingRef.current), Math.cos(camCurrentRef.current.yaw - headingRef.current)), lookPitch: camCurrentRef.current.pitch || 0 });
                 } else {
                     { const cvM = combatVisualRef ? combatVisualRef.current : null;
                       const strikeAge = cvM && cvM.strikeAt ? (Date.now() - cvM.strikeAt) / 1000 : 99;
@@ -2339,6 +2375,7 @@ export default function NexusEngine({
                         // hang (Dec 28 floating-weapon footage).
                         weaponSide: 'R',
                         weaponCarry: true,
+                        courage: true, // stand straight, chin level (Dec 28 late)
                         weaponClass: cvM ? cvM.weaponClass : null,
                         recoil: firearm ? recoilEnvelope(strikeAge) : 0,
                       }); }
@@ -2884,9 +2921,15 @@ export default function NexusEngine({
                          <mesh><boxGeometry args={[0.42, 0.54, 0.18]} /><meshStandardMaterial color="#1c2f42" roughness={0.55} metalness={0.25} emissive="#16324a" emissiveIntensity={0.6} /></mesh>
                          {/* Backpack display = sellable ad panel
                              (Merlin Dec 21), wearer opt-in only.
-                             Opted out: Olympus house panel. */}
-                         <AdPanel surfaceId="backpack-display" width={0.36} height={0.24}
-                             position={[0, 0.14, 0.105]} enabled={backpackAdsOptIn}
+                             Until someone advertises, every
+                             backpack wears Merlin's Omega video
+                             (Dec 28 late), one shared load; a sold
+                             ad overrides on this surface. Panel
+                             fills the shell face edge to edge. */}
+                         <AdPanel surfaceId="backpack-display" width={BACKPACK_PANEL.w} height={BACKPACK_PANEL.h}
+                             position={[BACKPACK_PANEL_LOCAL.x, BACKPACK_PANEL_LOCAL.y, BACKPACK_PANEL_LOCAL.z]}
+                             enabled={backpackAdsOptIn}
+                             houseVideoSrc={OMEGA_FLAG_VIDEO_SRC}
                              houseLabel="OLYMPUS" houseSub="" tappable={false} />
                          <mesh position={[-0.16, 0, -0.05]}><boxGeometry args={[0.09, 0.62, 0.05]} /><meshStandardMaterial color="#0a0f16" /></mesh>
                          <mesh position={[0.16, 0, -0.05]}><boxGeometry args={[0.09, 0.62, 0.05]} /><meshStandardMaterial color="#0a0f16" /></mesh>
