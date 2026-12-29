@@ -51,7 +51,7 @@ import { applyProjectileWrap } from '@/lib/combat/projectile-wraps';
 import { getCurrentLock, targetFrameFor, lockLook, dampLockLook, lockAimPoint } from '@/lib/combat/target-lock';
 import { dualWieldPose, yodaStaffPose, isYoda } from '@/lib/combat/dual-wield';
 import { attachWeaponToHand, handWorldPosition } from '@/lib/combat/weapon-grip';
-import { isProjectileClass, recoilEnvelope } from '@/lib/combat/weapon-fire';
+import { isProjectileClass, recoilEnvelope, cylinderAxisQuaternion } from '@/lib/combat/weapon-fire';
 import { swordOperatorPose } from '@/lib/combat/sword-operator';
 import { tameTripoMaterials } from '@/lib/characters/tame-materials';
 import { freeHandChainOrigin } from '@/lib/ghost-rider/chain';
@@ -587,8 +587,16 @@ function StaffOrbProjectile({ fx }) {
     });
     return <group ref={ref} position={fx.from}><primitive object={group} /></group>;
 }
+// Tracer/bullet axis ALONG flight (Dec 29 late: old Euler laid
+// the cylinder perpendicular to travel, pitch ignored).
+function fxShotQuaternion(fx) {
+    return cylinderAxisQuaternion({
+        x: fx.to[0] - fx.from[0], y: fx.to[1] - fx.from[1], z: fx.to[2] - fx.from[2],
+    });
+}
 function BulletProjectile({ fx }) {
     const ref = useRef();
+    const quat = useMemo(() => fxShotQuaternion(fx), [fx]);
     useFrame(() => {
         if (!ref.current) return;
         const dist = Math.hypot(fx.to[0]-fx.from[0], fx.to[1]-fx.from[1], fx.to[2]-fx.from[2]);
@@ -597,7 +605,7 @@ function BulletProjectile({ fx }) {
         ref.current.position.set(pos[0], pos[1], pos[2]);
     });
     return (
-        <mesh ref={ref} position={fx.from} rotation={[0, Math.atan2(fx.to[0]-fx.from[0], fx.to[2]-fx.from[2]), Math.PI/2]}>
+        <mesh ref={ref} position={fx.from} quaternion={quat}>
             <cylinderGeometry args={[0.018, 0.018, 0.16, 10]} />
             <meshStandardMaterial color="#ffffff" metalness={1} roughness={0.08} onUpdate={(m) => applyProjectileWrap(THREE, m, 'bullet')} />
         </mesh>
@@ -1811,13 +1819,9 @@ export default function NexusEngine({
             // shot source for the page's attack logic.
             if (engineStateRef && engineStateRef.current) {
                 engineStateRef.current.staffHead = staffHeadWorld(drawnWeaponRef.current, staffRef.current);
-                // Actual drawn barrel tip world pos (Dec 29: bullets
-                // from the barrel itself, not an analytic estimate).
-                const dg = drawnWeaponRef.current;
-                const variant = dg && dg.visible ? dg.children.find((c) => c.visible) : null;
-                const tip = variant ? variant.children.find((c) => c.name === 'muzzle-tip') : null;
-                if (tip) { tip.getWorldPosition(_staffHeadV); engineStateRef.current.muzzleWorld = [_staffHeadV.x, _staffHeadV.y, _staffHeadV.z]; engineStateRef.current.muzzleClass = variant.name; }
-                else { engineStateRef.current.muzzleWorld = null; engineStateRef.current.muzzleClass = null; }
+                // Muzzle published AFTER pose+grip below (Dec 29
+                // late): here it read the fallback offset before
+                // the hand-bone re-park — beside the real barrel.
             }
         }
 
@@ -2142,13 +2146,17 @@ export default function NexusEngine({
             const move = (flameCutscene || grappleOwns) ? null : cameraRelativeMove(camYaw, joy, {
                 speed: WALK_SPEED * speedMult, ads: !!aiming,
             });
+            // Barrel = aim while firing (Dec 29 late).
+            const cvAim = combatVisualRef ? combatVisualRef.current : null;
+            const gunFiring = !!(cvAim && cvAim.on && isProjectileClass(cvAim.weaponClass)
+                && cvAim.strikeAt && Date.now() - cvAim.strikeAt < 500);
             let targetVx = 0, targetVz = 0;
             if (move) {
                 if (lockYaw !== null) {
                     headingRef.current = turnHeadingToward(headingRef.current, lockYaw, dt, 14);
                     targetVx = move.vx; targetVz = move.vz;
                     walkModeRef.current = 'locked';
-                } else if (aiming) {
+                } else if (aiming || gunFiring) {
                     headingRef.current = turnHeadingToward(headingRef.current, camYaw, dt, 14);
                     targetVx = move.vx; targetVz = move.vz;
                     walkModeRef.current = 'ads';
@@ -2165,6 +2173,8 @@ export default function NexusEngine({
             } else {
                 if (lockYaw !== null) {
                     headingRef.current = turnHeadingToward(headingRef.current, lockYaw, dt, 14);
+                } else if (aiming || gunFiring) {
+                    headingRef.current = turnHeadingToward(headingRef.current, camYaw, dt, 14);
                 }
                 walkModeRef.current = 'idle';
             }
@@ -2612,6 +2622,23 @@ export default function NexusEngine({
                 chainOriginRef.current = handPos
                     ? { x: handPos.x, y: handPos.y + 478.3, z: handPos.z, side: 'L', originKind: 'free-hand-bone' }
                     : null;
+            }
+            // MUZZLE TRUTH (Dec 29 late): pose+grip done — read
+            // actual barrel tip with fresh world matrices.
+            if (engineStateRef && engineStateRef.current) {
+                engineStateRef.current.staffHead = staffHeadWorld(drawnWeaponRef.current, staffRef.current);
+                const dg = drawnWeaponRef.current;
+                const variant = dg && dg.visible ? dg.children.find((c) => c.visible) : null;
+                const tip = variant ? variant.children.find((c) => c.name === 'muzzle-tip') : null;
+                if (tip) {
+                    tip.updateWorldMatrix(true, false);
+                    tip.getWorldPosition(_staffHeadV);
+                    engineStateRef.current.muzzleWorld = [_staffHeadV.x, _staffHeadV.y, _staffHeadV.z];
+                    engineStateRef.current.muzzleClass = variant.name;
+                } else {
+                    engineStateRef.current.muzzleWorld = null;
+                    engineStateRef.current.muzzleClass = null;
+                }
             }
             if (!chainOriginRef.current) {
                 // Capsule / no-bone fallback: the free-hand offset
@@ -3269,7 +3296,7 @@ export default function NexusEngine({
                 <group key={fx.id}>
                     {fx.from && fx.to && (
                         <mesh position={[(fx.from[0] + fx.to[0]) / 2, (fx.from[1] + fx.to[1]) / 2, (fx.from[2] + fx.to[2]) / 2]}
-                            rotation={[0, Math.atan2(fx.to[0] - fx.from[0], fx.to[2] - fx.from[2]), Math.PI / 2]}>
+                            quaternion={fxShotQuaternion(fx)}>
                             <cylinderGeometry args={[fx.arrow ? 0.006 : fx.bullet ? 0.012 : fx.boom ? 0.09 : 0.045, fx.arrow ? 0.006 : fx.bullet ? 0.012 : fx.boom ? 0.09 : 0.045, Math.hypot(fx.to[0] - fx.from[0], fx.to[1] - fx.from[1], fx.to[2] - fx.from[2]), 8]} />
                             <meshBasicMaterial color={fx.color || '#ffd76a'} transparent opacity={fx.arrow ? 0.3 : fx.bullet ? 0.55 : 0.9} />
                         </mesh>

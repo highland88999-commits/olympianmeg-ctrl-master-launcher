@@ -26,7 +26,7 @@ import { CHAIN_BURN_MESSAGE_MS } from '@/lib/ghost-rider/chain';
 import { registerTargetProvider } from '@/lib/combat/target-lock';
 import { nextCombo, builtinWeaponFor, isBuiltinStrike, builtinStrikeDamage, handlingProfile } from '@/lib/combat/martial-arts';
 import { freeHandFor, staffCombatFormFor } from '@/lib/combat/dual-wield';
-import { muzzleWorldOrigin, convergedShotEndpoint, aimRayClosest, isProjectileClass } from '@/lib/combat/weapon-fire';
+import { muzzleWorldOrigin, straightShotEndpoint, aimRayClosest, isProjectileClass } from '@/lib/combat/weapon-fire';
 import { useThanosSnap, ThanosSnapOrb } from '@/components/combat/ThanosSnap';
 import { collectSuperSpeed, drainSuperSpeed, superSpeedState, SUPER_SPEED_RESPAWN_MS } from '@/lib/powerups/superspeed';
 import { stepLightcycleRed, formatRedTimer, LIGHTCYCLE_RED_STORAGE_KEY } from '@/lib/skyscraper/lightcycle';
@@ -719,11 +719,9 @@ export default function OmegaTower() {
             // muzzle only as first-frame fallback.
             const aimYaw = Number.isFinite(es.cameraYaw) ? es.cameraYaw : es.heading;
             const aimPitch = Number.isFinite(es.cameraPitch) ? es.cameraPitch : 0;
-            const eye = { x: es.x, y: es.y + 1.6, z: es.z };
             const muzzle = (Array.isArray(es.muzzleWorld) && es.muzzleClass === handling.weaponClass)
                 ? { x: es.muzzleWorld[0], y: es.muzzleWorld[1], z: es.muzzleWorld[2] }
                 : muzzleWorldOrigin({ player: { x: es.x, y: es.y, z: es.z }, yaw: aimYaw, pitch: aimPitch, weaponClass: handling.weaponClass });
-            const shotTo = (distanceM) => { const p = convergedShotEndpoint({ eye, muzzle, yaw: aimYaw, pitch: aimPitch, distanceM }); return [p.x, p.y, p.z]; };
             // Elemental orbs shoot FROM the head of the
             // wizard's staff itself (Merlin Dec 28 late): the
             // engine publishes the seated orb slot's world
@@ -733,6 +731,9 @@ export default function OmegaTower() {
             const from = staffOrbShot
                 ? staffOrbShotOrigin(es.staffHead, [muzzle.x, muzzle.y, muzzle.z])
                 : [muzzle.x, muzzle.y, muzzle.z];
+            // Straight out barrel/staff head along aim (Dec 29
+            // late): origin + aim x distance, no convergence bend.
+            const shotTo = (distanceM) => { const p = straightShotEndpoint({ muzzle: { x: from[0], y: from[1], z: from[2] }, yaw: aimYaw, pitch: aimPitch, distanceM }); return [p.x, p.y, p.z]; };
             // Statue crumble (Merlin, Dec 28): ONLY a player's
             // direct hit — this attack's own target pick
             // landing on the statue, nearer than any living
@@ -775,7 +776,7 @@ export default function OmegaTower() {
                         if (crumbled.note) setStatueNote(crumbled.note);
                     }).catch(() => { /* tombstone next entry */ });
                 }
-                pushFx({ from, to: [statueBest.sp[0], statueBest.sp[1] + 1.2, statueBest.sp[2]], boom: false, arrow: handling.weaponClass === 'bow', color: '#cfd2d8' });
+                pushFx({ from, to: isProjectileClass(handling.weaponClass) ? shotTo(statueBest.dist) : [statueBest.sp[0], statueBest.sp[1] + 1.2, statueBest.sp[2]], boom: false, bullet: ['firearm','native'].includes(handling.weaponClass), arrow: handling.weaponClass === 'bow', color: '#cfd2d8' });
                 strikeStepRef.current += 1;
                 combatVisualRef.current = { ...combatVisualRef.current, on: true, weaponClass: handling.weaponClass, strikeAt: Date.now(), limb: 'right-hand', strikeHand: profile.strikeHand || 'main', strikeStep: strikeStepRef.current };
                 return { hit: true, damage: 0, killed: true, crumbled: true, statueId: target.statueId || null };
@@ -791,7 +792,7 @@ export default function OmegaTower() {
                     if (dot < 0.55) continue;
                     const verdict = damageDragonSentinel(dr, profile.damage || 20);
                     setComboHud(verdict.reason);
-                    pushFx({ from, to: [dr.pos[0], dr.pos[1] + 2.2, dr.pos[2]], boom: handling.boom, arrow: handling.weaponClass === 'bow', color: '#7df9ff' });
+                    pushFx({ from, to: isProjectileClass(handling.weaponClass) ? shotTo(dist) : [dr.pos[0], dr.pos[1] + 2.2, dr.pos[2]], boom: handling.boom, bullet: ['firearm','native'].includes(handling.weaponClass), arrow: handling.weaponClass === 'bow', color: '#7df9ff' });
                     return { hit: false, damage: 0, invulnerable: true };
                 }
             }
