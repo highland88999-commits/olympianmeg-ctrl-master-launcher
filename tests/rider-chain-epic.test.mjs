@@ -20,19 +20,19 @@ ok(S.extendEmissive > 0.5 && S.coilEmissive > 0.9, 'burns hotter');
 ok(CHAIN_LINK_SPACING_M < 0.45 && CHAIN_MAX_LINKS > 160, 'denser line');
 ok(S.coilLinksPerTurn > 12 && S.coilTightM < 0.58, 'denser snugger coil');
 // Radius grows gently, never balloons to the old 0.52.
-ok(Math.abs(chainExtendLinkRadiusM(0) - 0.11) < 1e-9, 'near radius');
-ok(Math.abs(chainExtendLinkRadiusM(300) - 0.27) < 1e-9, 'far radius capped slim');
+ok(Math.abs(chainExtendLinkRadiusM(0) - 0.011) < 1e-9, 'near radius 1/10');
+ok(Math.abs(chainExtendLinkRadiusM(300) - 0.027) < 1e-9, 'far radius 1/10');
 ok(chainExtendLinkRadiusM(9999) === chainExtendLinkRadiusM(300), 'clamped');
 ok(chainExtendLinkRadiusM(NaN) === chainExtendLinkRadiusM(0), 'junk safe');
 // Taper hand -> tip, clamped.
-ok(chainLinkTaper(0) > 1 && chainLinkTaper(1) < 1, 'tapers to a point');
-ok(chainLinkTaper(0.5) < chainLinkTaper(0) && chainLinkTaper(0.5) > chainLinkTaper(1), 'monotonic');
+ok(chainLinkTaper(0) === 1 && chainLinkTaper(1) === 1, 'no taper: 1/10 width everywhere');
+ok(chainLinkTaper(0.5) === 1, 'uniform width');
 ok(chainLinkTaper(-3) === chainLinkTaper(0) && chainLinkTaper(9) === chainLinkTaper(1), 'taper clamped');
 // Plan still 300 m / 3 turns, denser count.
-ok(chainThrowPlan(300).linkCount === 200 && chainThrowPlan(300).wrapTurns === 3, 'plan intact');
+ok(chainThrowPlan(300).linkCount > 2000 && chainThrowPlan(300).wrapTurns === 3, 'plan intact, threaded count');
 // Renderer wears the law, no chunky literals left.
 const fx = readFileSync(new URL('../components/chain/ChainFx.jsx', import.meta.url), 'utf8');
-ok(fx.includes('CHAIN_LINK_STYLE') && fx.includes('chainLinkTaper(l.f)'), 'ChainFx uses style law + taper');
+ok(fx.includes('CHAIN_LINK_STYLE') && fx.includes('chainLinkWidthM'), 'ChainFx uses style law');
 ok(!fx.includes('0.07, 6, 10') && !fx.includes('[0.24, 0.075'), 'old chunky geometry gone');
 ok(fx.includes('flatShading'), 'faceted sharp faces');
 console.log(`rider-chain-epic ${n} checks pass`);

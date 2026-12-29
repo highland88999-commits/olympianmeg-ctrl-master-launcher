@@ -53,7 +53,7 @@ import {
   CHAIN_RANGE_M,
   CHAIN_CONE_DEG,
   CHAIN_WRAP_TURNS,
-  chainThrowPlan,
+  chainThrowPlan, chainLinkPitchM, CHAIN_MAX_LINKS,
   createChainItem,
   chainStateOf,
   refreshChain,
@@ -302,9 +302,9 @@ test('chain: the throw plan — wrap 3 turns, burn-tip, retract', () => {
   assert.equal(plan.tipBurns, true);
   assert.equal(plan.retracts, true);
   assert.equal(plan.endless, true);
-  assert.equal(plan.linkCount, 200, 'link count capped (120 m would be 334)');
-  assert.equal(chainThrowPlan(36).linkCount, Math.ceil(36 / 0.36));
-  assert.equal(chainThrowPlan(300).linkCount, 200, 'capped at 300 m');
+  assert.equal(plan.linkCount, Math.ceil(120 / chainLinkPitchM(120)), 'threaded link count (Dec 29 interlock)');
+  assert.equal(chainThrowPlan(36).linkCount, Math.ceil(36 / chainLinkPitchM(36)));
+  assert.ok(chainThrowPlan(300).linkCount <= CHAIN_MAX_LINKS, 'instanced cap at 300 m');
 });
 
 test('chain: the reach — nearest in front, inside 300 m and the 30° cone', () => {

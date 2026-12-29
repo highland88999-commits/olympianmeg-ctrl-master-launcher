@@ -52,7 +52,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useHotMetalTexture, makeHotMetalMaterial, scrollHotMetal } from '@/lib/textures/hot-metal';
 import { useFireTexture, makeChainFlameMaterial, scrollFire, chainFlameShell } from '@/lib/textures/fire';
-import { chainThrowPlan, CHAIN_WRAP_TURNS, CHAIN_LINK_STYLE, chainExtendLinkRadiusM, chainLinkTaper } from '@/lib/ghost-rider/chain';
+import { chainThrowPlan, CHAIN_WRAP_TURNS, CHAIN_LINK_STYLE, chainLinkWidthM, chainLinkLengthM } from '@/lib/ghost-rider/chain';
 
 // Thinner, sharper, more epic (Merlin, Dec 28 2026 late): every
 // link dimension comes from CHAIN_LINK_STYLE in the chain law —
@@ -61,7 +61,20 @@ const COIL_LINKS_PER_TURN = CHAIN_LINK_STYLE.coilLinksPerTurn;
 const COIL_LINK_COUNT = COIL_LINKS_PER_TURN * CHAIN_WRAP_TURNS; // 48
 const COIL_RADIUS_LOOSE = CHAIN_LINK_STYLE.coilLooseM;
 const COIL_RADIUS_TIGHT = CHAIN_LINK_STYLE.coilTightM;
-const LINK_SCALE = [CHAIN_LINK_STYLE.ovalNarrow, CHAIN_LINK_STYLE.ovalLong, 1];
+// Interlocking 1/10-width links (Merlin, Dec 29): thousands of tiny
+// threaded ovals render as ONE InstancedMesh per line/coil. Unit
+// torus geometry (radius 1, tube ratio) scaled per instance so the
+// drawn width/length/tube match the law exactly at any range.
+const EXT_TUBE_RATIO = CHAIN_LINK_STYLE.extendTubeM / CHAIN_LINK_STYLE.extendRadiusBaseM;
+const COIL_TUBE_RATIO = CHAIN_LINK_STYLE.coilTubeM / CHAIN_LINK_STYLE.coilRadiusM;
+const COIL_WIDTH_M = 2 * (CHAIN_LINK_STYLE.coilRadiusM + CHAIN_LINK_STYLE.coilTubeM) * CHAIN_LINK_STYLE.ovalNarrow;
+const COIL_LENGTH_M = 2 * (CHAIN_LINK_STYLE.coilRadiusM + CHAIN_LINK_STYLE.coilTubeM) * CHAIN_LINK_STYLE.ovalLong;
+const zeroFill = (mesh, count) => {
+  if (!mesh) return;
+  const m = new THREE.Matrix4().makeScale(0, 0, 0);
+  for (let i = 0; i < count; i += 1) mesh.setMatrixAt(i, m);
+  mesh.instanceMatrix.needsUpdate = true;
+};
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -72,8 +85,9 @@ export function ChainFx({ chainFx, reduced, getOrigin }) {
   const groupRef = useRef(null);
   const ashRef = useRef(null);
   const burstRefs = useRef([]);
-  const extendRefs = useRef([]);
-  const coilRefs = useRef([]);
+  const extendInstRef = useRef(null);
+  const coilInstRef = useRef(null);
+  const tmpObj = useMemo(() => new THREE.Object3D(), []);
   const sparkRefs = useRef([]);
   const hotMetalTex = useHotMetalTexture();
   const fireTex = useFireTexture();
@@ -148,7 +162,7 @@ export function ChainFx({ chainFx, reduced, getOrigin }) {
           flat: coilIdx,
           angle: a0 + (i / COIL_LINKS_PER_TURN) * Math.PI * 2,
           yBase: 0.35 + (i / (COIL_LINK_COUNT - 1)) * 1.6,
-          rot: [Math.PI / 2 + (i % 2) * 0.9, 0, -(a0 + (i / COIL_LINKS_PER_TURN) * Math.PI * 2)],
+          rot: [Math.PI / 2 + (i % 2) * (Math.PI / 2), 0, -(a0 + (i / COIL_LINKS_PER_TURN) * Math.PI * 2)], // alternating 90-degree planes — threaded
           key: `c${ti}-${i}`,
         });
         coilIdx += 1;
@@ -198,6 +212,30 @@ export function ChainFx({ chainFx, reduced, getOrigin }) {
     if (extendChainMat) scrollHotMetal(extendChainMat, dt, t);
     if (coilChainMat) scrollHotMetal(coilChainMat, dt, t);
 
+    const hideExtendFrom = (chain, alive) => {
+      const inst = extendInstRef.current;
+      if (!inst) return;
+      tmpObj.scale.set(0, 0, 0);
+      tmpObj.updateMatrix();
+      chain.extendLinks.forEach((l, i) => { if (i >= alive) inst.setMatrixAt(l.flat, tmpObj.matrix); });
+      inst.instanceMatrix.needsUpdate = true;
+    };
+    const setCoil = (chain, to, radius, yOf, alive) => {
+      const inst = coilInstRef.current;
+      if (!inst) return;
+      chain.coilLinks.forEach((l, i) => {
+        if (i >= alive) {
+          tmpObj.scale.set(0, 0, 0);
+        } else {
+          tmpObj.position.set(to.x + Math.cos(l.angle) * radius, yOf(l), to.z + Math.sin(l.angle) * radius);
+          tmpObj.rotation.set(l.rot[0], l.rot[1], l.rot[2]);
+          tmpObj.scale.set((COIL_WIDTH_M / 2) / (1 + COIL_TUBE_RATIO), (COIL_LENGTH_M / 2) / (1 + COIL_TUBE_RATIO), CHAIN_LINK_STYLE.coilRadiusM);
+        }
+        tmpObj.updateMatrix();
+        inst.setMatrixAt(l.flat, tmpObj.matrix);
+      });
+      inst.instanceMatrix.needsUpdate = true;
+    };
     for (const chain of chains) {
       const { plan, to } = chain;
       const extendS = plan.extendMs / 1000;
@@ -221,69 +259,53 @@ export function ChainFx({ chainFx, reduced, getOrigin }) {
       const odist = Math.hypot(odx, odz);
       const oyaw = Math.atan2(odx, odz);
       const oarc = Math.min(1.2, odist * 0.02);
+      const extW = chainLinkWidthM(odist);
+      const extL = chainLinkLengthM(odist);
       chain.extendLinks.forEach((l, i) => {
-        const m = extendRefs.current[l.flat];
-        if (!m) return;
-        m.position.set(
+        const inst = extendInstRef.current;
+        if (!inst) return;
+        tmpObj.position.set(
           origin.x + odx * l.f,
           oy + (1.15 - oy) * l.f + Math.sin(l.f * Math.PI) * oarc,
           origin.z + odz * l.f,
         );
-        if (i % 2 === 0) m.rotation.set(0, oyaw, Math.PI / 2);
-        else m.rotation.set(Math.PI / 2, oyaw, Math.PI / 2);
-        // Taper: fuller at the free hand, finer point at the tip.
-        const taper = chainLinkTaper(l.f);
-        m.scale.set(LINK_SCALE[0] * taper, LINK_SCALE[1] * taper, taper);
+        // Alternating 90-degree planes: each oval threads the next.
+        if (i % 2 === 0) tmpObj.rotation.set(0, oyaw, Math.PI / 2);
+        else tmpObj.rotation.set(Math.PI / 2, oyaw, Math.PI / 2);
+        tmpObj.scale.set(
+          (extW / 2) / (1 + EXT_TUBE_RATIO),
+          (extL / 2) / (1 + EXT_TUBE_RATIO),
+          CHAIN_LINK_STYLE.extendRadiusBaseM,
+        );
+        tmpObj.updateMatrix();
+        inst.setMatrixAt(l.flat, tmpObj.matrix);
       });
+      if (extendInstRef.current) extendInstRef.current.instanceMatrix.needsUpdate = true;
 
       if (!burning) {
         // FIRE: extend progressively player → target, wind the
         // 3-turn coil, compress tight, then hold.
         const extendP = clamp01(age / extendS);
         const extendVisible = Math.floor(extendP * chain.extendLinks.length);
-        chain.extendLinks.forEach((l, i) => {
-          const m = extendRefs.current[l.flat];
-          if (m) m.visible = i < extendVisible;
-        });
+        hideExtendFrom(chain, extendVisible);
         const wrapP = clamp01((age - extendS) / wrapS);
         const coilVisible = Math.floor(wrapP * chain.coilLinks.length);
         const compressP = clamp01((age - extendS - wrapS) / compressS);
         const eased = compressP * compressP * (3 - 2 * compressP);
         const radius = lerp(COIL_RADIUS_LOOSE, COIL_RADIUS_TIGHT, eased);
-        chain.coilLinks.forEach((l, i) => {
-          const m = coilRefs.current[l.flat];
-          if (!m) return;
-          m.visible = i < coilVisible;
-          m.position.set(
-            to.x + Math.cos(l.angle) * radius,
-            lerp(l.yBase, 1.15 + (l.yBase - 1.15) * 0.72, eased),
-            to.z + Math.sin(l.angle) * radius,
-          );
-        });
+        setCoil(chain, to, radius, (l) => lerp(l.yBase, 1.15 + (l.yBase - 1.15) * 0.72, eased), coilVisible);
       } else {
         // PULL: the wrapped end burns (sparks + ash), the coil
         // burns away from its tip, and the line retracts — links
         // vanish from the target end back toward the player.
         const burnP = clamp01(age / burnS);
         const coilAlive = Math.floor((1 - burnP) * chain.coilLinks.length);
-        chain.coilLinks.forEach((l, i) => {
-          const m = coilRefs.current[l.flat];
-          if (!m) return;
-          m.visible = i < coilAlive;
-          m.position.set(
-            to.x + Math.cos(l.angle) * COIL_RADIUS_TIGHT,
-            1.15 + (l.yBase - 1.15) * 0.72,
-            to.z + Math.sin(l.angle) * COIL_RADIUS_TIGHT,
-          );
-        });
+        setCoil(chain, to, COIL_RADIUS_TIGHT, (l) => 1.15 + (l.yBase - 1.15) * 0.72, coilAlive);
         // Retract overlaps the tail of the burn, so the chain is
         // already pulling home as the last coil link burns away.
         const retractP = clamp01((age - burnS * 0.55) / retractS);
         const extendAlive = Math.floor((1 - retractP) * chain.extendLinks.length);
-        chain.extendLinks.forEach((l, i) => {
-          const m = extendRefs.current[l.flat];
-          if (m) m.visible = i < extendAlive;
-        });
+        hideExtendFrom(chain, extendAlive);
         // Sparks: bright motes bursting off the burning wrapped
         // end while it burns, dying with it.
         chain.sparks.forEach((s) => {
@@ -335,6 +357,8 @@ export function ChainFx({ chainFx, reduced, getOrigin }) {
   });
 
   if (!chainFx) return null;
+  const totalExtend = chains.reduce((a, c) => a + c.extendLinks.length, 0);
+  const totalCoil = chains.reduce((a, c) => a + c.coilLinks.length, 0);
   const burstCones = [
     { x: 0, z: 0, s: 1 },
     { x: 0.7, z: 0.4, s: 0.8 },
@@ -349,50 +373,38 @@ export function ChainFx({ chainFx, reduced, getOrigin }) {
           and vanish target → player as the chain retracts on the
           pull (visibility is driven in useFrame; they start
           hidden so the full line never flashes in). */}
-      <group>
-        {chains.flatMap((chain) => chain.extendLinks.map((l) => (
-          <mesh
-            key={l.key}
-            ref={(m) => { extendRefs.current[l.flat] = m; }}
-            position={[l.x, l.y, l.z]}
-            rotation={l.rot}
-            scale={LINK_SCALE}
-            visible={false}
-            material={extendChainMat || undefined}
-          >
-            <torusGeometry args={[chainExtendLinkRadiusM(chain.dist), CHAIN_LINK_STYLE.extendTubeM, CHAIN_LINK_STYLE.radialSegments, CHAIN_LINK_STYLE.tubularSegments]} />
-            {!extendChainMat && (
-              <meshStandardMaterial color="#2c2c32" metalness={CHAIN_LINK_STYLE.metalness} roughness={CHAIN_LINK_STYLE.roughness} emissive="#ff6a00" emissiveIntensity={CHAIN_LINK_STYLE.extendEmissive} flatShading />
-            )}
-          </mesh>
-        )))}
-      </group>
+      {totalExtend > 0 && (
+        <instancedMesh
+          key={`ext-${chainFx.atMs}-${totalExtend}`}
+          ref={(m) => { extendInstRef.current = m; zeroFill(m, totalExtend); }}
+          args={[undefined, undefined, totalExtend]}
+          frustumCulled={false}
+          material={extendChainMat || undefined}
+        >
+          <torusGeometry args={[1, EXT_TUBE_RATIO, CHAIN_LINK_STYLE.radialSegments, CHAIN_LINK_STYLE.tubularSegments]} />
+          {!extendChainMat && (
+            <meshStandardMaterial color="#2c2c32" metalness={CHAIN_LINK_STYLE.metalness} roughness={CHAIN_LINK_STYLE.roughness} emissive="#ff6a00" emissiveIntensity={CHAIN_LINK_STYLE.extendEmissive} flatShading />
+          )}
+        </instancedMesh>
+      )}
       {/* Coil: the helix around the target — exactly 3 turns,
           winding on, then compressing tight. In the wrap phase
           this holds its enemy, unburned, until the pull; in the
           burn phase it burns away from the wrapped tip. */}
-      <group position={[0, 0, 0]}>
-        {chains.flatMap((chain) => chain.coilLinks.map((l) => (
-          <mesh
-            key={l.key}
-            ref={(m) => { coilRefs.current[l.flat] = m; }}
-            position={[
-              chain.to.x + Math.cos(l.angle) * COIL_RADIUS_LOOSE,
-              l.yBase,
-              chain.to.z + Math.sin(l.angle) * COIL_RADIUS_LOOSE,
-            ]}
-            rotation={l.rot}
-            scale={LINK_SCALE}
-            visible={false}
-            material={coilChainMat || undefined}
-          >
-            <torusGeometry args={[CHAIN_LINK_STYLE.coilRadiusM, CHAIN_LINK_STYLE.coilTubeM, CHAIN_LINK_STYLE.radialSegments, CHAIN_LINK_STYLE.tubularSegments]} />
-            {!coilChainMat && (
-              <meshStandardMaterial color="#2c2c32" metalness={CHAIN_LINK_STYLE.metalness} roughness={CHAIN_LINK_STYLE.roughness} emissive="#ff6a00" emissiveIntensity={CHAIN_LINK_STYLE.coilEmissive} flatShading />
-            )}
-          </mesh>
-        )))}
-      </group>
+      {totalCoil > 0 && (
+        <instancedMesh
+          key={`coil-${chainFx.atMs}-${totalCoil}`}
+          ref={(m) => { coilInstRef.current = m; zeroFill(m, totalCoil); }}
+          args={[undefined, undefined, totalCoil]}
+          frustumCulled={false}
+          material={coilChainMat || undefined}
+        >
+          <torusGeometry args={[1, COIL_TUBE_RATIO, CHAIN_LINK_STYLE.radialSegments, CHAIN_LINK_STYLE.tubularSegments]} />
+          {!coilChainMat && (
+            <meshStandardMaterial color="#2c2c32" metalness={CHAIN_LINK_STYLE.metalness} roughness={CHAIN_LINK_STYLE.roughness} emissive="#ff6a00" emissiveIntensity={CHAIN_LINK_STYLE.coilEmissive} flatShading />
+          )}
+        </instancedMesh>
+      )}
       {/* Flame burst, sparks + ash: the BURN phase only. Nothing
           flames while the chain merely holds its enemy. */}
       {burning && (
