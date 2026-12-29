@@ -89,6 +89,10 @@ export default function MasterWorld() {
   const [layerError, setLayerError] = useState(false);
   const [query, setQuery] = useState('');
   const [spanLon, setSpanLon] = useState(VIEWS.canada.spanLon);
+  const [panelOpen, setPanelOpen] = useState(true);
+  // New pick/mode reopens the info panel (ENTER lives there);
+  // tapping the panel hides it (Merlin Dec 29).
+  useEffect(() => { setPanelOpen(true); }, [selected, continent, mode, travelMode]);
   const flagsRef = useRef({});
   const pointersRef = useRef(new Map());
   const pinchRef = useRef(null);
@@ -720,8 +724,22 @@ export default function MasterWorld() {
             }}>RISK MODE</a>
         );
       })()}
-      <section style={{
-        position: 'absolute', left: 12, right: 12, bottom: 12, minHeight: 64,
+      {!panelOpen && (
+        <button type="button" onClick={() => setPanelOpen(true)}
+          aria-label="Show Master World info panel"
+          style={{
+            position: 'absolute', right: 12, bottom: 12, width: 44, height: 44,
+            borderRadius: '50%', border: '2px solid #e2e8f0', background: '#0b2239',
+            color: '#fff', fontSize: 9, fontWeight: 800, letterSpacing: 0.6,
+            cursor: 'pointer', zIndex: 5, padding: 2,
+          }}>INFO</button>
+      )}
+      {panelOpen && (
+      <section onClick={() => setPanelOpen(false)}
+        role="button" aria-label="Hide info panel" title="Tap to hide"
+        style={{
+        position: 'absolute', left: 60, right: 84, bottom: 12, minHeight: 64,
+        maxHeight: '26dvh', overflowY: 'auto', cursor: 'pointer', zIndex: 5,
         borderRadius: 18, border: '1px solid rgba(125,211,252,0.35)',
         background: 'rgba(4,16,31,0.88)', padding: '10px 14px',
         display: 'flex', alignItems: 'center', gap: 12,
@@ -745,7 +763,7 @@ export default function MasterWorld() {
                     : <>Wearing its actual flag at its true place · {selected.registerCount.toLocaleString()} registered places in the world register · state world layering in</>}
               </div>
             </div>
-            {selected.route ? <a href={selected.route} aria-label={selected.station ? `Enter Antarctica world from ${selected.name}` : `Enter ${selected.name}`}
+            {selected.route ? <a href={selected.route} onClick={(e) => e.stopPropagation()} aria-label={selected.station ? `Enter Antarctica world from ${selected.name}` : `Enter ${selected.name}`}
               style={{
                 width: 64, height: 64, borderRadius: '50%', flex: '0 0 auto',
                 border: `2px solid ${CANADA_WRAP.red}`, color: '#fff', textDecoration: 'none',
@@ -779,7 +797,12 @@ export default function MasterWorld() {
             </div>
           </div>
         )}
+        <span aria-hidden="true" style={{
+          position: 'absolute', top: 4, right: 10, fontSize: 9,
+          color: '#7d93a8', letterSpacing: 0.6, fontWeight: 700,
+        }}>TAP TO HIDE</span>
       </section>
+      )}
     </main>
   );
 }

@@ -1,0 +1,14 @@
+import assert from 'node:assert';
+import { readFileSync } from 'node:fs';
+const mw = readFileSync(new URL('../components/master-world/MasterWorld.jsx', import.meta.url), 'utf8');
+const ts = readFileSync(new URL('../components/provinces/TrueSizeProvincePage.jsx', import.meta.url), 'utf8');
+let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
+ok(mw.includes('panelOpen'), 'panel state');
+ok(mw.includes('onClick={() => setPanelOpen(false)}'), 'tap panel hides');
+ok(mw.includes('Show Master World info panel'), 'INFO reopen orb');
+ok(mw.includes("left: 60, right: 84"), 'panel clear of orb columns');
+ok(mw.includes("maxHeight: '26dvh'"), 'panel capped height');
+ok(mw.includes('e.stopPropagation()'), 'ENTER not dismiss');
+ok(ts.includes('onClick={clearTarget}'), 'region target card tap hides');
+ok(ts.includes('Hide place info'), 'region card labelled');
+console.log(`master-world-panel-dismiss ${n}/${n}`);

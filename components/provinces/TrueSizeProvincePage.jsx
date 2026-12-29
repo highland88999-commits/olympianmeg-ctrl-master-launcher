@@ -486,9 +486,12 @@ export default function TrueSizeProvincePage({ data: D }) {
           zIndex: 9, width: 'min(420px, calc(100vw - 170px))', textAlign: 'center',
         }}>
           {target && (
-            <div style={{
+            <div onClick={clearTarget} role="button"
+              aria-label="Hide place info" title="Tap to hide"
+              style={{
               background: 'rgba(6,32,48,0.92)', border: `1px solid ${ACCENT}`,
               borderRadius: 22, padding: '10px 14px', marginBottom: 8,
+              cursor: 'pointer',
             }}>
               <div style={{ fontWeight: 900, fontSize: 16 }}>
                 {target.name} <span style={{ color: '#ffe9a8', fontSize: 12 }}>
@@ -510,11 +513,11 @@ export default function TrueSizeProvincePage({ data: D }) {
               <div style={{
                 display: 'flex', gap: 8, justifyContent: 'center', marginTop: 8, flexWrap: 'wrap',
               }}>
-                <button type="button" onClick={flyToTarget} style={{
+                <button type="button" onClick={(e) => { e.stopPropagation(); flyToTarget(); }} style={{
                   background: '#f5c542', color: '#1a1206', border: 'none', borderRadius: 999,
                   padding: '8px 18px', fontWeight: 900, cursor: 'pointer',
                 }}>FLY THERE</button>
-                <a href={D.infoLines && D.infoLines.length ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${target.name}, ${D.name}, ${D.country || 'Canada'}`)}` : bcMapSearchUrl(target)} target="_blank" rel="noreferrer" style={{
+                <a href={D.infoLines && D.infoLines.length ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${target.name}, ${D.name}, ${D.country || 'Canada'}`)}` : bcMapSearchUrl(target)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} style={{
                   background: 'rgba(45,212,191,0.18)', color: '#99f6e4', borderRadius: 999,
                   padding: '8px 14px', fontWeight: 800, textDecoration: 'none', fontSize: 13,
                 }}>MAP SEARCH</a>
