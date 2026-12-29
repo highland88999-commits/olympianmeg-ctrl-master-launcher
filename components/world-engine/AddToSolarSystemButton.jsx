@@ -8,8 +8,9 @@
 //     so it lands on a planet as soon as a system exists;
 //   - exactly one system: add to that system (planet slot
 //     picker when the system has more than one planet);
-//   - more than one system: a dropdown of their systems to pick
-//     which one the creation goes to, then the planet slot.
+//   - more than one system: plain circle orbs of their systems
+//     to pick which one, then plain circle planet orbs when the
+//     system has more than one planet (Merlin, Dec 29).
 // Placement persists on the planet record (device + account sync
 // via lib/solar/sync-client.js). Already placed creations show
 // where they live, with Move (re-place) and Remove.
@@ -22,7 +23,8 @@ import { starById } from '@/lib/solar/stars';
 import { archetypeById } from '@/lib/solar/planets';
 import {
   addToSolarState, placeCreation, removePlacement,
-  placementForCreation, savePendingPlacement,
+  placementForCreation, savePendingPlacement, placementPickState,
+  loadPendingPlacement, clearPendingPlacement,
 } from '@/lib/solar/world-placements';
 import { syncSystems, pushSystem } from '@/lib/solar/sync-client';
 import { wrapBackground, orbFace } from '@/lib/world-engine/wraps';
@@ -63,16 +65,18 @@ export default function AddToSolarSystemButton({ item }) {
 
   const placed = placementForCreation(systems, creationId);
   const { state } = addToSolarState(systems);
-  const chosenSystem = systems.find((s) => s.id === systemId)
-    || (state === 'one' ? systems[0] : null);
+  const pick = placementPickState(systems, systemId, planetId);
+  const chosenSystem = pick.system;
 
-  function persist(nextSystems, changedSystemId) {
+  async function persist(nextSystems, changedSystemId) {
     saveSystems({ v: 1, systems: nextSystems });
     setSystems(nextSystems);
     const changed = nextSystems.find((s) => s.id === changedSystemId);
-    if (changed) {
-      pushSystem({ ...changed, updatedAtMs: Date.now() }).catch(() => {});
-    }
+    if (!changed) return { status: 'error' };
+    // Server re-checks ownership (route: owner_id must match the
+    // signed-in account); report its answer honestly.
+    try { return await pushSystem({ ...changed, updatedAtMs: Date.now() }); }
+    catch { return { status: 'offline' }; }
   }
 
   function handleOrb() {
@@ -89,28 +93,29 @@ export default function AddToSolarSystemButton({ item }) {
     if (state === 'one') setSystemId(systems[0].id);
   }
 
-  function handlePlace() {
+  async function handlePlace() {
     const target = chosenSystem;
     if (!target) { setNote('Pick which solar system first.'); return; }
+    if (pick.needsPlanetPick) { setNote('Pick which planet it goes to.'); return; }
     const result = placeCreation(systems, {
       systemId: target.id,
-      planetId: planetId || undefined,
+      planetId: pick.planet ? pick.planet.id : undefined,
       creation: item,
     });
-    if (result.error === 'no-free-planet') {
-      setNote('Every planet in that system already has a creation. Pick a planet to replace, or remove one first.');
-      return;
-    }
     if (result.error) { setNote('That placement did not work. Try again.'); return; }
-    persist(result.systems, result.systemId);
-    setNote(`Placed on a planet in your ${systemLabel(target)}. Enter that planet to walk it.`);
+    const saved = await persist(result.systems, result.systemId);
+    const pending = loadPendingPlacement();
+    if (pending && pending.creationId === creationId) clearPendingPlacement();
+    setNote(saved.status === 'synced'
+      ? `Placed on your planet in your ${systemLabel(target)} and saved to your account. Enter that planet to walk it.`
+      : `Placed on your planet in your ${systemLabel(target)} on this device. Sign in to save it to your account.`);
     setOpen(false);
   }
 
-  function handleRemove() {
+  async function handleRemove() {
     const result = removePlacement(systems, creationId);
     if (result.removed) {
-      persist(result.systems, placed ? placed.systemId : '');
+      await persist(result.systems, placed ? placed.systemId : '');
       setNote('Removed from its planet. The creation itself is untouched.');
     }
     setOpen(false);
@@ -171,45 +176,48 @@ export default function AddToSolarSystemButton({ item }) {
             </span>
           )}
           {state === 'many' && (
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 }}>
+            <span style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
               Which solar system?
-              <select
-                value={systemId}
-                onChange={(e) => { setSystemId(e.target.value); setPlanetId(''); }}
-                style={{
-                  width: '100%', minHeight: 44, borderRadius: 10, padding: '8px 10px',
-                  background: '#0a1224', color: '#e8f2ff',
-                  border: '1px solid rgba(103,232,249,0.45)', fontSize: 14,
-                }}
-              >
-                <option value="">Choose a system…</option>
-                {systems.map((s) => (
-                  <option key={s.id} value={s.id}>{systemLabel(s)}</option>
+              <span style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+                {systems.map((sys, i) => (
+                  <span key={sys.id} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, maxWidth: 84 }}>
+                    <button type="button" aria-pressed={systemId === sys.id}
+                      onClick={() => { setSystemId(sys.id); setPlanetId(''); }}
+                      style={{ width: 52, height: 52, borderRadius: '50%', cursor: 'pointer',
+                        border: `3px solid ${systemId === sys.id ? '#ffd76a' : 'rgba(255,255,255,0.35)'}`,
+                        color: '#fff', fontSize: 18, ...orbFace('solar-orb') }}>
+                      <span aria-hidden="true">☀</span>
+                    </button>
+                    <span style={{ fontSize: 11, fontWeight: 700, textAlign: 'center' }}>{systemLabel(sys)}</span>
+                  </span>
                 ))}
-              </select>
-            </label>
+              </span>
+            </span>
           )}
           {state === 'one' && (
             <span style={{ fontSize: 13 }}>Your system: {systemLabel(systems[0])}</span>
           )}
-          {chosenSystem && (
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 }}>
+          {chosenSystem && (chosenSystem.planets || []).length > 1 && (
+            <span style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
               Which planet?
-              <select
-                value={planetId}
-                onChange={(e) => setPlanetId(e.target.value)}
-                style={{
-                  width: '100%', minHeight: 44, borderRadius: 10, padding: '8px 10px',
-                  background: '#0a1224', color: '#e8f2ff',
-                  border: '1px solid rgba(103,232,249,0.45)', fontSize: 14,
-                }}
-              >
-                <option value="">First free planet</option>
-                {(chosenSystem.planets || []).map((p, i) => (
-                  <option key={p.id} value={p.id}>{planetLabel(p, i)}</option>
+              <span style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+                {(chosenSystem.planets || []).map((pl, i) => (
+                  <span key={pl.id} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, maxWidth: 84 }}>
+                    <button type="button" aria-pressed={planetId === pl.id}
+                      onClick={() => setPlanetId(pl.id)}
+                      style={{ width: 52, height: 52, borderRadius: '50%', cursor: 'pointer',
+                        border: `3px solid ${planetId === pl.id ? '#ffd76a' : 'rgba(255,255,255,0.35)'}`,
+                        color: '#fff', fontSize: 18, ...orbFace('solar-orb') }}>
+                      <span aria-hidden="true">◉</span>
+                    </button>
+                    <span style={{ fontSize: 11, fontWeight: 700, textAlign: 'center' }}>{planetLabel(pl, i)}</span>
+                  </span>
                 ))}
-              </select>
-            </label>
+              </span>
+            </span>
+          )}
+          {chosenSystem && (chosenSystem.planets || []).length === 1 && (
+            <span style={{ fontSize: 13 }}>Your planet: {planetLabel(chosenSystem.planets[0], 0)}</span>
           )}
           {note && <span style={{ fontSize: 13 }}>{note}</span>}
           <span style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
