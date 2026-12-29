@@ -1197,8 +1197,11 @@ export default function OmegaTower() {
                         <OrbButton fn="skip" accent="#ffaa00" size={64} ariaLabel="Skip elevator scene, open destination menu"
                             onClick={() => setAnimState('PULLING_IN')}><OrbLabel>SKIP</OrbLabel></OrbButton>
                     )}
+                    {/* Driving row wraps inside the realm panel on
+                        narrow phones (panel caps at 124 at 320 wide)
+                        — orbs stack whole, never clipped (Dec 29). */}
                     {animState === 'DRIVING' && (
-                        <div style={{ display: 'flex', gap: '20px', pointerEvents: 'auto' }}>
+                        <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap', justifyContent: 'center', pointerEvents: 'auto' }}>
                             <OrbButton fn="dismount" accent="#ff0044" size={56} ariaLabel="Dismount the lightcycle" onClick={() => setAnimState('FREE_ROAM')}>
                                 <OrbLabel>OFF</OrbLabel>
                             </OrbButton>

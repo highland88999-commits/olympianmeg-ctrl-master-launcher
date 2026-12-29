@@ -499,8 +499,16 @@ export default function ControlsCore({
       {hasRealmControls && realmOpen && (
         <div aria-label="Realm controls panel"
           style={{
-            position: 'absolute', left: R.realmPanel.x, top: R.realmPanel.y,
-            width: R.realmPanel.w, zIndex: 9,
+            // Shrink-wrap the children inside the layout rect,
+            // right-anchored so the panel grows LEFT from the
+            // inner column: a two-orb row (OFF + GRID, 132)
+            // fits whole, a single orb covers no extra scene.
+            // maxWidth is the rect — never over a column, and
+            // host rows wrap inside it instead of clipping
+            // (Merlin Dec 29: both orbs cut in half at 72).
+            position: 'absolute', top: R.realmPanel.y,
+            right: layout.width - (R.realmPanel.x + R.realmPanel.w),
+            width: 'max-content', maxWidth: R.realmPanel.w, zIndex: 9,
             display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'center',
             maxHeight: R.realmPanel.h, overflowY: 'auto', overflowX: 'hidden',
             padding: 4, pointerEvents: 'auto', boxSizing: 'border-box',
