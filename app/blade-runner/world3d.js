@@ -3287,7 +3287,9 @@ function InteriorScene({ buildingId, playerRef, interiorRef, liftStateRef, vault
             ) : m.id === 'executive-desk' || m.id === 'security-desk' ? (
               <meshStandardMaterial key={tex ? "tex" : "plain"} map={tex || undefined} color="#8a6a4a" emissive="#6b4a2f" emissiveIntensity={0.55} roughness={0.8} metalness={0.05} />
             ) : m.id === 'lobby-mark' || m.id === 'top-mark' ? (
-              <meshStandardMaterial key={tex ? "tex" : "plain"} map={tex || undefined} color="#c22a32" emissive="#ff2a1e" emissiveIntensity={0.45} roughness={0.7} metalness={0.05} />
+              // Approved Umbrella graphic (one logo, black, no words)
+              // behind the desk + lobby mark — one shared load.
+              <meshBasicMaterial map={umbrellaLogoTexture()} color="#ffffff" toneMapped={false} />
             ) : tex ? (
               <meshStandardMaterial map={tex} emissiveMap={tex} emissive="#ffffff" emissiveIntensity={0.18} color="#ffffff" roughness={0.85} metalness={0.05} />
             ) : (

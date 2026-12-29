@@ -87,6 +87,7 @@ import {
   saveLocalVehicleStates,
 } from '@/lib/blade-runner/player-state';
 import { fetchMyPlayerState, saveMyPlayerState } from '@/lib/blade-runner/player-state-client';
+import { CUTSCENE_MS, cutscenePhase } from '@/lib/blade-runner/zombies-leaderboard';
 import { texturePath } from '@/lib/textures/catalog';
 import { isOrbTouch } from '@/lib/blade-runner/look';
 import { SPINNER_TOP_SPEED_MPS, spinnerSpawn } from '@/lib/blade-runner/spinner';
@@ -244,6 +245,10 @@ export default function BladeRunnerPage() {
   const [floorPickerOpen, setFloorPickerOpen] = useState(false);
   const presenceRef = useRef(null);
   const [zombiesHud, setZombiesHud] = useState(null);
+  const [cutsceneAt, setCutsceneAt] = useState(null);
+  const [cutsceneTick, setCutsceneTick] = useState(0);
+  const [leaderboard, setLeaderboard] = useState(null);
+  const leaderboardSentRef = useRef('');
   const zombiesHudJsonRef = useRef('');
   // COMBAT MODE (Dec 15, 2026): the UNIVERSAL attack-orb system
   // (components/combat/useCombatMode.js + AttackOrbCombat.jsx) —
@@ -561,6 +566,39 @@ export default function BladeRunnerPage() {
     }
   }, []);
 
+  useEffect(() => {
+    if (!cutsceneAt) return undefined;
+    const id = setInterval(() => {
+      if (Date.now() - cutsceneAt >= CUTSCENE_MS) { setCutsceneAt(null); clearInterval(id); }
+      else setCutsceneTick(Date.now());
+    }, 90);
+    return () => clearInterval(id);
+  }, [cutsceneAt]);
+  // Global leaderboard: submit once when mode finishes, then read board.
+  useEffect(() => {
+    if (!zombiesHud || zombiesHud.phase !== 'ended') return;
+    const key = `${zombiesHud.points}-${zombiesHud.kills}-${zombiesHud.round}`;
+    if (leaderboardSentRef.current === key) return;
+    leaderboardSentRef.current = key;
+    (async () => {
+      try {
+        const { supabase } = await import('@/lib/supabase');
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session) {
+          await fetch('/api/blade-runner/zombies-leaderboard', {
+            method: 'POST', cache: 'no-store',
+            headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ points: zombiesHud.points, kills: zombiesHud.kills, wave: zombiesHud.round,
+              deaths: zombiesHud.deaths, diamonds: zombiesHud.diamonds || 0,
+              name: session.user.user_metadata?.display_name || 'Runner' }),
+          });
+        }
+        const res = await fetch('/api/blade-runner/zombies-leaderboard', { cache: 'no-store' });
+        const data = await res.json().catch(() => ({}));
+        setLeaderboard(Array.isArray(data.leaderboard) ? data.leaderboard : []);
+      } catch { setLeaderboard([]); }
+    })();
+  }, [zombiesHud]);
   const startZombiesSession = useCallback(({
     trigger = null, cityKey = null, announce = '', escapeCity = null, rosterIds = null,
   } = {}) => {
@@ -783,6 +821,7 @@ export default function BladeRunnerPage() {
       if (z.trigger) {
         z.trigger = { ...z.trigger, cities: [...z.session.activeCities] };
       }
+      setCutsceneAt(Date.now());
       z.notice = 'BUTTON PRESSED — that building joins the mode. ESCAPE THE BUILDING';
       z.noticeUntil = now + 6000;
       syncZombiesHud();
@@ -791,6 +830,7 @@ export default function BladeRunnerPage() {
     const trigger = makeTrigger({
       cityKey, triggeredBy: 'local', atMs: now, nonce: String(now),
     });
+    setCutsceneAt(Date.now());
     return startZombiesSession({
       trigger,
       cityKey,
@@ -917,9 +957,9 @@ export default function BladeRunnerPage() {
               try {
                 updateBackpack((rec) => addItem(rec, got.backpackItem));
               } catch { /* pack unavailable — the stat still applied */ }
-              z.notice = drop.horn === 'shield' && vitalsNow().maxShield <= 0
+              z.notice = `Diamond +${got.pointsAwarded || 25} pts — ` + (drop.horn === 'shield' && vitalsNow().maxShield <= 0
                 ? `${HORNS[drop.horn].name} in your backpack — no shield to refill yet: mine a shield upgrade underground in Omega Tower.`
-                : `${HORNS[drop.horn].name} in your backpack — ${HORNS[drop.horn].blurb}`;
+                : `${HORNS[drop.horn].name} in your backpack — ${HORNS[drop.horn].blurb}`);
               z.noticeUntil = now + 4500;
             }
           }
@@ -1993,6 +2033,23 @@ export default function BladeRunnerPage() {
         )
       )}
 
+      {cutsceneAt && (() => { const cs = cutscenePhase((cutsceneTick || cutsceneAt) - cutsceneAt); return (
+        <div className="pointer-events-none absolute inset-0 z-50" style={{
+          background: cs.alarm && cs.alarmOn ? 'rgba(255,20,10,0.38)' : 'rgba(5,0,0,0.45)',
+          display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14,
+        }}>
+          <div style={{ fontSize: 54, transform: `translateY(${cs.slam * 46}px) scale(${1 + cs.slam * 0.25})` }}>
+            {cs.face === 'terrified' ? '😱' : '😐'}
+          </div>
+          <div style={{ width: 92, height: 92, borderRadius: '50%', background: '#ff2a1e',
+            border: '6px solid #7a0d08', transform: `scale(${1 - cs.slam * 0.18})`,
+            boxShadow: cs.alarm && cs.alarmOn ? '0 0 70px 24px rgba(255,30,20,0.85)' : 'none' }} />
+          {cs.phase === 'slam' && <div style={{ color: '#fff', fontWeight: 900, letterSpacing: 3 }}>SLAM</div>}
+          {cs.exitSign && (
+            <div style={{ background: cs.alarmOn ? '#ff2a1e' : '#5a0a06', color: '#fff', fontWeight: 900,
+              letterSpacing: 4, padding: '12px 26px', borderRadius: 8, fontSize: 22 }}>EXIT THE BUILDING</div>
+          )}
+        </div> ); })()}
       {/* ZOMBIES HUD — status pill, FIRE / EXIT orbs, game over. */}
       {entered && !pickerOpen && zombiesHud && (
         <ZombiesHud
@@ -2002,6 +2059,7 @@ export default function BladeRunnerPage() {
           onExit={endZombiesSession}
           onRestart={restartZombies}
           controlsHidden={soulOpen || packOpen || vaultPanelOpen || combatOn || insideInterior}
+          leaderboard={leaderboard}
         />
       )}
 

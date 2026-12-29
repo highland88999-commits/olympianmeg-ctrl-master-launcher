@@ -32,7 +32,7 @@ function artBg(surfaceId, overlay = 'rgba(10, 8, 12, 0.78)') {
 const RED = '#ff2a1e';
 const GOLD = '#d4af37';
 
-export default function ZombiesHud({ hud, mode, onFire, onExit, onRestart, controlsHidden = false }) {
+export default function ZombiesHud({ hud, mode, onFire, onExit, onRestart, controlsHidden = false, leaderboard = null }) {
   // FIRE hold-to-repeat (Dec 15, 2026): press fires at once, holding
   // keeps firing on the gun's own cooldown beat; release / leave /
   // cancel stops it. The click that follows a pointer press is
@@ -187,6 +187,14 @@ export default function ZombiesHud({ hud, mode, onFire, onExit, onRestart, contr
             Your horns stay in your backpack. Pending another button press:
             top floor of any Umbrella building, big red button on the desk.
           </p>
+          <div style={{ marginTop: 12, textAlign: 'left', fontSize: 12 }}>
+            <div style={{ textAlign: 'center', fontWeight: 800, letterSpacing: 2, color: GOLD }}>GLOBAL LEADERBOARD</div>
+            {leaderboard && leaderboard.length ? leaderboard.map((r) => (
+              <div key={r.rank} style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
+                <span>#{r.rank} {r.name}</span><span>{r.points} pts · wave {r.wave} · {r.kills} kills</span>
+              </div>
+            )) : <div style={{ textAlign: 'center', marginTop: 4, color: '#c9c2b2' }}>Leaderboard loading…</div>}
+          </div>
           <div style={{ display: 'flex', justifyContent: 'center', gap: 22, marginTop: 14 }}>
             <OrbButton ariaLabel="Close — pending another button press" accent={RED} size={68} art={BRZ_ORB_FACES.base} onClick={onRestart} />
           </div>

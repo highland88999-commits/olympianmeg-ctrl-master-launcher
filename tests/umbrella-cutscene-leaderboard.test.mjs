@@ -1,0 +1,13 @@
+import assert from 'node:assert';
+import {cutscenePhase,CUTSCENE_MS,rankLeaderboard,sanitizeScore,bestScore,DIAMOND_POINTS} from '../lib/blade-runner/zombies-leaderboard.js';
+let n=0; const t=(c,m)=>{assert(c,m);n++};
+t(cutscenePhase(0).face==='terrified','terrified first');
+t(cutscenePhase(1000).face==='straight','straight face');
+t(cutscenePhase(1800).phase==='slam'&&cutscenePhase(1800).slam>0,'slam');
+t(cutscenePhase(2300).alarm&&cutscenePhase(2300).exitSign,'alarm+exit');
+t(cutscenePhase(CUTSCENE_MS).phase==='done','done');
+t(DIAMOND_POINTS===25,'diamond pts derived');
+t(rankLeaderboard([{points:10,kills:1,wave:1},{points:99,kills:2,wave:3,name:'A'}])[0].name==='A','rank');
+t(sanitizeScore({points:-5,kills:0})===null,'junk rejected');
+t(bestScore({points:50,kills:1,wave:1},{points:40,kills:9,wave:9}).points===50,'best kept');
+console.log('umbrella-cutscene-leaderboard',n,'pass');
