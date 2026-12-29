@@ -23,7 +23,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  STATUE_CRUMBLE_MS, directHitCrumblesStatue, parseStatueDeviceState,
+  STATUE_CRUMBLE_MS, STATUE_NOTE_MS, directHitCrumblesStatue,
+  parseStatueDeviceState,
   pickStatueDirectHit, serializeStatueDeviceState, statueDeviceStorageKey,
 } from '@/lib/combat/medusa-statues';
 import {
@@ -39,6 +40,18 @@ export function useMedusaStatues(realm, { getToken } = {}) {
   const tokenRef = useRef(getToken);
   tokenRef.current = getToken;
   const timersRef = useRef([]);
+  const noteTimerRef = useRef(null);
+
+  // The device-only label is a notice, not a wall (Merlin,
+  // Dec 28 evening: it sat covering the realm): show it,
+  // then clear it. A fresh note restarts the clock.
+  const showNote = useCallback((next) => {
+    if (noteTimerRef.current) clearTimeout(noteTimerRef.current);
+    setNote(next || null);
+    if (next) {
+      noteTimerRef.current = setTimeout(() => setNote(null), STATUE_NOTE_MS);
+    }
+  }, []);
 
   const persistDevice = useCallback((device) => {
     deviceRef.current = device;
@@ -61,8 +74,9 @@ export function useMedusaStatues(realm, { getToken } = {}) {
     loadCreatureStatues({
       realm, getToken: () => tokenRef.current && tokenRef.current(), device,
     }).then((result) => {
+      if (result.device) persistDevice(result.device);
       if (cancelled) return;
-      if (result.source === 'device' && result.statues.length) setNote(result.note);
+      if (result.note && result.statues.length) showNote(result.note);
       setList((prev) => {
         const known = new Set(prev.map((s) => s.id));
         const standing = result.statues.filter((s) => !known.has(s.id));
@@ -70,10 +84,11 @@ export function useMedusaStatues(realm, { getToken } = {}) {
       });
     }).catch(() => { /* statues load next entry */ });
     return () => { cancelled = true; };
-  }, [realm]);
+  }, [realm, showNote, persistDevice]);
 
   useEffect(() => () => {
     for (const t of timersRef.current) clearTimeout(t);
+    if (noteTimerRef.current) clearTimeout(noteTimerRef.current);
   }, []);
 
   // Record one gaze's new statues; they join the render list
@@ -86,7 +101,7 @@ export function useMedusaStatues(realm, { getToken } = {}) {
     }).catch(() => null);
     if (!result) return null;
     if (result.device) persistDevice(result.device);
-    setNote(result.source === 'device' ? result.note : null);
+    showNote(result.note);
     if (result.statues.length) {
       setList((prev) => {
         const known = new Set(prev.map((s) => s.id));
@@ -94,7 +109,7 @@ export function useMedusaStatues(realm, { getToken } = {}) {
       });
     }
     return result;
-  }, [realm, persistDevice]);
+  }, [realm, persistDevice, showNote]);
 
   // The direct-hit crumble. Call in onFire with the attack's
   // own geometry; true means the hit landed on a statue and
@@ -128,10 +143,10 @@ export function useMedusaStatues(realm, { getToken } = {}) {
       device: deviceRef.current,
     }).then((crumbled) => {
       if (crumbled.device) persistDevice(crumbled.device);
-      if (crumbled.source === 'device') setNote(crumbled.note);
+      if (crumbled.note) showNote(crumbled.note);
     }).catch(() => { /* tombstone next entry */ });
     return true;
-  }, [persistDevice]);
+  }, [persistDevice, showNote]);
 
   return { list, note, record, tryCrumble };
 }

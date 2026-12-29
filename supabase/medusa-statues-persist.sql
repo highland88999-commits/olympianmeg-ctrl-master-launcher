@@ -1,9 +1,10 @@
 -- ============================================================================
--- MEDUSA STATUES PERSIST — STAGED, DO NOT RUN YET.
--- Written Dec 28, 2026; NOT run. Merlin's SQL gate: this runs
--- only on his green light. Until then /api/medusa/creature-
--- statues answers an honest 503 (statue_sql_waiting) and hosts
--- keep NPC statues on the device, labelled device-only.
+-- MEDUSA STATUES PERSIST — RAN Dec 28, 2026.
+-- Written Dec 28, 2026; run the same day on Merlin's green
+-- light and verified (nullable victim, creature_kind,
+-- heading, crumbled_at/crumbled_by, RLS public-read, standing
+-- index, creature-kind constraint). Kept as the record;
+-- idempotent if ever re-run.
 --
 -- Merlin, Dec 28: statues happen but aren't persistent; they
 -- should be. Only any player attacking one and making a

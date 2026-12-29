@@ -22,10 +22,10 @@
 // for 3 seconds, then gone, nothing more.
 //
 // Requires supabase/medusa-statues-persist.sql (nullable
-// victim, creature_kind, heading, crumbled_at). Written, NOT
-// run yet (Merlin's SQL gate): until it runs every handler
-// answers 503 statue_sql_waiting and hosts keep statues on
-// the device, labelled device-only.
+// victim, creature_kind, heading, crumbled_at) — RAN Dec 28
+// 2026 on Merlin's green light and verified. The 503 below
+// is only a guard if the shared record is ever unreachable;
+// hosts then keep statues on the device, labelled honestly.
 export const dynamic = 'force-dynamic';
 
 import { apiGuard } from '@/lib/api-guard';
@@ -53,7 +53,7 @@ function sqlWaiting() {
   return Response.json({
     ok: false,
     code: 'statue_sql_waiting',
-    error: 'Account statues wait on supabase/medusa-statues-persist.sql — statues stay on this device for now.',
+    error: 'The shared statue record could not be reached — statues stay on this device for now.',
   }, { status: 503 });
 }
 

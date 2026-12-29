@@ -51,7 +51,8 @@ import { applyElementalEffect } from '@/lib/combat/elemental-effects';
 import { engageOnly, disengage } from '@/lib/combat/demogorgon-sentry';
 import { GAZE_MAX_STATUES, GAZE_RANGE_M, applyGazePetrify, gazeTargetsInCone } from '@/lib/combat/medusa-gaze';
 import {
-    STATUE_CRUMBLE_MS, directHitCrumblesStatue, parseStatueDeviceState,
+    STATUE_CRUMBLE_MS, STATUE_NOTE_MS, directHitCrumblesStatue,
+    parseStatueDeviceState,
     serializeStatueDeviceState, statueDeviceStorageKey,
 } from '@/lib/combat/medusa-statues';
 import {
@@ -392,10 +393,17 @@ export default function OmegaTower() {
     // Persistent statues (Merlin, Dec 28): a petrified
     // Demogorgon stands across sessions, for everyone, until
     // a player's direct hit crumbles it (pieces 3 s, then
-    // gone). Account record via /api/medusa/creature-statues;
-    // signed out / offline / SQL waiting, statues stand on
-    // this device only and the note below says so plainly.
+    // gone). Account record via /api/medusa/creature-statues
+    // (the persist SQL ran Dec 28 2026); signed out / offline,
+    // statues stand on this device only and the note below
+    // says so plainly — then clears itself, never sitting
+    // over the realm (Merlin, Dec 28 evening).
     const [statueNote, setStatueNote] = useState(null);
+    useEffect(() => {
+        if (!statueNote) return undefined;
+        const timer = setTimeout(() => setStatueNote(null), STATUE_NOTE_MS);
+        return () => clearTimeout(timer);
+    }, [statueNote]);
     const statueDeviceRef = useRef({ statues: [], crumbledIds: [] });
     const statueToken = async () => {
         try {
@@ -422,8 +430,9 @@ export default function OmegaTower() {
         loadCreatureStatues({
             realm: 'skyscraper', getToken: statueToken, device,
         }).then((result) => {
+            if (result.device) persistStatueDevice(result.device);
             if (cancelled || !result.statues.length) return;
-            if (result.source === 'device') setStatueNote(result.note);
+            if (result.note) setStatueNote(result.note);
             setDummies((prev) => {
                 const known = new Set(prev.map((d) => d.statueId).filter(Boolean));
                 const standing = result.statues
@@ -630,7 +639,7 @@ export default function OmegaTower() {
                     device: statueDeviceRef.current,
                 }).then((recorded) => {
                     if (recorded.device) persistStatueDevice(recorded.device);
-                    setStatueNote(recorded.source === 'device' ? recorded.note : null);
+                    setStatueNote(recorded.note);
                     if (!recorded.statues.length) return;
                     setDummies((prev) => prev.map((d) => {
                         const i = result.petrifiedIds.indexOf(d.id);
@@ -729,7 +738,7 @@ export default function OmegaTower() {
                         device: statueDeviceRef.current,
                     }).then((crumbled) => {
                         if (crumbled.device) persistStatueDevice(crumbled.device);
-                        if (crumbled.source === 'device') setStatueNote(crumbled.note);
+                        if (crumbled.note) setStatueNote(crumbled.note);
                     }).catch(() => { /* tombstone next entry */ });
                 }
                 pushFx({ from, to: [statueBest.sp[0], statueBest.sp[1] + 1.2, statueBest.sp[2]], boom: false, color: '#cfd2d8' });

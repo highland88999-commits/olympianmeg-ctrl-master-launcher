@@ -6,8 +6,10 @@
 // hit crumbles it: pieces on the ground exactly 3 seconds,
 // then gone, and gone across sessions. Misses / area effects
 // never crumble. Pale stone, lifeless, no health bar.
-// SQL is written, NOT run (his gate): route answers honest
-// 503 statue_sql_waiting, hosts fall back to device, labelled.
+// SQL RAN Dec 28 2026 (his green light, verified): statues
+// stand on the shared record; only signed out / offline do
+// hosts fall back to device, labelled with the real reason
+// and never blaming the SQL (Merlin, Dec 28 evening).
 // Run: node --test tests/medusa-statues-persist.test.mjs
 
 import { describe, it } from 'node:test';
@@ -17,7 +19,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
-  STATUE_CRUMBLE_MS, STATUE_DEVICE_NOTE, creatureStatueRow,
+  STATUE_CRUMBLE_MS, STATUE_DEVICE_NOTE, STATUE_NOTE_MS,
+  STATUE_OFFLINE_NOTE, creatureStatueRow,
   crumblePhase, crumblePiecesRemainingMs, directHitCrumblesStatue,
   mergeCreatureStatues, parseStatueDeviceState,
   sanitizeCreatureStatue, serializeStatueDeviceState,
@@ -154,14 +157,62 @@ describe('the client: account first, honest labelled device fallback', () => {
     assert.equal(r.note, null);
   });
 
-  it('SQL waiting / offline loads the device list, labelled', async () => {
+  it('offline load falls back to the device list, labelled unreachable', async () => {
     const device = { statues: [ROW], crumbledIds: [] };
     const r = await loadCreatureStatues({
       realm: 'skyscraper', getToken: token, fetchImpl: fetch503, device,
     });
     assert.equal(r.source, 'device');
-    assert.equal(r.note, STATUE_DEVICE_NOTE);
+    // The load read is public: failing it is never sign-in,
+    // and never the SQL — that ran Dec 28 2026.
+    assert.equal(r.note, STATUE_OFFLINE_NOTE);
     assert.equal(r.statues.length, 1);
+  });
+
+  it('no banner ever blames the SQL that already ran', () => {
+    for (const note of [STATUE_DEVICE_NOTE, STATUE_OFFLINE_NOTE]) {
+      assert.ok(!/sql/i.test(note), note);
+      assert.ok(note.includes('device only'), note);
+    }
+    assert.ok(STATUE_DEVICE_NOTE.includes('sign in'));
+    assert.ok(STATUE_OFFLINE_NOTE.includes('could not be reached'));
+    assert.ok(STATUE_NOTE_MS > 0, 'the label clears itself');
+  });
+
+  it('signed-in load promotes device statues to the shared record', async () => {
+    const deviceStatue = {
+      ...ROW, id: 'device-skyscraper-4242-0',
+    };
+    const calls = [];
+    const fetchImpl = async (path, opts) => {
+      calls.push(opts.method);
+      if (opts.method === 'GET') {
+        return { status: 200, json: async () => ({ ok: true, statues: [] }) };
+      }
+      return { status: 200, json: async () => ({ ok: true, statues: [ROW] }) };
+    };
+    const r = await loadCreatureStatues({
+      realm: 'skyscraper', getToken: token, fetchImpl,
+      device: { statues: [deviceStatue], crumbledIds: [] },
+    });
+    assert.deepEqual(calls, ['GET', 'POST'], 'promoted on load');
+    assert.equal(r.source, 'account');
+    assert.equal(r.note, null, 'no banner once shared');
+    assert.deepEqual(r.device.statues, [], 'device copy settled');
+    assert.equal(r.statues.length, 1);
+    assert.equal(r.statues[0].id, ROW.id, 'server id stands');
+  });
+
+  it('signed-out load keeps device statues and says sign in', async () => {
+    const deviceStatue = { ...ROW, id: 'device-skyscraper-4242-0' };
+    const r = await loadCreatureStatues({
+      realm: 'skyscraper', getToken: noToken,
+      fetchImpl: fetchOk({ ok: true, statues: [] }),
+      device: { statues: [deviceStatue], crumbledIds: [] },
+    });
+    assert.equal(r.note, STATUE_DEVICE_NOTE);
+    assert.equal(r.device.statues.length, 1, 'still waiting on device');
+    assert.equal(r.statues.length, 1, 'and still standing here');
   });
 
   it('records a gaze on the account; device ids + label when signed out', async () => {
@@ -217,10 +268,11 @@ describe('the client: account first, honest labelled device fallback', () => {
   });
 });
 
-describe('the SQL: written, NOT run, minimal + idempotent, RLS preserved', () => {
+describe('the SQL: RAN Dec 28 2026, minimal + idempotent, RLS preserved', () => {
   const sql = read('supabase/medusa-statues-persist.sql');
-  it('says STAGED, DO NOT RUN YET', () => {
-    assert.ok(sql.includes('STAGED, DO NOT RUN YET'));
+  it('records that it ran on his green light', () => {
+    assert.ok(sql.includes('RAN Dec 28, 2026'));
+    assert.ok(!sql.includes('DO NOT RUN'));
   });
   it('nullable victim + creature kind + heading + crumble record', () => {
     assert.ok(sql.includes('alter column victim_user_id drop not null'));
@@ -237,7 +289,7 @@ describe('the SQL: written, NOT run, minimal + idempotent, RLS preserved', () =>
 
 describe('the route: service role, signed-in writes, honest 503', () => {
   const route = read('app/api/medusa/creature-statues/route.js');
-  it('answers 503 statue_sql_waiting until the SQL runs', () => {
+  it('answers an honest 503 only if the shared record is unreachable', () => {
     assert.ok(route.includes("code: 'statue_sql_waiting'"));
     assert.ok(route.includes('status: 503'));
     assert.ok(route.includes("error.code === '42703'"), 'missing column is SQL waiting');
@@ -273,9 +325,13 @@ describe('Skyscraper host wiring: load, record, direct-hit crumble, pale stone',
     assert.ok(page.includes('STATUE_CRUMBLE_MS)'));
     assert.ok(page.includes('crumbleCreatureStatue({'));
   });
-  it('device fallback is labelled on screen', () => {
+  it('device fallback is labelled on screen, then clears itself', () => {
     assert.ok(page.includes('statueNote'));
     assert.ok(page.includes('setStatueNote(result.note)'));
+    assert.ok(page.includes('STATUE_NOTE_MS'), 'banner auto-clears');
+    assert.ok(!page.includes('SQL waiting'), 'no stale SQL claim');
+    const shared = read('components/combat/useMedusaStatues.js');
+    assert.ok(shared.includes('STATUE_NOTE_MS'), 'shared hook auto-clears');
   });
   it('statue reads pale stone, pieces pale on the ground, no health bar', () => {
     assert.ok(engine.includes("n.material.color.set('#cfd2d8')"));
