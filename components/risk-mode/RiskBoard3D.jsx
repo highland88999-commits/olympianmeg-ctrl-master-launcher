@@ -92,38 +92,54 @@ async function flagWrapTexture(player) {
   tex.anisotropy = 4;
   return tex;
 }
-// Territory label + army count, sized to read on a phone
-// (Merlin, Dec 28 2026 footage: labels tiny/unreadable):
-// big outlined name on a near-opaque dark backing, big troop
-// number in the seat-colour disc.
-function badgeTexture(name, troops, color) {
+// Army count badge (Risk mobile styling, Merlin Dec 29):
+// a plain circle in the owner's colour centred on the
+// territory, white ring, white numeral dominant. The name
+// is a separate label that only appears as you zoom in
+// (or on the selected/target tile) so the board reads as
+// counts first, names second.
+function badgeTexture(troops, color) {
   const c = document.createElement('canvas');
-  c.width = 512; c.height = 200;
+  c.width = 256; c.height = 256;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = 'rgba(3,6,12,0.90)';
-  ctx.beginPath(); ctx.roundRect(6, 6, 500, 188, 40); ctx.fill();
-  ctx.strokeStyle = '#d4af37'; ctx.lineWidth = 7; ctx.stroke();
-  ctx.fillStyle = color;
-  ctx.beginPath(); ctx.arc(76, 100, 56, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 5; ctx.stroke();
-  ctx.fillStyle = '#fff'; ctx.font = '900 68px system-ui';
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(String(troops), 76, 104);
-  let label = name;
-  let fontPx = 58;
+  ctx.beginPath(); ctx.arc(128, 128, 112, 0, Math.PI * 2);
+  ctx.fillStyle = color; ctx.fill();
+  ctx.lineWidth = 14; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+  ctx.beginPath(); ctx.arc(128, 128, 96, 0, Math.PI * 2);
+  ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.stroke();
+  const label = String(troops);
+  let fontPx = label.length > 2 ? 104 : 138;
   ctx.font = `900 ${fontPx}px system-ui`;
-  while (ctx.measureText(label).width > 350 && fontPx > 34) {
+  while (ctx.measureText(label).width > 168 && fontPx > 60) {
+    fontPx -= 8; ctx.font = `900 ${fontPx}px system-ui`;
+  }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = 10; ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+  ctx.strokeText(label, 128, 134);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(label, 128, 134);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+function nameTexture(name) {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 112;
+  const ctx = c.getContext('2d');
+  let label = name;
+  let fontPx = 56;
+  ctx.font = `900 ${fontPx}px system-ui`;
+  while (ctx.measureText(label).width > 470 && fontPx > 32) {
     fontPx -= 4; ctx.font = `900 ${fontPx}px system-ui`;
   }
-  while (label.length > 4 && ctx.measureText(label).width > 350) {
+  while (label.length > 4 && ctx.measureText(label).width > 470) {
     label = `${label.slice(0, -2)}…`;
   }
-  ctx.lineWidth = 8; ctx.strokeStyle = 'rgba(0,0,0,0.9)';
-  ctx.strokeText(label, 318, 78);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = 12; ctx.strokeStyle = 'rgba(3,6,12,0.92)';
+  ctx.strokeText(label, 256, 58);
   ctx.fillStyle = '#ffffff';
-  ctx.fillText(label, 318, 78);
-  ctx.fillStyle = '#fbbf24'; ctx.font = '800 38px system-ui';
-  ctx.fillText(troops === 1 ? '1 soldier' : `${troops} soldiers`, 318, 142);
+  ctx.fillText(label, 256, 58);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -246,13 +262,39 @@ function Soldier({ position, color, scale = 1, rotationY = 0 }) {
   );
 }
 
-function Tile({ t, project, owner, troops, selected, target, texture, onPick, badgeBase, nearest }) {
+function Tile({ t, project, owner, troops, selected, target, texture, onPick, badgeBase, nearest, nameZoomDist }) {
   const geo = useMemo(() => tileGeometry(t, project), [t, project]);
   const [cx, cy] = project(t.lat, t.lon);
   const badge = useMemo(
-    () => badgeTexture(t.name, troops, owner?.color || '#888'),
-    [t.name, troops, owner?.color]);
-  useEffect(() => () => { geo?.dispose(); badge.dispose(); }, [geo, badge]);
+    () => badgeTexture(troops, owner?.color || '#888'),
+    [troops, owner?.color]);
+  const nameTex = useMemo(() => nameTexture(t.name), [t.name]);
+  const nameRef = useRef();
+  const ringRef = useRef();
+  useEffect(() => () => { geo?.dispose(); badge.dispose(); nameTex.dispose(); },
+    [geo, badge, nameTex]);
+  // Names appear on zoom (Risk mobile): fade the name in
+  // once the camera is closer than nameZoomDist; the
+  // selected/target tile always names itself. The selected
+  // ring pulses bright so the pick is unmistakable.
+  useFrame(({ camera, clock }) => {
+    if (nameRef.current) {
+      const dist = camera.position.distanceTo(
+        new THREE.Vector3(cx, 0, -cy));
+      const zoomed = dist < nameZoomDist;
+      nameRef.current.visible = selected || target || zoomed;
+      if (nameRef.current.material) {
+        nameRef.current.material.opacity = (selected || target) ? 1
+          : Math.max(0, Math.min(1, (nameZoomDist - dist) / 14));
+      }
+    }
+    if (ringRef.current) {
+      const pulse = 1 + Math.sin(clock.elapsedTime * 4.2) * 0.08;
+      ringRef.current.scale.setScalar(pulse);
+      ringRef.current.material.opacity = 0.75
+        + Math.sin(clock.elapsedTime * 4.2) * 0.25;
+    }
+  });
   if (!geo || !owner) return null;
   const shown = Math.min(troops, 5);
   // Board legibility first (Merlin, Dec 28 2026): the label
@@ -260,19 +302,14 @@ function Tile({ t, project, owner, troops, selected, target, texture, onPick, ba
   // pieces (PEI, the Atlantic provinces) still read on a
   // phone. Crowded labels lift to different heights instead
   // of shrinking back to unreadable.
-  const badgeScale = Math.max(5.0, Math.min(badgeBase, nearest * 1.5));
-  const lift = Math.max(0, Math.min(2.8, (badgeScale - nearest) * 0.55));
-  const soldierScale = Math.max(0.5, Math.min(0.85, badgeScale / 10));
-  const offsets = [[0, 0], [-0.55, 0.3], [0.55, 0.3], [-0.4, -0.45], [0.4, -0.45]];
+  const badgeScale = Math.max(1.7, Math.min(badgeBase * 0.34, nearest * 0.52));
+  const soldierScale = Math.max(0.42, Math.min(0.7, badgeScale / 3.4));
+  const offsets = [[-0.85, 0.55], [0.85, 0.55], [-0.95, -0.5], [0.95, -0.5], [0, 0.95]];
   return (
     <group>
       <mesh geometry={geo} rotation={[-Math.PI / 2, 0, 0]}
         position={[0, selected ? 0.3 : 0, 0]}
         onClick={(e) => { e.stopPropagation(); onPick(t.id); }}>
-        {/* Flag lid is unlit true-colour: the old standard
-            material under ambient+directional+point light
-            (~3x exposure) blew the flags out to white on
-            Merlin's phone (Dec 28 2026 footage). */}
         <meshBasicMaterial attach="material-0" map={texture || undefined}
           toneMapped={false}
           color={texture
@@ -281,14 +318,31 @@ function Tile({ t, project, owner, troops, selected, target, texture, onPick, ba
         <meshStandardMaterial attach="material-1" map={texture || undefined}
           color={texture ? '#8f8f8f' : owner.color} roughness={0.8} />
       </mesh>
+      {selected ? (
+        <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]}
+          position={[cx, 0.62, -cy]}>
+          <ringGeometry args={[badgeScale * 0.72, badgeScale * 0.92, 48]} />
+          <meshBasicMaterial color="#ffffff" transparent opacity={0.95}
+            side={THREE.DoubleSide} depthWrite={false} toneMapped={false} />
+        </mesh>
+      ) : null}
       {Array.from({ length: shown }, (_, i) => (
         <Soldier key={i} color={owner.color} scale={soldierScale}
           rotationY={(i * 1.3) % Math.PI}
-          position={[cx + offsets[i][0], 0.48 + (selected ? 0.3 : 0), -cy + offsets[i][1]]} />
+          position={[cx + offsets[i][0] * badgeScale * 0.62,
+            0.48 + (selected ? 0.3 : 0),
+            -cy + offsets[i][1] * badgeScale * 0.62]} />
       ))}
-      <sprite position={[cx, 2.3 + lift + (selected ? 0.3 : 0), -cy]}
-        scale={[badgeScale, badgeScale * 0.39, 1]}>
+      {/* Army badge centred on the territory, dominant. */}
+      <sprite position={[cx, 1.35 + (selected ? 0.3 : 0), -cy]}
+        scale={[badgeScale, badgeScale, 1]}>
         <spriteMaterial map={badge} transparent depthWrite={false} />
+      </sprite>
+      {/* Name label: zoom / selected / target only. */}
+      <sprite ref={nameRef}
+        position={[cx, 1.35 + badgeScale * 0.78 + (selected ? 0.3 : 0), -cy]}
+        scale={[badgeScale * 2.6, badgeScale * 0.57, 1]}>
+        <spriteMaterial map={nameTex} transparent depthWrite={false} opacity={0} />
       </sprite>
     </group>
   );
@@ -490,7 +544,8 @@ export default function RiskBoard3D({ territories, state, selected, targets, onP
             selected={selected === t.id}
             target={!!targets?.has(t.id)}
             texture={owner ? textures[owner.id] : null}
-            onPick={onPick} badgeBase={badgeBase} nearest={nearestFor(i)} />
+            onPick={onPick} badgeBase={badgeBase} nearest={nearestFor(i)}
+            nameZoomDist={Math.max(36, boardSpan * 0.92)} />
         );
       })}
       <BattleFx event={state.lastEvent} territories={territories} project={project} />

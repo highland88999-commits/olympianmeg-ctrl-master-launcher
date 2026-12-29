@@ -94,6 +94,10 @@ export default function RiskMode() {
   const [fortifyFrom, setFortifyFrom] = useState(null);
   const [diceCount, setDiceCount] = useState(3);
   const [placeCount, setPlaceCount] = useState(1);
+  // Deploy dial (Risk mobile styling, Merlin Dec 29): tapping
+  // your tile in reinforce opens a transient troop dial /
+  // slider with cancel + confirm instead of placing blind.
+  const [deploy, setDeploy] = useState(null); // {tid, count}
   const [pickedCards, setPickedCards] = useState([]);
   const [notice, setNotice] = useState('');
   const [cloud, setCloud] = useState(null); // {lobbyId, code, host, mySeat, spectate}
@@ -112,6 +116,16 @@ export default function RiskMode() {
   const rngRef = useRef(mulberry32(Date.now() % 2147483647));
   const gameRef = useRef(null);
   gameRef.current = game;
+
+  // Transient panels only (Risk mobile): info/cards/log
+  // auto-minimize; nothing parks over the board.
+  useEffect(() => {
+    if (!panels.info && !panels.play && !panels.log) return undefined;
+    const t = setTimeout(() => setPanels(
+      { info: false, play: false, log: false }), 8000);
+    return () => clearTimeout(t);
+  }, [panels]);
+  useEffect(() => { setDeploy(null); }, [game?.phase, game?.turn]);
 
   useEffect(() => {
     let live = true;
@@ -367,9 +381,10 @@ export default function RiskMode() {
     const pid = game.turn;
     if (game.phase === 'reinforce') {
       if (game.owners[tid] === pid) {
-        act(placeTroops(game, pid, tid,
-          placeCount === 0 ? game.reinforcements : placeCount), 'place');
-      }
+        const want = placeCount === 0 ? game.reinforcements : placeCount;
+        setDeploy({ tid, count: Math.max(1,
+          Math.min(game.reinforcements, want)) });
+      } else setDeploy(null);
       setSelected(tid);
       return;
     }
@@ -680,7 +695,7 @@ export default function RiskMode() {
     panels[key] ? 'MIN' : label, panels[key], () => togglePanel(key), 46, false,
     `${panels[key] ? 'Minimize' : 'Expand'} ${label.toLowerCase()} panel`);
   const hint = game.phase === 'reinforce'
-    ? `${game.reinforcements} armies${myTurn ? ' — tap your tile' : ''}`
+    ? `${game.reinforcements} armies${myTurn ? ' — tap your tile, dial, confirm' : ''}`
     : game.phase === 'attack'
       ? (myTurn ? 'Tap your tile, then a touching enemy' : 'Watching the attack…')
       : game.phase === 'fortify' ? 'Fortified — end the turn when ready'
@@ -753,14 +768,6 @@ export default function RiskMode() {
             setSelected(null); setViewReset((n) => n + 1);
           }, 46, false, 'Fit the whole board in view')}
         </span>
-        <span style={{
-          marginLeft: 'auto', flex: '0 0 auto', fontSize: 12.5, fontWeight: 700,
-          background: 'rgba(8,8,12,0.82)', borderRadius: 999,
-          padding: '6px 12px', color: GOLD, whiteSpace: 'nowrap',
-        }}>
-          {game.phase === 'ended' ? 'Game over'
-            : `${turnPlayer?.name} · ${game.phase}`}
-        </span>
       </header>
 
       {panels.info ? (
@@ -818,6 +825,51 @@ export default function RiskMode() {
         padding: '8px 10px calc(8px + env(safe-area-inset-bottom))',
         boxSizing: 'border-box',
       }}>
+        {/* Phase bottom-centre (Risk mobile): whose phase it
+            is sits centred over the controls, not the top. */}
+        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 6 }}>
+          <span style={{
+            fontSize: 13, fontWeight: 800, letterSpacing: 0.6,
+            background: 'rgba(8,8,12,0.9)', border: `1px solid ${GOLD}`,
+            borderRadius: 999, padding: '6px 16px', color: GOLD,
+            whiteSpace: 'nowrap',
+          }}>
+            {game.phase === 'ended' ? 'Game over'
+              : `${turnPlayer?.name} · ${game.phase === 'reinforce'
+                ? `deploy ${game.reinforcements}` : game.phase}`}
+          </span>
+        </div>
+        {deploy && myTurn && game.phase === 'reinforce' ? (
+          <div role="group" aria-label="Deploy troops" style={{
+            display: 'flex', gap: 10, alignItems: 'center',
+            justifyContent: 'center', flexWrap: 'wrap', marginBottom: 8,
+            background: 'rgba(8,8,12,0.92)', border: `1px solid ${GOLD}`,
+            borderRadius: 999, padding: '8px 14px',
+          }}>
+            <strong style={{ fontSize: 13 }}>
+              Deploy {deploy.count} to{' '}
+              {board?.territories.find((t) => t.id === deploy.tid)?.name}
+            </strong>
+            {orb('−', false, () => setDeploy((d) => d && ({
+              ...d, count: Math.max(1, d.count - 1) })), 44, deploy.count <= 1,
+              'One fewer troop')}
+            <input type="range" min={1} max={Math.max(1, game.reinforcements)}
+              step={1} value={deploy.count}
+              aria-label="Troops to deploy"
+              onChange={(e) => setDeploy((d) => d && ({
+                ...d, count: Number(e.target.value) }))}
+              style={{ width: 'min(38vw, 180px)', accentColor: GOLD }} />
+            {orb('+', false, () => setDeploy((d) => d && ({
+              ...d, count: Math.min(game.reinforcements, d.count + 1) })), 44,
+              deploy.count >= game.reinforcements, 'One more troop')}
+            {orb('CANCEL', false, () => setDeploy(null), 52, false,
+              'Cancel deploy')}
+            {orb('CONFIRM', true, () => {
+              if (act(placeTroops(game, game.turn, deploy.tid,
+                deploy.count), 'place')) setDeploy(null);
+            }, 58, false, 'Confirm deploy')}
+          </div>
+        ) : null}
         {/* One compact instruction line; tap opens INFO. */}
         <button type="button" onClick={() => togglePanel('info')}
           aria-label="Expand info panel"
