@@ -17,6 +17,7 @@ import {
   edmontonParts,
   pipelineStepFor,
   normalizeFiction,
+  isCurrentOpenEdition,
   FICTION_CLOSING_LINE,
 } from '../lib/trifold/pipeline.js';
 
@@ -103,7 +104,9 @@ t('Tue 03:00 + ai_generated -> decide', pipelineStepFor(2, 3 * 60, 'ai_generated
 t('Tue 03:00 + stale draft -> decide', pipelineStepFor(2, 3 * 60, 'draft') === 'decide');
 t('Tue 05:59 + review -> decide', pipelineStepFor(2, 5 * 60 + 59, 'review') === 'decide');
 t('Tue 06:00 + ready -> publish', pipelineStepFor(2, 6 * 60, 'ready') === 'publish');
-t('Tue 06:00 + draft -> decide first, not publish', pipelineStepFor(2, 6 * 60, 'draft') === 'decide');
+t('Tue 06:00 + draft -> decide+publish same run (never stranded)', pipelineStepFor(2, 6 * 60, 'draft') === 'decide_publish');
+t('Tue 06:00 + ai_generated -> decide+publish same run', pipelineStepFor(2, 6 * 60, 'ai_generated') === 'decide_publish');
+t('Tue 06:00 + devan_submitted -> decide+publish same run', pipelineStepFor(2, 6 * 60, 'devan_submitted') === 'decide_publish');
 t('Tue 02:59 + draft -> nothing yet', pipelineStepFor(2, 2 * 60 + 59, 'draft') === null);
 t('Tue 06:00 + published -> nothing', pipelineStepFor(2, 6 * 60, 'published') === null);
 t('Wed + ready -> nothing (wrong day)', pipelineStepFor(3, 6 * 60, 'ready') === null);
@@ -118,3 +121,11 @@ t('closing line constant is exact', FICTION_CLOSING_LINE === '— This edition i
 
 console.log(`\ntrifold: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
+
+// --- current-open-edition guard (backlog/history never re-processed) ---
+const NOW = new Date('2026-12-29T13:00:00Z');
+t('fresh ai_generated, no issue -> current', isCurrentOpenEdition({ status: 'ai_generated', issue_number: null, published_at: null, created_at: '2026-12-28T09:00:10Z' }, NOW) === true);
+t('backdated published row -> not current', isCurrentOpenEdition({ status: 'published', issue_number: 16, published_at: '2026-12-15T13:00:00Z', created_at: '2026-12-14T09:00:10Z' }, NOW) === false);
+t('numbered ready row -> not current', isCurrentOpenEdition({ status: 'ready', issue_number: 16, published_at: '2026-12-15T13:00:00Z', created_at: '2026-12-28T09:00:10Z' }, NOW) === false);
+t('old backlog draft -> not current', isCurrentOpenEdition({ status: 'draft', issue_number: null, published_at: null, created_at: '2026-10-19T09:00:10Z' }, NOW) === false);
+t('missing row -> not current', isCurrentOpenEdition(null, NOW) === false);

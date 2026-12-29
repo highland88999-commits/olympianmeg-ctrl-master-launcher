@@ -36,6 +36,7 @@ import {
   pipelineStepFor,
   normalizeFiction,
   createDraftEdition,
+  isCurrentOpenEdition,
   weekNumber,
 } from '@/lib/trifold/pipeline';
 
@@ -56,6 +57,26 @@ async function safeUpdate(admin, id, patch) {
   try {
     const { error } = await admin.from('trifold_editions').update(patch).eq('id', id);
     if (error) return { ok: false, error: error.message };
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
+  }
+}
+
+/** Guarded patch: only applies while the row is still in an expected
+ *  status with no issue number — a row that moved on (published,
+ *  backfilled, already decided) is never overwritten. */
+async function safeUpdateGuarded(admin, id, patch, fromStatuses) {
+  try {
+    const { data, error } = await admin
+      .from('trifold_editions')
+      .update(patch)
+      .eq('id', id)
+      .in('status', fromStatuses)
+      .is('issue_number', null)
+      .select('id');
+    if (error) return { ok: false, error: error.message };
+    if (!data || data.length === 0) return { ok: false, error: 'row no longer in an expected status (guarded update matched nothing)' };
     return { ok: true };
   } catch (e) {
     return { ok: false, error: String((e && e.message) || e) };
@@ -104,11 +125,11 @@ async function stepAiGenerate(admin, edition, actions) {
     actions.push({ step: 'ai_generate', ok: false, note: 'Buddy missed the Monday deadline and AI generation failed — left for him.' });
     return;
   }
-  const r = await safeUpdate(admin, edition.id, {
-    negative_fiction: negative || edition.negative_fiction || '',
-    positive_fiction: positive || edition.positive_fiction || '',
-    status: 'ai_generated',
-  });
+  const patch = { status: 'ai_generated' };
+  // Never wipe or replace fiction that is already loaded.
+  if (!String(edition.negative_fiction || '').trim() && negative) patch.negative_fiction = negative;
+  if (!String(edition.positive_fiction || '').trim() && positive) patch.positive_fiction = positive;
+  const r = await safeUpdateGuarded(admin, edition.id, patch, ['draft', 'review']);
   actions.push(r.ok
     ? { step: 'ai_generate', ok: true, note: 'Buddy missed the Monday deadline — AI drafted both fictional takes with his key.' }
     : { step: 'ai_generate', ok: false, note: `AI wrote the takes, but the status update failed (migration pending?): ${r.error}` });
@@ -126,11 +147,13 @@ async function stepDecide(admin, edition, actions) {
   if (!negative && creds) negative = await tryGenerate(creds, edition, 'negative');
   if (!positive && creds) positive = await tryGenerate(creds, edition, 'positive');
 
-  const r = await safeUpdate(admin, edition.id, {
-    negative_fiction: negative,
-    positive_fiction: positive,
-    status: 'ready',
-  });
+  const patch = { status: 'ready' };
+  // Only write a lens when the result is non-empty — decide must never
+  // blank fiction that was already loaded (Dec 2026 backfill wipe).
+  if (negative) patch.negative_fiction = negative;
+  if (positive) patch.positive_fiction = positive;
+  const r = await safeUpdateGuarded(admin, edition.id, patch, ['devan_submitted', 'ai_generated', 'draft', 'review']);
+  if (!r.ok) await noteFailure(admin, edition.id, `Tue decide failed: ${r.error}`);
   actions.push(r.ok
     ? {
         step: 'decide', ok: true,
@@ -145,13 +168,14 @@ async function stepDecide(admin, edition, actions) {
 // --- Step 4: Tuesday 06:00 — publish + notify. ---
 async function stepPublish(admin, edition, actions) {
   const issueNumber = await nextIssueNumber(admin);
-  const r = await safeUpdate(admin, edition.id, {
+  const r = await safeUpdateGuarded(admin, edition.id, {
     status: 'published',
     issue_number: issueNumber,
     published_at: new Date().toISOString(),
-  });
+  }, ['ready']);
   if (!r.ok) {
-    actions.push({ step: 'publish', ok: false, note: `Publish failed (migration pending?): ${r.error}` });
+    await noteFailure(admin, edition.id, `Tue publish failed: ${r.error}`);
+    actions.push({ step: 'publish', ok: false, note: `Publish failed: ${r.error}` });
     return;
   }
   try {
@@ -196,16 +220,21 @@ export const GET = apiGuard(async function GET(req) {
 
   let edition = null;
   try {
+    const since = new Date(Date.now() - 8 * 86400000).toISOString();
     const { data, error } = await admin
       .from('trifold_editions')
       .select('*')
       .neq('status', 'published')
+      .is('issue_number', null)
+      .is('published_at', null)
+      .gte('created_at', since)
       .order('created_at', { ascending: false })
       .limit(10);
     if (error) throw new Error(error.message);
     // Prefer the newest edition WITH content (og_stories); orphans are empty.
-    // Falls back to the newest row so a week is never empty.
-    const rows = Array.isArray(data) ? data : [];
+    // Falls back to the newest row so a week is never empty. Backlog rows
+    // and anything already numbered/published are history — never touched.
+    const rows = (Array.isArray(data) ? data : []).filter((r) => isCurrentOpenEdition(r));
     edition = rows.find((r) => Array.isArray(r.og_stories) && r.og_stories.length > 0) || rows[0] || null;
     // Clean up orphans: delete empty drafts older than the chosen edition.
     if (edition && rows.length > 1) {
@@ -239,6 +268,11 @@ export const GET = apiGuard(async function GET(req) {
     const step = pipelineStepFor(now.weekday, now.totalMinutes, edition.status);
     if (step === 'ai_generate') await stepAiGenerate(admin, edition, actions);
     else if (step === 'decide') await stepDecide(admin, edition, actions);
+    else if (step === 'decide_publish') {
+      // Decide was missed before publish time — do both in this run.
+      const decided = await stepDecide(admin, edition, actions);
+      if (decided) await stepPublish(admin, { ...edition, status: 'ready' }, actions);
+    }
     else if (step === 'publish') await stepPublish(admin, edition, actions);
     else actions.push({ step: 'none', ok: true, note: 'Nothing due at this Edmonton time for this status.' });
   } catch (e) {
