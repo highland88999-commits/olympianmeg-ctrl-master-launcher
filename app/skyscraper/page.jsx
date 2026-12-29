@@ -26,7 +26,7 @@ import { CHAIN_BURN_MESSAGE_MS } from '@/lib/ghost-rider/chain';
 import { registerTargetProvider } from '@/lib/combat/target-lock';
 import { nextCombo, builtinWeaponFor, isBuiltinStrike, builtinStrikeDamage, handlingProfile } from '@/lib/combat/martial-arts';
 import { freeHandFor, staffCombatFormFor } from '@/lib/combat/dual-wield';
-import { muzzleWorldOrigin, shotEndpoint } from '@/lib/combat/weapon-fire';
+import { muzzleWorldOrigin, convergedShotEndpoint, aimRayClosest, isProjectileClass } from '@/lib/combat/weapon-fire';
 import { useThanosSnap, ThanosSnapOrb } from '@/components/combat/ThanosSnap';
 import { collectSuperSpeed, drainSuperSpeed, superSpeedState, SUPER_SPEED_RESPAWN_MS } from '@/lib/powerups/superspeed';
 import { stepLightcycleRed, formatRedTimer, LIGHTCYCLE_RED_STORAGE_KEY } from '@/lib/skyscraper/lightcycle';
@@ -691,15 +691,34 @@ export default function OmegaTower() {
                 const dist = Math.hypot(dx, dz);
                 if (dist > rangeM) continue;
                 const dot = dist < 0.01 ? 1 : (dx * fwd.x + dz * fwd.z) / dist;
+                if (isProjectileClass(handling.weaponClass)) {
+                    // Shot hits where aiming: centre within 1.1 m of
+                    // the crosshair ray (derived body radius).
+                    const liveY = live && Array.isArray(live.pos) ? live.pos[1] : d.pos[1];
+                    const rc = aimRayClosest({ x: es.x, y: es.y + 1.6, z: es.z },
+                        Number.isFinite(es.cameraYaw) ? es.cameraYaw : es.heading,
+                        Number.isFinite(es.cameraPitch) ? es.cameraPitch : 0,
+                        { x: px, y: liveY + 1.4, z: pz });
+                    if (rc.along <= 0 || rc.miss > 1.1) continue;
+                    if (!best || rc.along < best.dist) best = { d, dist: rc.along };
+                    continue;
+                }
                 if (dot < 0.55) continue;
                 if (!best || dist < best.dist) best = { d, dist };
             }
             // Barrel/bow tip, not chest centre (Dec 28): right-hand
             // carry + class muzzle offset, heading-true.
-            const muzzle = muzzleWorldOrigin({
-                player: { x: es.x, y: es.y, z: es.z },
-                yaw: es.heading, weaponClass: handling.weaponClass,
-            });
+            // Aim truth (Dec 29): direction is the CAMERA crosshair
+            // ray (yaw+pitch, ADS and hip); origin is the actual
+            // drawn barrel tip the engine publishes, analytic
+            // muzzle only as first-frame fallback.
+            const aimYaw = Number.isFinite(es.cameraYaw) ? es.cameraYaw : es.heading;
+            const aimPitch = Number.isFinite(es.cameraPitch) ? es.cameraPitch : 0;
+            const eye = { x: es.x, y: es.y + 1.6, z: es.z };
+            const muzzle = (Array.isArray(es.muzzleWorld) && es.muzzleClass === handling.weaponClass)
+                ? { x: es.muzzleWorld[0], y: es.muzzleWorld[1], z: es.muzzleWorld[2] }
+                : muzzleWorldOrigin({ player: { x: es.x, y: es.y, z: es.z }, yaw: aimYaw, pitch: aimPitch, weaponClass: handling.weaponClass });
+            const shotTo = (distanceM) => { const p = convergedShotEndpoint({ eye, muzzle, yaw: aimYaw, pitch: aimPitch, distanceM }); return [p.x, p.y, p.z]; };
             // Elemental orbs shoot FROM the head of the
             // wizard's staff itself (Merlin Dec 28 late): the
             // engine publishes the seated orb slot's world
@@ -775,8 +794,7 @@ export default function OmegaTower() {
                 comboRef.current = nextCombo(comboRef.current, false);
                 setComboHud(null);
                 if (handling.boom || staffOrbShot || (builtin && builtin.kind === 'ranged')) {
-                    const miss = shotEndpoint({ x: from[0], y: from[1], z: from[2] }, es.heading, 0, Math.min(rangeM, 24));
-                    pushFx({ from, to: [miss.x, miss.y, miss.z], boom: true, bullet: ['firearm','native'].includes(handling.weaponClass) && !staffOrbShot, orb: staffOrbShot, element: staffOrbShot ? profile.elemental.element : null, color: staffOrbShot ? profile.elemental.color : '#ffb35c' });
+                    pushFx({ from, to: shotTo(Math.min(rangeM, 24)), boom: true, bullet: ['firearm','native'].includes(handling.weaponClass) && !staffOrbShot, orb: staffOrbShot, element: staffOrbShot ? profile.elemental.element : null, color: staffOrbShot ? profile.elemental.color : '#ffb35c' });
                 }
                 strikeStepRef.current += 1;
                 combatVisualRef.current = { ...combatVisualRef.current, on: true, weaponClass: handling.weaponClass, strikeAt: Date.now(), limb: 'right-hand', strikeHand: profile.strikeHand || 'main', strikeStep: strikeStepRef.current };
@@ -839,7 +857,7 @@ export default function OmegaTower() {
             setDummies((prev) => engageOnly(
                 prev.map((d) => d.id === best.d.id ? { ...best.d } : d),
                 killed ? null : best.d.id));
-            pushFx({ from, to: [best.d.pos[0], best.d.pos[1] + 1.4, best.d.pos[2]], boom, bullet: ['firearm','native'].includes(handling.weaponClass) && !profile.elemental, orb: staffOrbShot, element: staffOrbShot ? profile.elemental.element : null, color: profile.elemental ? profile.elemental.color : (boom ? '#ffb35c' : '#ffd76a') });
+            pushFx({ from, to: isProjectileClass(handling.weaponClass) ? shotTo(best.dist) : [best.d.pos[0], best.d.pos[1] + 1.4, best.d.pos[2]], boom, bullet: ['firearm','native'].includes(handling.weaponClass) && !profile.elemental, orb: staffOrbShot, element: staffOrbShot ? profile.elemental.element : null, color: profile.elemental ? profile.elemental.color : (boom ? '#ffb35c' : '#ffd76a') });
             strikeStepRef.current += 1;
             combatVisualRef.current = { ...combatVisualRef.current, on: true, weaponClass: handling.weaponClass, strikeAt: Date.now(), limb, strikeHand: profile.strikeHand || 'main', strikeStep: strikeStepRef.current, element: profile.elemental ? profile.elemental.element : combatVisualRef.current.element };
             return { hit: true, damage, killed };

@@ -460,14 +460,14 @@ function WeaponModel({ drawn = false }) {
                 <mesh position={[0, -0.12, 0]}><cylinderGeometry args={[0.04, 0.045, 0.24, 12]} /><meshStandardMaterial color="#9aa7b4" metalness={0.9} roughness={0.25} /></mesh>
                 <mesh position={[0, -0.02, 0]}><cylinderGeometry args={[0.055, 0.055, 0.05, 12]} /><meshStandardMaterial color="#1c2733" metalness={0.7} roughness={0.35} /></mesh>
             </group>
-            <group name="firearm" position={[0, 0.1, -0.18]}>
+            <group name="firearm" position={[0, 0.1, -0.18]}><group name="muzzle-tip" position={[0, 0.12, -0.53]} />
                 <mesh position={[0, 0.08, 0]}><boxGeometry args={[0.07, 0.14, 0.52]} /><meshStandardMaterial color="#232b34" metalness={0.7} roughness={0.4} /></mesh>
                 <mesh position={[0, 0.12, -0.38]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.028, 0.028, 0.3, 10]} /><meshStandardMaterial color="#39434e" metalness={0.8} roughness={0.3} /></mesh>
                 <mesh position={[0, -0.08, -0.08]} rotation={[0.25, 0, 0]}><boxGeometry args={[0.055, 0.24, 0.09]} /><meshStandardMaterial color="#161c23" metalness={0.6} roughness={0.5} /></mesh>
                 <mesh position={[0, -0.1, 0.18]} rotation={[0.5, 0, 0]}><boxGeometry args={[0.06, 0.22, 0.08]} /><meshStandardMaterial color="#2a1c10" roughness={0.8} /></mesh>
                 <mesh position={[0, 0.2, -0.05]}><boxGeometry args={[0.03, 0.06, 0.2]} /><meshStandardMaterial color="#39434e" metalness={0.8} roughness={0.3} /></mesh>
             </group>
-            <group name="native" position={[0, 0.12, -0.12]}>
+            <group name="native" position={[0, 0.12, -0.12]}><group name="muzzle-tip" position={[0, 0.08, -0.43]} />
                 <mesh position={[0, 0.05, 0]}><boxGeometry args={[0.09, 0.16, 0.44]} /><meshStandardMaterial color="#2b3644" metalness={0.75} roughness={0.3} emissive="#0ea5e9" emissiveIntensity={0.25} /></mesh>
                 <mesh position={[0, 0.08, -0.32]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.045, 0.06, 0.22, 12]} /><meshStandardMaterial color="#7dd3fc" emissive="#38bdf8" emissiveIntensity={drawn ? 1.4 : 0.5} /></mesh>
                 <mesh position={[0, -0.12, 0.12]} rotation={[0.45, 0, 0]}><boxGeometry args={[0.07, 0.24, 0.09]} /><meshStandardMaterial color="#161c23" metalness={0.6} roughness={0.5} /></mesh>
@@ -477,7 +477,7 @@ function WeaponModel({ drawn = false }) {
                 string joining the limb tips behind the grip. Was
                 bulging sideways (-X) with the string floating at
                 x=+0.42, disconnected from both tips. */}
-            <group name="bow" rotation={[0, -Math.PI / 2, 0]}>
+            <group name="bow" rotation={[0, -Math.PI / 2, 0]}><group name="muzzle-tip" position={[0, 0.02, -0.12]} />
                 <mesh rotation={[0, 0, Math.PI / 2]}><torusGeometry args={[0.42, 0.028, 8, 24, Math.PI]} /><meshStandardMaterial color="#5b3a1e" roughness={0.7} /></mesh>
                 <mesh position={[0, 0, 0]}><cylinderGeometry args={[0.006, 0.006, 0.84, 6]} /><meshBasicMaterial color="#e8e2d0" /></mesh>
             </group>
@@ -1503,7 +1503,8 @@ export default function NexusEngine({
             engineStateRef.current = {
                 x: playerPos.current.x, y: playerPos.current.y, z: playerPos.current.z,
                 heading: aiming ? camCurrentRef.current.yaw : headingRef.current,
-                cameraYaw: camCurrentRef.current.yaw, floor: currentFloor,
+                cameraYaw: camCurrentRef.current.yaw,
+                cameraPitch: camCurrentRef.current.pitch || 0, floor: currentFloor,
                 driving: animState === 'DRIVING', airborne: hopRef.current.y > 0.05,
                 dragons: dragonsRef.current.map((d) => ({ id: d.id, name: d.name, pos: d.pos, state: d.state })),
                 demogorgons: (dummies || []).map((d) => {
@@ -1773,6 +1774,13 @@ export default function NexusEngine({
             // shot source for the page's attack logic.
             if (engineStateRef && engineStateRef.current) {
                 engineStateRef.current.staffHead = staffHeadWorld(drawnWeaponRef.current, staffRef.current);
+                // Actual drawn barrel tip world pos (Dec 29: bullets
+                // from the barrel itself, not an analytic estimate).
+                const dg = drawnWeaponRef.current;
+                const variant = dg && dg.visible ? dg.children.find((c) => c.visible) : null;
+                const tip = variant ? variant.children.find((c) => c.name === 'muzzle-tip') : null;
+                if (tip) { tip.getWorldPosition(_staffHeadV); engineStateRef.current.muzzleWorld = [_staffHeadV.x, _staffHeadV.y, _staffHeadV.z]; engineStateRef.current.muzzleClass = variant.name; }
+                else { engineStateRef.current.muzzleWorld = null; engineStateRef.current.muzzleClass = null; }
             }
         }
 
