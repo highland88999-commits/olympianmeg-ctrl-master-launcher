@@ -33,7 +33,7 @@ import { createCameraState, dragCamera, dampCamera, cameraRelativeMove, turnHead
 // heading, backpack on the back, peers included. No exceptions.
 import { modelYawOffset, peerHostYaw, BACKPACK_LOCAL, BACKPACK_PANEL, BACKPACK_PANEL_LOCAL, backpackStraighten, gaitLeanRotationX } from '@/lib/world/facing-law';
 import { OMEGA_FLAG_VIDEO_SRC } from '@/lib/skyscraper/omega-flag';
-import { staffCombatPose } from '@/lib/combat/conviction';
+import { staffCombatPose, axeCombatPose } from '@/lib/combat/conviction';
 import { flameCutsceneAt, hearthFor, flameOrbCentre } from '@/lib/skyscraper/eternal-flame-cutscene';
 import { stickTargets, stepVelocity, steerYaw, isWallHitName, walkStep, WALK_SPEED, BACKPEDAL_FACTOR, stepJump, JUMP_VELOCITY, createJumpStreak, pressJumpStreak, landJumpStreak, jumpStreakBrokenByPause, chaseCameraOffset, stepJumpCameraFollow, cameraGroundFloorY, WALK_ACCEL, BIKE_ACCEL, BIKE_BRAKE, BIKE_MAX_SPEED } from '@/lib/skyscraper/movement';
 import { SUPER_SPEED_RESPAWN_MS } from '@/lib/powerups/superspeed';
@@ -1617,8 +1617,14 @@ export default function NexusEngine({
                 const staffRoll = cv && cv.weaponClass === 'staff' && cv.on
                     ? staffCombatPose({ step: cv.strikeStep || 0, p: Math.min(1, strikeAgeS / 0.46), guarding: !!aimingRef.current }).staffRoll
                     : 0;
+                // Axe edge alignment: roll keeps the edge leading
+                // the arc plane (diagonal/sweep/hook), haft block
+                // cocks the head up while aiming.
+                const axeRoll = cv && cv.weaponClass === 'axe' && cv.on
+                    ? axeCombatPose({ step: cv.strikeStep || 0, p: Math.min(1, strikeAgeS / 0.56), guarding: !!aimingRef.current && strikeAgeS >= 0.56 }).axeRoll
+                    : 0;
                 drawnWeaponRef.current.rotation.set(
-                    dual.main.rx, dual.main.ry || 0, dual.main.rz + staffRoll, 'YXZ');
+                    dual.main.rx, dual.main.ry || 0, dual.main.rz + staffRoll + axeRoll, 'YXZ');
             }
         }
         const yoda = isYoda(walkerCharacterId);
@@ -2350,6 +2356,24 @@ export default function NexusEngine({
                             phase: Math.min(1, strikeAge / 460),
                             guarding: aimingRef.current && strikeAge >= 460,
                             counter: aimingRef.current && strikeAge < 460,
+                        },
+                    });
+                } else if (cvStrike && cvStrike.weaponClass === 'axe' && cvStrike.on
+                    && (strikeAge < 560 || aimingRef.current) && animState === 'FREE_ROAM') {
+                    // AXE FIGHTING (Merlin Dec 28 late): head-heavy
+                    // combo form, 560ms a cut (heavier than staff);
+                    // aiming holds the haft block, striking out of
+                    // it is the counter chop.
+                    selfHandle.update('axe', dt, state.clock.elapsedTime, {
+                        weaponSide: 'R', weaponHeld: true, weaponCarry: true, courage: true,
+                        weaponClass: 'axe',
+                        lookYaw: Math.atan2(Math.sin(camCurrentRef.current.yaw - headingRef.current), Math.cos(camCurrentRef.current.yaw - headingRef.current)),
+                        lookPitch: camCurrentRef.current.pitch || 0,
+                        axe: {
+                            step: cvStrike.strikeStep || 0,
+                            phase: Math.min(1, strikeAge / 560),
+                            guarding: aimingRef.current && strikeAge >= 560,
+                            counter: aimingRef.current && strikeAge < 560,
                         },
                     });
                 } else if (strikeAge < 320 && animState === 'FREE_ROAM' && !gunStrike) {
