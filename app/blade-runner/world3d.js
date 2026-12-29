@@ -91,7 +91,7 @@ import {
   stepInterior,
   worldToLocal,
 } from '@/lib/blade-runner/interiors';
-import { containRiderInCar, liftWaitsAtStop, nextLiftAction, rideDurationS } from '@/lib/blade-runner/elevator';
+import { advanceDoorT, bridgePlate, containRiderInCar, liftWaitsAtStop, nextLiftAction, rideDurationS } from '@/lib/blade-runner/elevator';
 // THE MEMORY VAULT (Merlin, Dec 8, 2026) — pure lib: addresses, orb
 // sizes, labels, copy rules. No three.js here.
 import {
@@ -2855,7 +2855,7 @@ function updateInteriorLifts(buildingId, layout, walker, dt, liftStateRef, inter
     for (const lift of layout.lifts) {
       const gi = lift.stops.indexOf(0);
       const stopIndex = gi >= 0 ? gi : 0;
-      per[lift.id] = { y: lift.stops[stopIndex], stopIndex, dwell: 0, riding: false, rideFrom: 0, rideTo: 0, rideT: 0, rideDur: ELEVATOR_RIDE_S, targetY: null, riderAboard: false };
+      per[lift.id] = { y: lift.stops[stopIndex], stopIndex, dwell: 0, riding: false, rideFrom: 0, rideTo: 0, rideT: 0, rideDur: ELEVATOR_RIDE_S, targetY: null, riderAboard: false, doorT: 1, pendingRide: null };
     }
     liftStateRef.current[buildingId] = per;
   }
@@ -2893,6 +2893,8 @@ function updateInteriorLifts(buildingId, layout, walker, dt, liftStateRef, inter
       if (!inCar && atCarDoor) boardWalker();
     }
     const startRide = (toY) => {
+      if ((st.doorT ?? 0) > 0) { st.pendingRide = toY; return; }
+      st.pendingRide = null;
       st.riding = true;
       st.rideFrom = st.y;
       st.rideTo = toY;
@@ -2944,13 +2946,20 @@ function updateInteriorLifts(buildingId, layout, walker, dt, liftStateRef, inter
     } else {
       st.dwell = 0;
     }
+    // Door + bridge (Merlin Dec 29): stopped at a stop = door opens,
+    // connecting floor extends flush; pending ride waits for retract.
+    const atStop = lift.stops.some((stop) => Math.abs(st.y - stop) <= 0.05);
+    st.doorT = advanceDoorT(st.doorT ?? 0, dt, !st.riding && atStop && st.pendingRide === null);
+    if (st.pendingRide !== null && st.doorT <= 0 && !st.riding) startRide(st.pendingRide);
+    const bridge = bridgePlate(lift, st.y, st.doorT);
+    if (bridge && st.doorT > 0.5) liftCars.push(bridge);
     liftCars.push({
       minX: cx - lift.car.w / 2, maxX: cx + lift.car.w / 2,
       minZ: cz - lift.car.d / 2, maxZ: cz + lift.car.d / 2,
       y: st.y,
     });
     for (const stop of lift.stops) {
-      if (Math.abs(st.y - stop) <= 0.05) continue; // car here: gate open
+      if (Math.abs(st.y - stop) <= 0.05 && (st.doorT ?? 0) > 0.8) continue; // car here + door open
       if (lift.doorFace === 'east') {
         liftDoors.push({ minX: lift.shaft.maxX - 0.1, maxX: lift.shaft.maxX + 0.1, minY: stop, maxY: stop + 3, minZ: cz - lift.car.d / 2, maxZ: cz + lift.car.d / 2 });
       } else {
@@ -3165,6 +3174,7 @@ function InteriorScene({ buildingId, playerRef, interiorRef, liftStateRef, vault
   }, [layout]);
   const carRefs = useRef({});
   const doorRefs = useRef({});
+  const bridgeRefs = useRef({});
   const lightRefs = useRef({});
   // PLAN §18 (corrected) probe gate: the named-building wall prompts
   // stand as the pack wrote them (Tyrell keeps its four, the Bradbury
@@ -3208,18 +3218,30 @@ function InteriorScene({ buildingId, playerRef, interiorRef, liftStateRef, vault
     for (const lift of layout.lifts) {
       const st = liftStateRef.current[buildingId] && liftStateRef.current[buildingId][lift.id];
       const g = carRefs.current[lift.id];
-      if (g && st) {
-        const cx = (lift.shaft.minX + lift.shaft.maxX) / 2;
-        const cz = (lift.shaft.minZ + lift.shaft.maxZ) / 2;
-        g.position.set(cx, st.y, cz);
-      }
+      const cx = (lift.shaft.minX + lift.shaft.maxX) / 2;
+      const cz = (lift.shaft.minZ + lift.shaft.maxZ) / 2;
+      if (g && st) g.position.set(cx, st.y, cz);
       const doors = doorRefs.current[lift.id];
       if (doors) {
         doors.forEach((panel, i) => {
           if (!panel) return;
           const stop = lift.stops[i];
-          panel.visible = !st || Math.abs(st.y - stop) > 0.05;
+          const here = st && Math.abs(st.y - stop) <= 0.05;
+          const open = here ? (st.doorT ?? 0) : 0;
+          panel.visible = open < 1;
+          // Door slides sideways into the wall as it opens.
+          if (lift.doorFace === 'east') panel.position.set(lift.shaft.maxX, stop + 1.5, cz + open * lift.car.d);
+          else panel.position.set(cx + open * lift.car.w, stop + 1.5, lift.shaft.minZ);
         });
+      }
+      const bp = bridgeRefs.current[lift.id];
+      if (bp) {
+        const plate = st ? bridgePlate(lift, st.y, st.doorT ?? 0) : null;
+        bp.visible = !!plate;
+        if (plate) {
+          bp.position.set((plate.minX + plate.maxX) / 2, plate.y - 0.05, (plate.minZ + plate.maxZ) / 2);
+          bp.scale.set(Math.max(0.01, plate.maxX - plate.minX), 0.1, Math.max(0.01, plate.maxZ - plate.minZ));
+        }
       }
     }
     // Lights: intensity-gated, never visibility-gated (constant
@@ -3363,6 +3385,12 @@ function InteriorScene({ buildingId, playerRef, interiorRef, liftStateRef, vault
           </group>
         );
       })}
+      {layout.lifts.map((lift) => (
+        <mesh key={`${lift.id}-bridge`} ref={(g) => { if (g) bridgeRefs.current[lift.id] = g; }} visible={false}>
+          <boxGeometry args={[1, 1, 1]} />
+          <meshStandardMaterial color="#3a4150" roughness={0.5} metalness={0.5} emissive="#d9a441" emissiveIntensity={0.15} />
+        </mesh>
+      ))}
       {/* Zone-gated point lights (§14): constant-count slots,
           intensity 0 while inactive (see lightSlots above). */}
       {lightSlots.map((l) => (

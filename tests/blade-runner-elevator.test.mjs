@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { containRiderInCar, floorLabel, floorOptions, liftNearPlayer, liftWaitsAtStop, nextLiftAction, rideDurationS } from '../lib/blade-runner/elevator.js';
+import { advanceDoorT, bridgePlate, containRiderInCar, floorLabel, floorOptions, liftNearPlayer, liftWaitsAtStop, nextLiftAction, rideDurationS } from '../lib/blade-runner/elevator.js';
 import { interiorLayout, interiorIds } from '../lib/blade-runner/interiors.js';
 
 let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
@@ -90,3 +90,16 @@ ok(Math.abs(w.x-cx)<=lift.car.w/2 && Math.abs(w.z-cz)<=lift.car.d/2 && w.y===42 
 ok(liftWaitsAtStop({riding:false,targetY:null}) && !liftWaitsAtStop({riding:true,targetY:null}),'car waits at floor');
 ok(!world3d.includes('st.dwell >= ELEVATOR_DWELL_S'),'no dwell auto-depart');
 console.log(`elevator-wait: included in ${n} checks`);
+
+// Door + bridge (Merlin Dec 29): opens/extends on arrival+boarding,
+// retracts before ride, flush no gap.
+ok(advanceDoorT(0,0.3,true)===0.5 && advanceDoorT(0.5,0.3,true)===1 && advanceDoorT(1,0.6,false)===0,'door animates open/close');
+const east={shaft:{minX:0.5,maxX:5,minZ:-2,maxZ:2},car:{w:4.5,d:4},doorFace:'east'};
+const bp=bridgePlate(east,84,1);
+ok(bp.minX===5 && bp.maxX===5.6 && bp.y===84 && bp.maxZ-bp.minZ===4,'east bridge flush car edge to floor');
+ok(bridgePlate(east,84,0)===null && bridgePlate(east,84,0.5).maxX<bp.maxX,'bridge retracts');
+const north={shaft:{minX:-2,maxX:2,minZ:-2,maxZ:2},car:{w:3,d:3}};
+const np=bridgePlate(north,0,1);
+ok(np.maxZ===-1.5 && np.minZ===-2.6 && np.y===0,'north bridge flush');
+ok(world3d.includes('pendingRide') && world3d.includes('bridgePlate(lift, st.y, st.doorT)'),'ride waits retract, bridge drawn+walkable');
+console.log(`elevator-bridge: included in ${n} checks`);
