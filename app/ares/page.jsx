@@ -5,6 +5,7 @@ import { BackButton } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { summarize } from '@/lib/ares/intel';
 import { findCohorts } from '@/lib/ares/cohorts';
+import { aresLawSummary } from '@/lib/ares/law';
 import ThreatGauge from '@/components/ares/ThreatGauge';
 import HivePanel from '@/components/ares/HivePanel';
 import CommandPanel from '@/components/ares/CommandPanel';
@@ -448,6 +449,13 @@ export default function AresConsole() {
             <AresSection {...sectionProps('top-lists')}>
               <TopLists events={events} />
             </AresSection>
+            <section className="ares-panel px-4 py-3" aria-label="ARES law">
+              <p className="text-[11px] uppercase tracking-[0.25em] text-fuchsia-300/80">ARES Law</p>
+              <p className="mt-1 text-sm text-zinc-300">{aresLawSummary().statement}</p>
+              <p className="mt-1 text-xs text-zinc-500">
+                Defensive floor {aresLawSummary().defensiveFloor.toLocaleString('en-US')} agents · standing total {aresLawSummary().standingTotal.toLocaleString('en-US')} · posture defensive · offensive gated to Merlin&rsquo;s explicit order
+              </p>
+            </section>
             <AresSection {...sectionProps('hive')}>
               <HivePanel hive={hive} />
             </AresSection>
@@ -485,7 +493,7 @@ export default function AresConsole() {
               <DuoMathPanel />
             </AresSection>
             <footer className="pb-8 pt-2 text-center text-[11px] text-zinc-600">
-              Defensive only. Ares logs and blocks; it never retaliates. Evidence older than 90 days is purged.
+              Defensive by default. Ares logs, traps and blocks; offensive only if ever needed, on Merlin&rsquo;s explicit order. Evidence older than 90 days is purged.
             </footer>
             <AresSection {...sectionProps('broadcast')}>
               <BroadcastStudio />

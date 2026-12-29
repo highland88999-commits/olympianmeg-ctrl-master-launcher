@@ -77,6 +77,7 @@ import {
   walkerInDoorTrigger,
 } from '@/lib/ares/prison';
 import { getPrisonEnvTexture, prisonMaterial } from '@/lib/ares/prison-cgi';
+import { endlessHallSegments } from '@/lib/ares/prison-expansion';
 import {
   PRISON_SCREEN_W,
   PRISON_SCREEN_H,
@@ -551,10 +552,31 @@ export function PrisonScene({ cells, walkerRef, inputRef, layout, muted = false,
       <mesh position={[0, hall.heightM, 0]} rotation={[Math.PI / 2, 0, 0]} material={shellMats.ceiling}>
         <planeGeometry args={[hall.lengthM, hall.widthM]} />
       </mesh>
-      {[-hall.lengthM / 2, hall.lengthM / 2].map((x) => (
-        <mesh key={x} position={[x, hall.heightM / 2, 0]} material={shellMats.endWall}>
-          <boxGeometry args={[0.3, hall.heightM, hall.widthM]} />
-        </mesh>
+      {/* entrance end wall only — the far end is ENDLESS (Merlin,
+          Dec 29): no wall, the hall recedes into fog, cells without
+          end, capacity growing with demand. */}
+      <mesh position={[-hall.lengthM / 2, hall.heightM / 2, 0]} material={shellMats.endWall}>
+        <boxGeometry args={[0.3, hall.heightM, hall.widthM]} />
+      </mesh>
+      {endlessHallSegments(hall).map((seg) => (
+        <group key={seg.index} position={[seg.centerX, 0, 0]}>
+          <mesh position={[0, 0, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[seg.lengthM, hall.widthM]} />
+            <meshStandardMaterial color="#0a0a0c" emissive={PRISON_RED.light} emissiveIntensity={0.25 * seg.fade} transparent opacity={seg.fade} />
+          </mesh>
+          {[-hall.widthM / 2, hall.widthM / 2].map((z) => (
+            <mesh key={z} position={[0, hall.heightM / 2, z]}>
+              <boxGeometry args={[seg.lengthM, hall.heightM, 0.3]} />
+              <meshStandardMaterial color="#111114" emissive={PRISON_RED.light} emissiveIntensity={0.35 * seg.fade} transparent opacity={seg.fade} />
+            </mesh>
+          ))}
+          {[-hall.walkwayHalfM, hall.walkwayHalfM].map((z) => (
+            <mesh key={z} position={[0, 0.03, z]} rotation={[-Math.PI / 2, 0, 0]}>
+              <planeGeometry args={[seg.lengthM, 0.18]} />
+              <meshStandardMaterial color={PRISON_RED.flame} emissive={PRISON_RED.light} emissiveIntensity={1.8 * seg.fade} transparent opacity={seg.fade} />
+            </mesh>
+          ))}
+        </group>
       ))}
       {/* side walls behind the cells */}
       {[-hall.widthM / 2, hall.widthM / 2].map((z) => (

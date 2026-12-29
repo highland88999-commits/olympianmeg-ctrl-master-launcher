@@ -99,6 +99,7 @@ import {
   markDone,
   markNeeds,
 } from '../../../../lib/ares/command.js';
+import { aresLawSummary, offensiveGate } from '../../../../lib/ares/law.js';
 import {
   MEMORY_KIND,
   saveMemoryNote,
@@ -205,6 +206,7 @@ export const GET = apiGuard(async function GET(request) {
       agents: ALL_AGENTS,
       capabilities: AGENT_CAPABILITIES,
       fleet: getStaticFleet(),
+      law: aresLawSummary(),
       tasks: [],
       memoryNotes: [],
       tools: listTools(),
@@ -218,6 +220,7 @@ export const GET = apiGuard(async function GET(request) {
       agents: ALL_AGENTS,
       capabilities: AGENT_CAPABILITIES,
       fleet: getStaticFleet(),
+      law: aresLawSummary(),
       tasks: [],
       memoryNotes: [],
       tools: listTools(),
@@ -231,6 +234,7 @@ export const GET = apiGuard(async function GET(request) {
     agents: ALL_AGENTS,
     capabilities: AGENT_CAPABILITIES,
     fleet: getFleetSummary(active),
+    law: aresLawSummary(),
     tasks: rows,
     memoryNotes,
     tools: listTools(),
@@ -312,6 +316,13 @@ export const POST = apiGuard(async function POST(request) {
   }
   if (!direction) {
     return Response.json({ error: 'a direction is required' }, { status: 400 });
+  }
+  // ARES LAW (Merlin, Dec 29): defensive by default; offensive only
+  // if ever needed, on Merlin's explicit confirmed order. This route
+  // is already owner-locked above; the gate adds the per-order flag.
+  const gate = offensiveGate({ direction, isOwner: true, offensiveConfirmed: body?.offensiveConfirmed });
+  if (!gate.allowed) {
+    return Response.json({ error: gate.reason, posture: gate.posture, law: aresLawSummary() }, { status: 403 });
   }
   const fleet = normalizeFleet(body?.fleet);
   const active = await readActiveTasks(db);

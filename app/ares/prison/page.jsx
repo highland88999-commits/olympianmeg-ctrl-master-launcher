@@ -34,7 +34,7 @@ import { PrisonScene, createPrisonWalker } from './world3d';
 import { PRISON_HALL } from '@/lib/ares/prison';
 import { useWorldPersistence } from '@/components/world/WorldPersistence';
 import { mergePrisonerRows, PRISON_CAPACITY, PRISON_CELL } from '@/lib/ares/prison';
-import { assignGrownCells } from '@/lib/ares/prison-expansion';
+import { assignGrownCells, prisonerKindCounts } from '@/lib/ares/prison-expansion';
 import PrisonerReport from '@/components/ares/PrisonerReport';
 
 
@@ -173,6 +173,7 @@ export default function AresPrison() {
   const [cells, setCells] = useState([]);
   const [layout, setLayout] = useState(null);
   const [prisonerCount, setPrisonerCount] = useState(0);
+  const [kindCounts, setKindCounts] = useState(null);
   const [overflow, setOverflow] = useState(0);
   const [loading, setLoading] = useState(true);
   const [touchUI, setTouchUI] = useState(false);
@@ -292,6 +293,7 @@ export default function AresPrison() {
       setCells(grown.cells);
       setLayout(grown.layout);
       setPrisonerCount(rows.length);
+      setKindCounts(prisonerKindCounts(rows));
       setOverflow(grown.overflow);
     } catch { /* keep whatever loaded */ }
     if (!opts.silent) setLoading(false);
@@ -479,7 +481,7 @@ export default function AresPrison() {
         <p className="mt-1 text-sm text-red-200/80 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
           {loading
             ? 'Counting the prisoners\u2026'
-            : `${prisonerCount} prisoner${prisonerCount === 1 ? '' : 's'} · ${layout?.capacity ?? PRISON_CAPACITY} cells${overflow > 0 ? ` · ${overflow} waiting for a cell` : ''}`}
+            : `${prisonerCount} prisoner${prisonerCount === 1 ? '' : 's'} · ${layout?.capacity ?? PRISON_CAPACITY} cells, endless hall${kindCounts ? ` · ${kindCounts['rogue bot']} rogue bots · ${kindCounts.scraper} scrapers · ${kindCounts.harvester} harvesters` : ''}${overflow > 0 ? ` · ${overflow} waiting for a cell` : ''}`}
         </p>
         <p className="mt-3 rounded-full bg-black/55 px-4 py-2 text-xs text-stone-200">
           {touchUI
