@@ -33,7 +33,7 @@ import { createCameraState, dragCamera, dampCamera, cameraRelativeMove, turnHead
 // heading, backpack on the back, peers included. No exceptions.
 import { modelYawOffset, peerHostYaw, BACKPACK_LOCAL, BACKPACK_PANEL, BACKPACK_PANEL_LOCAL, backpackStraighten, gaitLeanRotationX } from '@/lib/world/facing-law';
 import { OMEGA_FLAG_VIDEO_SRC } from '@/lib/skyscraper/omega-flag';
-import { staffCombatPose, axeCombatPose, saberDuelPose } from '@/lib/combat/conviction';
+import { staffCombatPose, axeCombatPose, saberDuelPose, bulletFxLaw, bulletPoint } from '@/lib/combat/conviction';
 import { buildStaffOrbGroup, animateStaffOrbGroup, staffOrbWrap, staffOrbShotPoint } from '@/lib/combat/staff-orb';
 import { flameCutsceneAt, hearthFor, flameOrbCentre } from '@/lib/skyscraper/eternal-flame-cutscene';
 import { stickTargets, stepVelocity, steerYaw, isWallHitName, walkStep, WALK_SPEED, BACKPEDAL_FACTOR, stepJump, JUMP_VELOCITY, createJumpStreak, pressJumpStreak, landJumpStreak, jumpStreakBrokenByPause, chaseCameraOffset, stepJumpCameraFollow, cameraGroundFloorY, WALK_ACCEL, BIKE_ACCEL, BIKE_BRAKE, BIKE_MAX_SPEED } from '@/lib/skyscraper/movement';
@@ -575,6 +575,22 @@ function StaffOrbProjectile({ fx }) {
         animateStaffOrbGroup(group, 'bolt', state.clock.elapsedTime, dt);
     });
     return <group ref={ref} position={fx.from}><primitive object={group} /></group>;
+}
+function BulletProjectile({ fx }) {
+    const ref = useRef();
+    useFrame(() => {
+        if (!ref.current) return;
+        const dist = Math.hypot(fx.to[0]-fx.from[0], fx.to[1]-fx.from[1], fx.to[2]-fx.from[2]);
+        const law = bulletFxLaw(dist);
+        const pos = bulletPoint(fx.from, fx.to, Date.now() - (fx.at || Date.now()), law);
+        ref.current.position.set(pos[0], pos[1], pos[2]);
+    });
+    return (
+        <mesh ref={ref} position={fx.from} rotation={[0, Math.atan2(fx.to[0]-fx.from[0], fx.to[2]-fx.from[2]), Math.PI/2]}>
+            <cylinderGeometry args={[0.018, 0.018, 0.16, 10]} />
+            <meshStandardMaterial color="#ffffff" metalness={1} roughness={0.08} onUpdate={(m) => applyProjectileWrap(THREE, m, 'bullet')} />
+        </mesh>
+    );
 }
 function showWeaponVariant(group, weaponClass) {
     if (!group) return;
@@ -2357,7 +2373,7 @@ export default function NexusEngine({
                     vy: hopRef.current.v,
                     landedAgoMs: landedAtRef.current ? Date.now() - landedAtRef.current : null,
                     phase: gaitPhaseRef.current,
-                    accelMps2: gaitAccel,
+                    accelMps2: gaitAccel, courage: true,
                     yawRate: gaitYawRate,
                 });
                 gaitPhaseRef.current += pose.cadence * dt;
@@ -2370,6 +2386,7 @@ export default function NexusEngine({
                     gaitGroupRef.current.scale.set(1, pose.squash, 1);
                     const accScale = isYoda(walkerCharRef.current) ? 0.33 : 1;
                     [rightArmRef, leftArmRef, stowedWeaponRef, drawnWeaponRef, offhandWeaponRef, staffRef].forEach((r) => { if (r.current) r.current.scale.setScalar(accScale); });
+                    if (drawnWeaponRef.current) drawnWeaponRef.current.scale.setScalar(accScale * (1 - adsBlendRef.current * 0.28)); // Dec29 ADS gun filled screen
                     if (backpackGroupRef.current) {
                         backpackGroupRef.current.position.set(BACKPACK_LOCAL.x * accScale, BACKPACK_LOCAL.y * accScale, BACKPACK_LOCAL.z * accScale);
                         // STRAIGHTENED (Merlin Dec 28 late): counter
@@ -3208,18 +3225,12 @@ export default function NexusEngine({
                     {fx.from && fx.to && (
                         <mesh position={[(fx.from[0] + fx.to[0]) / 2, (fx.from[1] + fx.to[1]) / 2, (fx.from[2] + fx.to[2]) / 2]}
                             rotation={[0, Math.atan2(fx.to[0] - fx.from[0], fx.to[2] - fx.from[2]), Math.PI / 2]}>
-                            <cylinderGeometry args={[fx.boom ? 0.09 : 0.045, fx.boom ? 0.09 : 0.045, Math.hypot(fx.to[0] - fx.from[0], fx.to[1] - fx.from[1], fx.to[2] - fx.from[2]), 8]} />
-                            <meshBasicMaterial color={fx.color || '#ffd76a'} transparent opacity={0.9} />
+                            <cylinderGeometry args={[fx.bullet ? 0.012 : fx.boom ? 0.09 : 0.045, fx.bullet ? 0.012 : fx.boom ? 0.09 : 0.045, Math.hypot(fx.to[0] - fx.from[0], fx.to[1] - fx.from[1], fx.to[2] - fx.from[2]), 8]} />
+                            <meshBasicMaterial color={fx.color || '#ffd76a'} transparent opacity={fx.bullet ? 0.55 : 0.9} />
                         </mesh>
                     )}
                     {fx.orb && fx.from && fx.to && <StaffOrbProjectile fx={fx} />}
-                    {fx.bullet && fx.from && fx.to && (
-                        <mesh position={[fx.to[0] - (fx.to[0]-fx.from[0]) * 0.02, fx.to[1] - (fx.to[1]-fx.from[1]) * 0.02, fx.to[2] - (fx.to[2]-fx.from[2]) * 0.02]}
-                            rotation={[0, Math.atan2(fx.to[0] - fx.from[0], fx.to[2] - fx.from[2]), Math.PI / 2]}>
-                            <cylinderGeometry args={[0.045, 0.045, 0.55, 12]} />
-                            <meshStandardMaterial color="#ffffff" metalness={1} roughness={0.08} onUpdate={(m) => applyProjectileWrap(THREE, m, 'bullet')} />
-                        </mesh>
-                    )}
+                    {fx.bullet && fx.from && fx.to && <BulletProjectile fx={fx} />}
                     {fx.to && (
                         <mesh position={fx.to} rotation={[Math.PI / 2, 0, 0]}>
                             <torusGeometry args={[fx.boom ? 0.85 : 0.5, 0.07, 8, 28]} />
