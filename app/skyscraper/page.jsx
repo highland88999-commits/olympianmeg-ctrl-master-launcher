@@ -49,6 +49,7 @@ import { damageDragonSentinel } from '@/lib/sentinels/dragon-sentinels';
 import { creatureVitalsFor, damageCreature, respawnCreature, tickCreature } from '@/lib/combat/creature-vitals';
 import { applyElementalEffect } from '@/lib/combat/elemental-effects';
 import { wizardElementalFor } from '@/lib/characters/wizard-elemental';
+import { staffOrbShotOrigin } from '@/lib/combat/staff-orb';
 import { engageOnly, disengage } from '@/lib/combat/demogorgon-sentry';
 import { GAZE_MAX_STATUES, GAZE_RANGE_M, applyGazePetrify, gazeTargetsInCone } from '@/lib/combat/medusa-gaze';
 import {
@@ -478,7 +479,7 @@ export default function OmegaTower() {
     const fxSeq = useRef(0);
     const pushFx = (fx) => {
         const id = ++fxSeq.current;
-        setStrikeEffects((prev) => [...prev.slice(-5), { ...fx, id }]);
+        setStrikeEffects((prev) => [...prev.slice(-5), { ...fx, id, at: Date.now() }]);
         setTimeout(() => setStrikeEffects((prev) => prev.filter((f) => f.id !== id)), 420);
     };
     // Target lock frame (Merlin Dec 23 2026): live
@@ -699,7 +700,15 @@ export default function OmegaTower() {
                 player: { x: es.x, y: es.y, z: es.z },
                 yaw: es.heading, weaponClass: handling.weaponClass,
             });
-            const from = [muzzle.x, muzzle.y, muzzle.z];
+            // Elemental orbs shoot FROM the head of the
+            // wizard's staff itself (Merlin Dec 28 late): the
+            // engine publishes the seated orb slot's world
+            // position every frame; the generic muzzle is
+            // only the first-frame fallback.
+            const staffOrbShot = !!(profile.elemental && profile.elemental.staffOrb);
+            const from = staffOrbShot
+                ? staffOrbShotOrigin(es.staffHead, [muzzle.x, muzzle.y, muzzle.z])
+                : [muzzle.x, muzzle.y, muzzle.z];
             // Statue crumble (Merlin, Dec 28): ONLY a player's
             // direct hit — this attack's own target pick
             // landing on the statue, nearer than any living
@@ -765,9 +774,9 @@ export default function OmegaTower() {
             if (!best) {
                 comboRef.current = nextCombo(comboRef.current, false);
                 setComboHud(null);
-                if (handling.boom || (builtin && builtin.kind === 'ranged')) {
-                    const miss = shotEndpoint(muzzle, es.heading, 0, Math.min(rangeM, 24));
-                    pushFx({ from, to: [miss.x, miss.y, miss.z], boom: true, bullet: ['firearm','native'].includes(handling.weaponClass), color: '#ffb35c' });
+                if (handling.boom || staffOrbShot || (builtin && builtin.kind === 'ranged')) {
+                    const miss = shotEndpoint({ x: from[0], y: from[1], z: from[2] }, es.heading, 0, Math.min(rangeM, 24));
+                    pushFx({ from, to: [miss.x, miss.y, miss.z], boom: true, bullet: ['firearm','native'].includes(handling.weaponClass) && !staffOrbShot, orb: staffOrbShot, element: staffOrbShot ? profile.elemental.element : null, color: staffOrbShot ? profile.elemental.color : '#ffb35c' });
                 }
                 strikeStepRef.current += 1;
                 combatVisualRef.current = { ...combatVisualRef.current, on: true, weaponClass: handling.weaponClass, strikeAt: Date.now(), limb: 'right-hand', strikeHand: profile.strikeHand || 'main', strikeStep: strikeStepRef.current };
@@ -830,7 +839,7 @@ export default function OmegaTower() {
             setDummies((prev) => engageOnly(
                 prev.map((d) => d.id === best.d.id ? { ...best.d } : d),
                 killed ? null : best.d.id));
-            pushFx({ from, to: [best.d.pos[0], best.d.pos[1] + 1.4, best.d.pos[2]], boom, bullet: ['firearm','native'].includes(handling.weaponClass) && !profile.elemental, orb: !!(profile.elemental && profile.elemental.staffOrb), color: profile.elemental ? profile.elemental.color : (boom ? '#ffb35c' : '#ffd76a') });
+            pushFx({ from, to: [best.d.pos[0], best.d.pos[1] + 1.4, best.d.pos[2]], boom, bullet: ['firearm','native'].includes(handling.weaponClass) && !profile.elemental, orb: staffOrbShot, element: staffOrbShot ? profile.elemental.element : null, color: profile.elemental ? profile.elemental.color : (boom ? '#ffb35c' : '#ffd76a') });
             strikeStepRef.current += 1;
             combatVisualRef.current = { ...combatVisualRef.current, on: true, weaponClass: handling.weaponClass, strikeAt: Date.now(), limb, strikeHand: profile.strikeHand || 'main', strikeStep: strikeStepRef.current, element: profile.elemental ? profile.elemental.element : combatVisualRef.current.element };
             return { hit: true, damage, killed };

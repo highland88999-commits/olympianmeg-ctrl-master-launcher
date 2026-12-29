@@ -34,7 +34,7 @@ import { createCameraState, dragCamera, dampCamera, cameraRelativeMove, turnHead
 import { modelYawOffset, peerHostYaw, BACKPACK_LOCAL, BACKPACK_PANEL, BACKPACK_PANEL_LOCAL, backpackStraighten, gaitLeanRotationX } from '@/lib/world/facing-law';
 import { OMEGA_FLAG_VIDEO_SRC } from '@/lib/skyscraper/omega-flag';
 import { staffCombatPose, axeCombatPose, saberDuelPose } from '@/lib/combat/conviction';
-import { buildStaffOrbGroup, animateStaffOrbGroup, staffOrbWrap } from '@/lib/combat/staff-orb';
+import { buildStaffOrbGroup, animateStaffOrbGroup, staffOrbWrap, staffOrbShotPoint } from '@/lib/combat/staff-orb';
 import { flameCutsceneAt, hearthFor, flameOrbCentre } from '@/lib/skyscraper/eternal-flame-cutscene';
 import { stickTargets, stepVelocity, steerYaw, isWallHitName, walkStep, WALK_SPEED, BACKPEDAL_FACTOR, stepJump, JUMP_VELOCITY, createJumpStreak, pressJumpStreak, landJumpStreak, jumpStreakBrokenByPause, chaseCameraOffset, stepJumpCameraFollow, cameraGroundFloorY, WALK_ACCEL, BIKE_ACCEL, BIKE_BRAKE, BIKE_MAX_SPEED } from '@/lib/skyscraper/movement';
 import { SUPER_SPEED_RESPAWN_MS, superSpeedAuraFlow, superSpeedAuraPose } from '@/lib/powerups/superspeed';
@@ -544,6 +544,37 @@ function updateStaffOrbSlot(weaponGroup, element, tier, tS, dt) {
         slot.userData.orbKey = key;
     }
     if (slot.children[0]) animateStaffOrbGroup(slot.children[0], tier, tS, dt);
+}
+// World position of the seated elemental orb — the head of
+// the staff itself, source of every elemental orb shot
+// (Merlin Dec 28 late). Drawn staff wins; Yoda's staff next.
+const _staffHeadV = new THREE.Vector3();
+function staffHeadWorld(drawnGroup, yodaGroup) {
+    for (const g of [drawnGroup, yodaGroup]) {
+        if (!g || !g.visible) continue;
+        const staff = g.children.find((c) => c.name === 'staff');
+        if (!staff || !staff.visible) continue;
+        const slot = staff.children.find((c) => c.name === 'staff-orb-slot');
+        if (!slot) continue;
+        slot.getWorldPosition(_staffHeadV);
+        return [_staffHeadV.x, _staffHeadV.y, _staffHeadV.z];
+    }
+    return null;
+}
+// The elemental orb in flight: born at the staff head
+// (fx.from IS the head), wearing the same element wrap as
+// the seated orb, travelling to the target over the fx life.
+function StaffOrbProjectile({ fx }) {
+    const ref = useRef();
+    const group = useMemo(() => buildStaffOrbGroup(THREE, fx.element, { radius: 0.13 }), [fx.element]);
+    useFrame((state, dt) => {
+        if (!ref.current) return;
+        const t = Math.min(1, (Date.now() - (fx.at || Date.now())) / 380);
+        const pos = staffOrbShotPoint(fx.from, fx.to, t);
+        ref.current.position.set(pos[0], pos[1], pos[2]);
+        animateStaffOrbGroup(group, 'bolt', state.clock.elapsedTime, dt);
+    });
+    return <group ref={ref} position={fx.from}><primitive object={group} /></group>;
 }
 function showWeaponVariant(group, weaponClass) {
     if (!group) return;
@@ -1722,6 +1753,11 @@ export default function NexusEngine({
             updateStaffOrbSlot(drawnWeaponRef.current, orbElement, orbTier, tNow, dt);
             updateStaffOrbSlot(stowedWeaponRef.current, orbElement, 'bolt', tNow, dt);
             updateStaffOrbSlot(staffRef.current, orbElement, orbTier, tNow, dt);
+            // Publish the staff head itself as the elemental
+            // shot source for the page's attack logic.
+            if (engineStateRef && engineStateRef.current) {
+                engineStateRef.current.staffHead = staffHeadWorld(drawnWeaponRef.current, staffRef.current);
+            }
         }
 
         if (animState === 'DRIVING' && tunnelRef.current) {
@@ -3176,6 +3212,7 @@ export default function NexusEngine({
                             <meshBasicMaterial color={fx.color || '#ffd76a'} transparent opacity={0.9} />
                         </mesh>
                     )}
+                    {fx.orb && fx.from && fx.to && <StaffOrbProjectile fx={fx} />}
                     {fx.bullet && fx.from && fx.to && (
                         <mesh position={[fx.to[0] - (fx.to[0]-fx.from[0]) * 0.02, fx.to[1] - (fx.to[1]-fx.from[1]) * 0.02, fx.to[2] - (fx.to[2]-fx.from[2]) * 0.02]}
                             rotation={[0, Math.atan2(fx.to[0] - fx.from[0], fx.to[2] - fx.from[2]), Math.PI / 2]}>
