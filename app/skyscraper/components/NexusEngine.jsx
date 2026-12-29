@@ -2379,6 +2379,10 @@ export default function NexusEngine({
                         courage: true, // stand straight, chin level (Dec 28 late)
                         weaponClass: cvM ? cvM.weaponClass : null,
                         recoil: firearm ? recoilEnvelope(strikeAge) : 0,
+                        // GUN PLAY (Dec 28 late): ADS blend +
+                        // shot age drive two-hand clamp/platform/
+                        // recoil-return in the pose driver.
+                        gun: { ads: adsBlendRef.current, shotAgeS: strikeAge },
                       }); }
                 }
                 // GRIP ATTACH: pose is written for this frame —

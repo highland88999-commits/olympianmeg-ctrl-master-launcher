@@ -1,0 +1,25 @@
+import assert from 'node:assert';
+import { gunplayPose, recoilRecovery, isGunClass } from '../lib/combat/conviction.js';
+let n=0; const ok=(c,m)=>{assert(c,m);n++};
+ok(isGunClass('firearm')&&isGunClass('native')&&!isGunClass('bow')&&!isGunClass('staff'),'gun classes');
+const hip=gunplayPose({ads:0}), ads=gunplayPose({ads:1});
+ok(ads.weaponArmX>hip.weaponArmX,'ADS press-out extends');
+ok(ads.weaponFlex<hip.weaponFlex,'ADS elbow softens straight');
+ok(ads.supportArmX>0.9&&ads.supportAcross>hip.supportAcross,'support hand clamps across');
+ok(hip.muzzleDepress>0&&ads.muzzleDepress===0,'low-ready depress, ADS level');
+ok(ads.headUp>0,'sights to eye, head up');
+ok(ads.turretDamp<hip.turretDamp,'turret isolation at ADS');
+const move=gunplayPose({ads:1,speed:4.2});
+ok(move.crouchDip>ads.crouchDip&&move.strideShorten<1,'moving platform drops/shortens');
+let prev=0,peak=0; for(let t=0;t<=0.3;t+=0.01){const r=recoilRecovery(t);ok(r>=0,'recoil never negative/down');peak=Math.max(peak,r);}
+ok(peak>0.95,'flip reaches full'); ok(recoilRecovery(0.22)===0&&recoilRecovery(1)===0,'returns to same picture');
+ok(recoilRecovery(0.05)>recoilRecovery(0.15),'driven return after flip');
+const shot=gunplayPose({ads:1,shotAgeS:0.07});
+ok(shot.muzzleFlip>0&&shot.muzzleFlip<=0.12,'flip up a bit only');
+ok(gunplayPose({ads:1,shotAgeS:5}).recoil===0,'settled between shots');
+import fs from 'node:fs';
+const pd=fs.readFileSync(new URL('../lib/kombat/pose-driver.js',import.meta.url),'utf8');
+ok(pd.includes('gunplayPose')&&pd.includes('support hand stays clamped'),'pose driver wired');
+const en=fs.readFileSync(new URL('../app/skyscraper/components/NexusEngine.jsx',import.meta.url),'utf8');
+ok(en.includes('gun: { ads: adsBlendRef.current'),'engine passes ADS+shot age');
+console.log('gunplay',n,'checks pass');
