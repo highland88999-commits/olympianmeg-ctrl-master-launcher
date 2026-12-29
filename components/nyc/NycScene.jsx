@@ -1693,6 +1693,10 @@ renderer.render(scene, camera);
       window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp);
       renderer.dispose(); mount.removeChild(el);
     };
-  }, [inputRef, modeRef, combatRef, registerFire, horseRef, transitRef]);
+    // Mount once (Dec 29): every prop here is a ref or a stable
+    // callback; listing them rebuilt the city and reset the
+    // player to spawn whenever a parent render minted a new
+    // identity. ParisScene already mounts with [] for this.
+  }, []);
   return <div ref={mountRef} style={{ position: 'absolute', inset: 0 }} aria-label="New York City 3D" />;
 }

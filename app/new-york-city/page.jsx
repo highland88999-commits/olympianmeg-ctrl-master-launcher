@@ -3,7 +3,7 @@
 // Dec 16 2026). Circle orbs only, INFO 7 s fade, universal ATTACK
 // orb, horse orbs, joystick true directions, fullscreen top-right,
 // zero overlaps.
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
@@ -57,6 +57,13 @@ export default function NewYorkCityPage() {
     const el = document.documentElement;
     if (el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {});
   }, []);
+  // Stable identity (Paris Dec 20 snap-back root cause, NYC
+  // Dec 29 footage): an inline registerFire changed every render
+  // and NycScene's effect listed it as a dependency, so the whole
+  // scene rebuilt — player reset to spawn, traveller back to the
+  // capsule, chunks restreaming — on every transit-state update.
+  // Free roam was impossible: every step was undone ~3x/second.
+  const registerFire = useCallback((fn) => { fireRef.current = fn; }, []);
   const horse = useHorseMount();
   const combat = useCombatMode({
     realm: 'new-york-city',
@@ -169,7 +176,7 @@ export default function NewYorkCityPage() {
       fontFamily: 'system-ui, sans-serif', color: '#eef2f6' }}>
       <NycScene inputRef={inputRef} modeRef={modeRef} viewRef={viewRef} combatRef={combat.combatRef} horseRef={horse.horseRef}
         transitRef={transitRef}
-        registerFire={(fn) => { fireRef.current = fn; }} />
+        registerFire={registerFire} />
       {/* Title lives in INFO overlay — no header overlapping stats/columns. */}
       
       <div style={{ position: 'absolute', left: 16, bottom: 'calc(env(safe-area-inset-bottom,0px) + 104px)', zIndex: 6 }}>
