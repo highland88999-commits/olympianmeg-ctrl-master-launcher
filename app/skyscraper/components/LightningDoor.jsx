@@ -8,8 +8,15 @@
 // loop. Passing through fires at the blinding peak.
 //
 // ONE load of each video shared by every door face: the two
-// <video> elements + textures live in module cache, each face
-// is just a plane wearing the shared crossfade shader.
+// <video> elements live in module cache; each face clones the
+// texture handle (same decoded video, own cover-crop) and
+// wears plain meshBasicMaterial like the OMEGA TOWER title
+// video that reads on Merlin's phone. Dec 28 18:15 CST the
+// door videos were missing live (custom crossfade shader +
+// no fallback = a hole where the door should be), so the
+// face is now poster still underneath, loop video over it,
+// open video fading in on top - never a hole, even if a
+// video stalls or autoplay is refused.
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
@@ -25,12 +32,19 @@ function sharedDoor() {
     if (shared) return shared;
     const makeVideo = (src, loop) => {
         const v = document.createElement('video');
-        v.src = src;
+        // iOS autoplay hardening: muted as attribute AND
+        // property, inline playback both spellings.
         v.muted = true;
-        v.loop = loop;
+        v.defaultMuted = true;
+        v.setAttribute('muted', '');
+        v.setAttribute('playsinline', '');
+        v.setAttribute('webkit-playsinline', '');
         v.playsInline = true;
+        v.loop = loop;
         v.preload = 'auto';
         v.crossOrigin = 'anonymous';
+        v.src = src;
+        v.load();
         return v;
     };
     const loopVideo = makeVideo(LIGHTNING_DOOR.loopSrc, true);
@@ -43,13 +57,22 @@ function sharedDoor() {
         t.magFilter = THREE.LinearFilter;
         t.generateMipmaps = false;
     }
-    loopVideo.play().catch(() => {});
+    const playLoop = () => { loopVideo.play().catch(() => {}); };
+    loopVideo.addEventListener('canplay', playLoop);
+    loopVideo.addEventListener('loadeddata', playLoop);
+    playLoop();
     shared = {
         loopVideo, openVideo, loopTex, openTex,
         state: createLightningDoor(),
         mix: 0,
         listeners: new Set(),
     };
+    const posterTex = new THREE.TextureLoader().load(LIGHTNING_DOOR.posterSrc);
+    posterTex.colorSpace = THREE.SRGBColorSpace;
+    posterTex.minFilter = THREE.LinearFilter;
+    posterTex.magFilter = THREE.LinearFilter;
+    posterTex.generateMipmaps = false;
+    shared.posterTex = posterTex;
     openVideo.addEventListener('ended', () => {
         const r = stepLightningDoor(shared.state, 'ended', performance.now());
         shared.state = r.state;
@@ -104,55 +127,33 @@ export function reachLightningDoor(onPass) {
     return true;
 }
 
-const VERT = /* glsl */`
-    varying vec2 vUv;
-    void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }
-`;
-const FRAG = /* glsl */`
-    uniform sampler2D uLoop;
-    uniform sampler2D uOpen;
-    uniform float uMix;
-    uniform vec2 uRepeat;
-    uniform vec2 uOffset;
-    varying vec2 vUv;
-    void main() {
-        // Cover-crop centre band: never stretched, any frame.
-        vec2 uv = vUv * uRepeat + uOffset;
-        vec4 a = texture2D(uLoop, uv);
-        vec4 b = texture2D(uOpen, uv);
-        gl_FragColor = mix(a, b, uMix);
-    }
-`;
-
 // One door face. Clicking it runs the sequence and passes at
 // the blinding peak. Engine walk triggers dispatch
 // LIGHTNING_DOOR.eventName with detail { id, playOnly }.
 export default function LightningDoor({
     id = 'outside', width = 6, height = 6, onPass = null, name = 'PORTAL_LightningDoor', groundDrop = 0.05,
 }) {
-    const matRef = useRef();
+    const openMatRef = useRef();
     const onPassRef = useRef(onPass);
     onPassRef.current = onPass;
 
-    const material = useMemo(() => {
+    // Cover-crop centre band per face (never stretched):
+    // cloned texture handles over the ONE shared video load.
+    const faces = useMemo(() => {
         const d = sharedDoor();
         const cover = lightningDoorCoverUV(width, height);
-        return new THREE.ShaderMaterial({
-            vertexShader: VERT,
-            fragmentShader: FRAG,
-            uniforms: {
-                uLoop: { value: d.loopTex },
-                uOpen: { value: d.openTex },
-                uMix: { value: 0 },
-                uRepeat: { value: new THREE.Vector2(cover.repeatX, cover.repeatY) },
-                uOffset: { value: new THREE.Vector2(cover.offsetX, cover.offsetY) },
-            },
-            side: THREE.DoubleSide,
-            toneMapped: false,
-        });
+        const crop = (tex) => {
+            const t = tex.clone();
+            t.repeat.set(cover.repeatX, cover.repeatY);
+            t.offset.set(cover.offsetX, cover.offsetY);
+            t.needsUpdate = true;
+            return t;
+        };
+        return {
+            poster: crop(d.posterTex),
+            loop: crop(d.loopTex),
+            open: crop(d.openTex),
+        };
     }, [width, height]);
 
     useEffect(() => {
@@ -190,7 +191,7 @@ export default function LightningDoor({
         d.mix = target > d.mix
             ? Math.min(target, d.mix + step)
             : Math.max(target, d.mix - step);
-        if (matRef.current) matRef.current.uniforms.uMix.value = d.mix;
+        if (openMatRef.current) openMatRef.current.opacity = d.mix;
         // Keep the loop alive after tab switches / pauses.
         if (d.loopVideo.paused) d.loopVideo.play().catch(() => {});
     });
@@ -201,13 +202,28 @@ export default function LightningDoor({
     };
     return (
         <group>
-            <mesh
-                name={name}
-                material={material}
-                onPointerDown={press}
-                dispose={null}
-            >
+            {/* Poster still (frame of the loop video): the door
+                is ALWAYS there, video or no video. */}
+            <mesh name={name} position={[0, 0, -0.03]}
+                frustumCulled={false} onPointerDown={press} dispose={null}>
                 <planeGeometry args={[width, height]} />
+                <meshBasicMaterial map={faces.poster} fog={false}
+                    toneMapped={false} side={THREE.DoubleSide} />
+            </mesh>
+            {/* Lightning wall loop, one shared load. */}
+            <mesh position={[0, 0, 0]} frustumCulled={false}
+                onPointerDown={press} dispose={null}>
+                <planeGeometry args={[width, height]} />
+                <meshBasicMaterial map={faces.loop} fog={false}
+                    toneMapped={false} side={THREE.DoubleSide} />
+            </mesh>
+            {/* Seam-door open video, fades in over the loop. */}
+            <mesh position={[0, 0, 0.03]} frustumCulled={false}
+                onPointerDown={press} dispose={null}>
+                <planeGeometry args={[width, height]} />
+                <meshBasicMaterial ref={openMatRef} map={faces.open}
+                    transparent opacity={0} depthWrite={false}
+                    fog={false} toneMapped={false} side={THREE.DoubleSide} />
             </mesh>
             {/* Blue border wrap (Merlin Dec 28 2026): graphic
                 correct from the centre vertical axis, out

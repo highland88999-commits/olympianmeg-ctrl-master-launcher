@@ -132,4 +132,16 @@ const eng = readFileSync(new URL('../app/skyscraper/components/NexusEngine.jsx',
 ok(eng.includes('EXIT_DOOR_FRAME.width'), 'inside door at black frame size');
 ok(!eng.includes('position={[0, 3, 20]}'), 'duplicate small inside door gone');
 
+// Dec 28 18:15: door videos missing live - face must never
+// be a hole: poster under plain-material videos, no shader.
+ok(LIGHTNING_DOOR.posterSrc.endsWith('lightning-door-poster.jpg'), 'poster src');
+const door = readFileSync(new URL('../app/skyscraper/components/LightningDoor.jsx', import.meta.url), 'utf8');
+ok(!door.includes('ShaderMaterial'), 'no custom shader face');
+ok(door.includes('faces.poster') && door.includes('faces.loop') && door.includes('faces.open'),
+    'poster + loop + open planes');
+ok(door.includes('meshBasicMaterial'), 'plain material like title video');
+ok(door.includes("setAttribute('muted'"), 'iOS muted attribute');
+ok(door.includes('frustumCulled={false}'), 'door never culled');
+ok(door.includes('ref={openMatRef}'), 'open fade ref attached');
+
 console.log(`skyscraper-lightning-door: ${n} checks pass`);
