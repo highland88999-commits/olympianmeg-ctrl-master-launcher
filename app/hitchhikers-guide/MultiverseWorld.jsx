@@ -3,15 +3,40 @@
 // Guide (Merlin, Dec 29 2026). One unified program: the seed in the URL
 // grows the whole populated world (lib/world-engine/multiverse.js) and
 // the link IS the distribution — anyone opening it walks the same world.
-// The seed gallery is saved on this device only, and says so.
+// Seed gallery: signed-in accounts sync across devices via
+// /api/hitchhiker/seeds (device gallery merges in on first
+// sync); guests / table-not-yet keep device-only, labelled.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   generateMultiverseWorld, mintMultiverseSeed, normalizeSeed, worldSharePath,
-  addToGallery, stepAgents, applyAttack, heightAt, WATER_LEVEL,
+  stepAgents, applyAttack, heightAt, WATER_LEVEL,
 } from '../../lib/world-engine/multiverse.js';
+import {
+  sanitizeSeedGallery, mergeSeedGalleries, upsertSeed, removeSeed,
+} from '../../lib/world-engine/seed-gallery.js';
 import { createWorldScene } from './world3d.js';
 
 const GALLERY_KEY = 'hitchhiker-world-gallery';
+
+async function getToken() {
+  try {
+    const { supabase } = await import('@/lib/supabase');
+    const { data: { session } } = await supabase.auth.getSession();
+    return session?.access_token || null;
+  } catch { return null; }
+}
+
+async function seedsApi(method, body) {
+  const token = await getToken();
+  if (!token) return null;
+  const res = await fetch('/api/hitchhiker/seeds', {
+    method,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => null);
+  return res.ok && data && Array.isArray(data.seeds) ? sanitizeSeedGallery(data.seeds) : null;
+}
 const ACCENT = '#00ff88';
 
 function Orb({ label, size = 68, accent = ACCENT, onClick, children, style }) {
@@ -46,6 +71,7 @@ export default function MultiverseWorld({ seed, onSeed, onExit }) {
   const [notice, setNotice] = useState('');
   const [gallery, setGallery] = useState([]);
   const [galleryOpen, setGalleryOpen] = useState(false);
+  const [synced, setSynced] = useState(false);
   const [seedDraft, setSeedDraft] = useState(seed);
   const [infoOpen, setInfoOpen] = useState(true);
   const [foesDown, setFoesDown] = useState(0);
@@ -58,13 +84,54 @@ export default function MultiverseWorld({ seed, onSeed, onExit }) {
   }, [infoOpen]);
 
   useEffect(() => {
+    let alive = true;
+    let device = [];
     try {
-      const saved = JSON.parse(window.localStorage.getItem(GALLERY_KEY) || '[]');
-      const next = addToGallery(saved, seed);
-      setGallery(next);
-      window.localStorage.setItem(GALLERY_KEY, JSON.stringify(next));
-    } catch { setGallery([{ seed }]); }
-  }, [seed]);
+      device = sanitizeSeedGallery(JSON.parse(window.localStorage.getItem(GALLERY_KEY) || '[]'));
+    } catch { device = []; }
+    const next = upsertSeed(device, seed, world.name);
+    setGallery(next);
+    try { window.localStorage.setItem(GALLERY_KEY, JSON.stringify(next)); } catch {}
+    // Cross-device: merge device gallery into the account (first
+    // sync migrates it), account result wins and caches locally.
+    seedsApi('POST', { seeds: next }).then((account) => {
+      if (!alive) return;
+      if (account) {
+        const merged = mergeSeedGalleries(next, account);
+        setGallery(merged);
+        setSynced(true);
+        try { window.localStorage.setItem(GALLERY_KEY, JSON.stringify(merged)); } catch {}
+      } else setSynced(false);
+    }).catch(() => { if (alive) setSynced(false); });
+    return () => { alive = false; };
+  }, [seed, world.name]);
+
+  async function saveSeed(entrySeed, name) {
+    const next = upsertSeed(gallery, entrySeed, name || '');
+    setGallery(next);
+    try { window.localStorage.setItem(GALLERY_KEY, JSON.stringify(next)); } catch {}
+    const account = await seedsApi('PUT', { seed: entrySeed, name: name || '' }).catch(() => null);
+    if (account) { setGallery(mergeSeedGalleries(next, account)); setSynced(true); }
+  }
+
+  async function deleteSeed(entrySeed) {
+    const next = removeSeed(gallery, entrySeed);
+    setGallery(next);
+    try { window.localStorage.setItem(GALLERY_KEY, JSON.stringify(next)); } catch {}
+    const account = await seedsApi('DELETE', { seed: entrySeed }).catch(() => null);
+    if (account) { setGallery(account); setSynced(true); }
+  }
+
+  async function shareSeed(entrySeed) {
+    const url = `${window.location.origin}${worldSharePath(entrySeed)}`;
+    try {
+      if (navigator.share) { await navigator.share({ title: entrySeed, text: `Walk this world: ${entrySeed}`, url }); setNotice('Shared — the link carries the whole world.'); return; }
+      throw new Error('no share sheet');
+    } catch {
+      try { await navigator.clipboard.writeText(url); setNotice('Link copied — anyone opening it walks this exact world.'); }
+      catch { setNotice(url); }
+    }
+  }
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -215,7 +282,9 @@ export default function MultiverseWorld({ seed, onSeed, onExit }) {
       {galleryOpen ? (
         <div className="absolute right-3 top-32 w-[min(78vw,300px)] rounded-2xl px-4 py-3" style={{ background: 'rgba(2,10,8,0.88)', border: `1px solid ${ACCENT}55` }}>
           <p className="text-[11px] font-bold tracking-widest uppercase" style={{ color: ACCENT }}>Your worlds</p>
-          <p className="text-[10px] text-zinc-300 mt-0.5">Saved on this device only. Share a link to distribute a world.</p>
+          {synced
+            ? <p className="text-[10px] text-zinc-300 mt-0.5">Saved to your account — same worlds on every device. Share a link to distribute a world.</p>
+            : <p className="text-[10px] text-zinc-300 mt-0.5">Saved on this device. Sign in and your worlds follow you to every device.</p>}
           <div className="flex gap-2 mt-2">
             <input
               value={seedDraft} onChange={(e) => setSeedDraft(e.target.value)}
@@ -227,12 +296,18 @@ export default function MultiverseWorld({ seed, onSeed, onExit }) {
               Go
             </button>
           </div>
+          <button type="button" className="mt-2 rounded-full border px-3 py-1.5 text-[11px] font-bold uppercase tracking-widest" style={{ borderColor: '#ffd166', color: '#ffd166' }}
+            onClick={() => saveSeed(seed, world.name)}>
+            Save this world
+          </button>
           <ul className="mt-2 max-h-56 overflow-y-auto">
             {gallery.map((g) => (
-              <li key={g.seed}>
-                <button type="button" className="w-full text-left text-xs py-1.5 text-zinc-100" onClick={() => { onSeed(g.seed); setGalleryOpen(false); }}>
-                  {g.seed}{g.seed === seed ? ' — here now' : ''}
+              <li key={g.seed} className="flex items-center gap-2 py-1">
+                <button type="button" className="flex-1 min-w-0 text-left text-xs py-1.5 text-zinc-100" onClick={() => { onSeed(g.seed); setGalleryOpen(false); }}>
+                  {g.name ? `${g.name} · ` : ''}{g.seed}{g.seed === seed ? ' — here now' : ''}
                 </button>
+                <button type="button" aria-label={`Share ${g.seed}`} className="rounded-full border px-2 py-1 text-[10px] font-bold uppercase tracking-widest" style={{ borderColor: ACCENT, color: ACCENT }} onClick={() => shareSeed(g.seed)}>Share</button>
+                <button type="button" aria-label={`Delete ${g.seed}`} className="rounded-full border border-red-400 px-2 py-1 text-[10px] font-bold uppercase tracking-widest text-red-300" onClick={() => deleteSeed(g.seed)}>Delete</button>
               </li>
             ))}
           </ul>
