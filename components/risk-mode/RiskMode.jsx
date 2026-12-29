@@ -107,7 +107,7 @@ export default function RiskMode() {
   // screen edge; expanded panels overlay briefly and minimize
   // back. Nothing docks in flow and squeezes the map.
   const [panels, setPanels] = useState(
-    { players: false, info: false, play: false, log: false });
+    { info: false, play: false, log: false });
   const [viewReset, setViewReset] = useState(0);
   const rngRef = useRef(mulberry32(Date.now() % 2147483647));
   const gameRef = useRef(null);
@@ -440,7 +440,7 @@ export default function RiskMode() {
       <main style={{
         minHeight: '100dvh', background: '#050507', color: '#f8fafc',
         fontFamily: 'system-ui, sans-serif',
-        padding: 'calc(var(--olympus-stats-bottom, 124px) + 14px) 14px 40px',
+        padding: '70px 14px 40px', // STATS hidden here; clear mail orb
         boxSizing: 'border-box',
       }}>
         <div style={{ maxWidth: 880, margin: '0 auto', display: 'grid', gap: 14 }}>
@@ -700,23 +700,61 @@ export default function RiskMode() {
         ) : null}
       </div>
 
-      {/* Edge orbs under the fixed STATS/mail orbs — never on
-          them, never in flow. Title/scope live in INFO. */}
+      {/* Player orbs along the top (Merlin Dec 29): the team /
+          territory identity (flag) fills each orb, tiles under
+          it, and the orb whose turn it is glows. STATS hidden
+          in this realm; row clears the mail orb. */}
       <header style={{
-        position: 'absolute', left: 0, right: 0, zIndex: 5,
-        top: 'calc(var(--olympus-stats-bottom, 124px) + 6px)',
-        display: 'flex', gap: 8, alignItems: 'center',
+        position: 'absolute', left: 0, right: 0, zIndex: 5, top: 8,
+        display: 'flex', gap: 8, alignItems: 'flex-start',
         padding: '0 10px 0 70px', pointerEvents: 'none',
+        overflowX: 'auto',
       }}>
+        {game.players.map((pl) => {
+          const isTurn = game.turn === pl.id && game.phase !== 'ended';
+          return (
+            <button type="button" key={pl.id}
+              aria-label={`${pl.name}, ${pl.flagCountry}, ${ownedBy(game, pl.id).length} tiles${isTurn ? ', their turn' : ''}${pl.alive ? '' : ', out'}`}
+              aria-pressed={isTurn}
+              onClick={() => {
+                setNotice(`${pl.name} · ${pl.flagCountry} · ${ownedBy(game, pl.id).length} tiles${pl.alive ? '' : ' · out'}${isTurn ? ` · ${game.phase}` : ''}`);
+                setPanels((prev) => ({ ...prev, info: true }));
+              }}
+              style={{
+                pointerEvents: 'auto', flex: '0 0 auto', width: 54, height: 54,
+                borderRadius: '50%', cursor: 'pointer', padding: 0,
+                overflow: 'hidden', position: 'relative',
+                border: `3px solid ${isTurn ? GOLD : '#e2e8f0'}`,
+                boxShadow: isTurn
+                  ? `0 0 18px 6px ${GOLD}, 0 0 4px 1px ${GOLD}` : 'none',
+                opacity: pl.alive ? 1 : 0.35, background: '#0b0b10',
+              }}>
+              {pl.flag ? (
+                <img src={pl.flag} alt="" style={{
+                  position: 'absolute', inset: 0, width: '100%', height: '100%',
+                  objectFit: 'cover',
+                }} />
+              ) : null}
+              <span style={{
+                position: 'absolute', left: 0, right: 0, bottom: 0,
+                background: 'rgba(5,5,7,0.78)', color: '#fff',
+                fontSize: 9.5, fontWeight: 800, lineHeight: 1.25,
+                padding: '1px 2px',
+              }}>
+                {pl.name.replace('Player ', 'P').replace('Agent ', 'Ag')}
+                {' · '}{ownedBy(game, pl.id).length}
+              </span>
+            </button>
+          );
+        })}
         <span style={{ pointerEvents: 'auto', display: 'contents' }}>
-          {dockOrb('players', 'PLAYERS')}
           {dockOrb('info', 'INFO')}
           {orb('FIT MAP', false, () => {
             setSelected(null); setViewReset((n) => n + 1);
           }, 46, false, 'Fit the whole board in view')}
         </span>
         <span style={{
-          marginLeft: 'auto', fontSize: 12.5, fontWeight: 700,
+          marginLeft: 'auto', flex: '0 0 auto', fontSize: 12.5, fontWeight: 700,
           background: 'rgba(8,8,12,0.82)', borderRadius: 999,
           padding: '6px 12px', color: GOLD, whiteSpace: 'nowrap',
         }}>
@@ -724,32 +762,11 @@ export default function RiskMode() {
             : `${turnPlayer?.name} · ${game.phase}`}
         </span>
       </header>
-      {panels.players ? (
-        <div style={{
-          ...panel, position: 'absolute', zIndex: 6, left: 10, right: 10,
-          top: 'calc(var(--olympus-stats-bottom, 124px) + 60px)',
-          maxHeight: '34dvh', overflowY: 'auto', padding: '10px 12px',
-          display: 'flex', gap: 6, flexWrap: 'wrap',
-        }} onClick={() => togglePanel('players')}>
-          {game.players.map((p) => (
-            <span key={p.id} style={{
-              display: 'inline-flex', gap: 6, alignItems: 'center',
-              border: `2px solid ${game.turn === p.id ? GOLD : '#334155'}`,
-              borderRadius: 999, padding: '3px 10px 3px 4px', fontSize: 12,
-              opacity: p.alive ? 1 : 0.4,
-            }}>
-              {p.flag ? <img src={p.flag} alt="" style={{ width: 26, height: 17, objectFit: 'cover', borderRadius: 3 }} /> : null}
-              {p.name} · {p.flagCountry} · {ownedBy(game, p.id).length} tiles
-              {p.alive ? '' : ' · out'}
-            </span>
-          ))}
-        </div>
-      ) : null}
 
       {panels.info ? (
         <section aria-label="Turn info" style={{
-          ...panel, position: 'absolute', zIndex: 6, left: 10, right: 10,
-          top: 'calc(var(--olympus-stats-bottom, 124px) + 60px)',
+          ...panel, position: 'absolute', zIndex: 7, left: 10, right: 10,
+          top: 8,
           padding: '10px 12px', fontSize: 13,
           maxHeight: '34dvh', overflowY: 'auto',
         }} onClick={() => togglePanel('info')}>
@@ -786,12 +803,14 @@ export default function RiskMode() {
       {!panels.info && notice ? (
         <div style={{
           position: 'absolute', zIndex: 5, left: 10, right: 10,
-          top: 'calc(var(--olympus-stats-bottom, 124px) + 60px)',
+          top: 72,
           color: '#fca5a5', fontSize: 13, textAlign: 'center',
           background: 'rgba(8,8,12,0.82)', borderRadius: 999, padding: '6px 12px',
         }}>{notice}</div>
       ) : null}
 
+      {/* Bottom panel last in the list (Merlin Dec 29): cards/log
+          expand at the very bottom, under the controls row. */}
       <section style={{
         position: 'absolute', zIndex: 5, left: 0, right: 0, bottom: 0,
         background: 'rgba(5,5,7,0.88)', borderTop: `1px solid ${GOLD}55`,
@@ -814,8 +833,8 @@ export default function RiskMode() {
           </span>
         </button>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: panels.play || panels.log ? 8 : 0 }}>
-          {dockOrb('play', 'CARDS')}
-          {dockOrb('log', 'LOG')}
+          {dockOrb('play', 'CARDS ▼')}
+          {dockOrb('log', 'LOG ▼')}
           {game.phase === 'reinforce' && myTurn ? [1, 5, 0].map((n) => (
             <span key={n} style={{ display: 'contents' }}>
               {orb(n === 0 ? 'PLACE ALL' : `PLACE ${n}`, placeCount === n,

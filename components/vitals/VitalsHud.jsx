@@ -33,6 +33,9 @@ const HIDDEN_PREFIXES = [
   // Master World ONLY — the exact route, never globally and never
   // the rest of /rem.
   '/rem/master-world',
+  // Risk Mode (Merlin Dec 29 2026): STAT icon hidden in this
+  // realm — no player body, no use for it here.
+  '/risk-mode',
 ];
 
 function Bar({ label, value, max, color, dim }) {

@@ -11,24 +11,22 @@ let n = 0;
 const ok = (cond, msg) => { assert(cond, msg); n += 1; };
 
 // Panels collapsed by default in game.
-ok(src.includes('{ players: false, info: false, play: false, log: false }'),
+ok(src.includes('{ info: false, play: false, log: false }'),
   'all panels start collapsed');
 // Board full-screen behind orbs, not a flex strip.
 ok(src.includes("position: 'absolute', inset: 0"),
   'board fills the screen');
 ok(!src.includes("flex: '1 1 auto', minHeight: 0"),
   'no in-flow board strip');
-// Edge orbs sit below fixed STATS/mail, clear of them.
-ok(src.includes('var(--olympus-stats-bottom, 124px) + 6px'),
-  'top orbs below STATS');
+// STATS hidden in Risk; player orbs along top clear mail orb.
+ok(!src.includes('olympus-stats-bottom'), 'no STATS offset in Risk');
 ok(src.includes("padding: '0 10px 0 70px'"), 'top orbs clear mail orb');
 // Expanded panels overlay + tap-dismiss, capped height.
 ok(src.includes("maxHeight: '34dvh'"), 'expanded panels capped');
 ok(src.includes("onClick={() => togglePanel('info')}"), 'info tap-dismisses');
-ok(src.includes("onClick={() => togglePanel('players')}"),
-  'players tap-dismisses');
+ok(!src.includes('panels.players'), 'no players panel, orbs instead');
 // Phase controls always reachable collapsed: place/dice/end.
-ok(src.includes("dockOrb('play', 'CARDS')"), 'cards orb');
+ok(src.includes("dockOrb('play', 'CARDS"), 'cards orb');
 ok((src.match(/END TURN/g) || []).length === 1, 'one END TURN');
 // Compact one-line instruction, tap opens INFO.
 ok(src.includes('armies${myTurn'), 'compact hint line');
