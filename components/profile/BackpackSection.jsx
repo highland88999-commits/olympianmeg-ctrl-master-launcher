@@ -42,6 +42,10 @@ import { BACKPACK_KIND_GROUPS } from '@/lib/backpack/groups';
 import { useBackpack, updateBackpack } from '@/lib/backpack/store';
 import { fossilItemsFromRecord, sacCount } from '@/lib/backpack/earth2-bridge';
 import OrbButton, { OrbVisual, HOLO_SHEEN } from '@/components/backpack/OrbButton';
+import MaterialsOrb from '@/components/backpack/MaterialsOrb';
+import {
+  MATERIALS_DEFAULT_EXPANDED, toggleMaterialsExpanded,
+} from '@/lib/backpack/materials-orb';
 import usePackTrophies from '@/components/backpack/usePackTrophies';
 import { trophyDetailFor } from '@/lib/backpack/trophies';
 import PortalGunCard from '@/components/PortalGunCard';
@@ -77,6 +81,12 @@ export default function BackpackSection() {
   // select -> the row's detail opens; weapons use the equipped
   // state itself as their selection, so they need none).
   const [selectedUid, setSelectedUid] = useState(null);
+  // MATERIALS INTO AN ORB (Merlin, Dec 28 2026 late): the
+  // Materials group is minimized into its orb by default here
+  // too — same law as the realm panel. Clicking the orb expands
+  // the materials the user has; clicking it again minimizes
+  // the list back into the orb.
+  const [materialsOpen, setMaterialsOpen] = useState(MATERIALS_DEFAULT_EXPANDED);
   // Trophies + souls: the server statuses for the head/chain
   // rows, the soul tally, and the heal that puts Merlin's own
   // earned head (and chain) into his pack on sign-in.
@@ -357,9 +367,20 @@ export default function BackpackSection() {
           {groups.map((g) => (g.items.length ? (
             <div key={g.kind}>
               <PackDivider />
-              <h3 className="text-[11px] tracking-[0.25em] uppercase text-neutral-300 mb-2 mt-2 flex items-center gap-2">
-                <KindIcon kind={g.kind} /> {g.label}
-              </h3>
+              {g.kind === 'material' ? (
+                <div className="mb-2 mt-2 text-neutral-100">
+                  <MaterialsOrb
+                    items={g.items}
+                    expanded={materialsOpen}
+                    onToggle={() => setMaterialsOpen((v) => toggleMaterialsExpanded(v))}
+                  />
+                </div>
+              ) : (
+                <h3 className="text-[11px] tracking-[0.25em] uppercase text-neutral-300 mb-2 mt-2 flex items-center gap-2">
+                  <KindIcon kind={g.kind} /> {g.label}
+                </h3>
+              )}
+              {(g.kind !== 'material' || materialsOpen) && (
               <ul className="flex flex-col gap-1.5">
                 {g.items.map((e) => {
                   // ORBS (Merlin, 2026-11-15): selection is an orb.
@@ -461,6 +482,7 @@ export default function BackpackSection() {
                   );
                 })}
               </ul>
+              )}
             </div>
           ) : null))}
         </div>

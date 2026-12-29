@@ -44,6 +44,10 @@ import { dinoStateOf, dinoIdOf, companionJoinItems, eggIsCold, isEggItem } from 
 import { toggleSuperSpeed, stopSuperSpeed, superSpeedState } from '@/lib/powerups/superspeed';
 import { trophyDetailFor } from '@/lib/backpack/trophies';
 import OrbButton from '@/components/backpack/OrbButton';
+import MaterialsOrb from '@/components/backpack/MaterialsOrb';
+import {
+  MATERIALS_DEFAULT_EXPANDED, materialsAutoExpand, toggleMaterialsExpanded,
+} from '@/lib/backpack/materials-orb';
 import usePackTrophies from '@/components/backpack/usePackTrophies';
 import useEggHatch from '@/components/backpack/useEggHatch';
 import { deleteEggRecord } from '@/lib/earth2/hatch';
@@ -193,6 +197,19 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
   const categoryOfKind = (kind) => kind === 'dino' ? 'companions'
     : (kind === 'material' || kind === 'consumable') ? 'resources' : 'gear';
   const weapons = weaponsAll.filter((w) => matchesPack(w, 'weapons'));
+  // MATERIALS INTO AN ORB (Merlin, Dec 28 2026 late): the
+  // Materials group is minimized into its orb by default —
+  // clicking the orb expands the materials the user has,
+  // clicking it again minimizes the list back into the orb.
+  // Closing the pack resets it, so every open starts minimized;
+  // searching (or the Resources chip) opens it, because that is
+  // the user asking to see their materials, and the orb can
+  // still shut it again.
+  const [materialsOpen, setMaterialsOpen] = useState(MATERIALS_DEFAULT_EXPANDED);
+  useEffect(() => {
+    if (!open) setMaterialsOpen(MATERIALS_DEFAULT_EXPANDED);
+    else if (materialsAutoExpand({ query: q, category: packCategory })) setMaterialsOpen(true);
+  }, [open, q, packCategory]);
   // COLD-EGG DELETE (Merlin, 2026-11-17): a cold egg will never
   // hatch and the pack had no way to clear it — it sat in the
   // pack forever. A cold egg's row carries a small trash button:
@@ -713,13 +730,24 @@ export default function BackpackHud({ realm, realmLabel, combatApplies = false, 
             {KIND_GROUPS.map((g) => {
               const items = itemsOfKind(record, g.kind).filter((it) => matchesPack(it, categoryOfKind(g.kind)));
               if (items.length === 0) return null;
+              const isMaterials = g.kind === 'material';
               return (
                 <div key={g.kind} style={{ marginTop: 10 }}>
                   <PackDivider />
-                  <div style={{ fontWeight: 700, fontSize: 13, marginTop: 8, display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <KindIcon kind={g.kind} /> {g.label}
-                  </div>
-                  {items.map((it) => {
+                  {isMaterials ? (
+                    <div style={{ marginTop: 8 }}>
+                      <MaterialsOrb
+                        items={itemsOfKind(record, 'material')}
+                        expanded={materialsOpen}
+                        onToggle={() => setMaterialsOpen((v) => toggleMaterialsExpanded(v))}
+                      />
+                    </div>
+                  ) : (
+                    <div style={{ fontWeight: 700, fontSize: 13, marginTop: 8, display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <KindIcon kind={g.kind} /> {g.label}
+                    </div>
+                  )}
+                  {(!isMaterials || materialsOpen) && items.map((it) => {
                     // DINO SUMMON (Merlin, 2026-11-03; recall
                     // 2026-11-14): a raised dino summons from the
                     // backpack to your side, and sends back to

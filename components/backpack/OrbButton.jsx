@@ -76,13 +76,16 @@ export function OrbVisual({ selected = false, tone = 'gold', pressed = false }) 
  *   label: accessible name ("Equip Revolver", "Summon Brachiosaurus", "Pick the GTA Street Pack").
  *   tone: 'gold' (default) or 'cyan'.
  *   role: 'radio' (style picker) or 'button' (everything else); aria-checked/aria-pressed set accordingly.
+ *   expanded: for an orb that opens/shuts a list (the Materials
+ *     orb, Merlin Dec 28 2026) — sets aria-expanded so screen
+ *     readers hear the list state, not just pressed.
  */
-export default function OrbButton({ selected = false, onSelect, label, tone = 'gold', role = 'button' }) {
+export default function OrbButton({ selected = false, onSelect, label, tone = 'gold', role = 'button', expanded = undefined }) {
   // PRESS GLOW (Merlin, Dec 15, 2026): lit while pressed/held.
   const [pressed, setPressed] = useState(false);
   const checkedProps = role === 'radio'
     ? { role: 'radio', 'aria-checked': selected }
-    : { 'aria-pressed': selected };
+    : { 'aria-pressed': selected, ...(expanded === undefined ? {} : { 'aria-expanded': expanded }) };
   return (
     <button
       type="button"
