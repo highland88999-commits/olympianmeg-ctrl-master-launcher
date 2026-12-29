@@ -37,6 +37,8 @@ import {
   HOLD_THRESHOLD_MS,
 } from './singularity.js';
 import { createHoleScene } from './hole3d.js';
+import MultiverseWorld from './MultiverseWorld.jsx';
+import { parseWorldParams, mintMultiverseSeed, worldSharePath } from '../../lib/world-engine/multiverse.js';
 import {
   modeById,
   nextBatch,
@@ -143,6 +145,25 @@ export default function HitchhikersGuidePage() {
   // Tap the orb and it comes back for another 3 seconds. (His 3
   // here wins over the standing 7-second INFO law elsewhere.)
   const [infoOpen, setInfoOpen] = useState(true);
+  // Multiverse mode (Merlin, Dec 29 2026): the Guide is one unified
+  // program — singularity toy AND seeded walkable worlds. A shared
+  // link (?mode=world&seed=...) opens straight into that world.
+  const [guideMode, setGuideMode] = useState('singularity');
+  const [worldSeed, setWorldSeed] = useState(() => mintMultiverseSeed());
+  useEffect(() => {
+    const parsed = parseWorldParams(window.location.search);
+    if (parsed.seed) setWorldSeed(parsed.seed);
+    if (parsed.mode === 'world') setGuideMode('world');
+  }, []);
+  function openWorld(seed) {
+    if (seed) setWorldSeed(seed);
+    setGuideMode('world');
+    window.history.replaceState(null, '', worldSharePath(seed || worldSeed));
+  }
+  function openSingularity() {
+    setGuideMode('singularity');
+    window.history.replaceState(null, '', '/hitchhikers-guide');
+  }
   useEffect(() => {
     if (!infoOpen) return undefined;
     const id = setTimeout(() => setInfoOpen(false), 3000);
@@ -181,8 +202,9 @@ export default function HitchhikersGuidePage() {
   // 3D scene setup + frame loop. Physics stays pure in
   // singularity.js + interceptor.js; the view is hole3d.js.
   useEffect(() => {
+    if (guideMode !== 'singularity') return undefined;
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas) return undefined;
     const hole3d = createHoleScene(canvas, { reducedMotion });
     let raf = 0;
     let last = performance.now();
@@ -228,7 +250,7 @@ export default function HitchhikersGuidePage() {
       window.removeEventListener('resize', resize);
       hole3d.dispose();
     };
-  }, [reducedMotion]);
+  }, [reducedMotion, guideMode]);
 
   // Hold-to-cycle + tap-to-launch on the big orb.
   function onPressStart(e) {
@@ -591,6 +613,10 @@ export default function HitchhikersGuidePage() {
     setGravityReversed(sign < 0);
   }
 
+  if (guideMode === 'world') {
+    return <MultiverseWorld seed={worldSeed} onSeed={openWorld} onExit={openSingularity} />;
+  }
+
   return (
     <div
       className="relative w-full h-[100dvh] bg-black text-cyan-100 overflow-hidden select-none"
@@ -706,6 +732,7 @@ export default function HitchhikersGuidePage() {
             <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>&#8645;</span>
           </Orb>
           <Orb label="Clear" accent="#66e0ff" size={68} onClick={clearField} />
+          <Orb label="Worlds" accent="#00ff88" size={68} onClick={() => openWorld()} />
         </div>
         <div className="flex items-center justify-center gap-3">
           <Orb
