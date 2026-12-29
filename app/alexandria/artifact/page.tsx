@@ -237,7 +237,7 @@ export default function ArtifactReader() {
               <span className="orb-label">{shelfSaved ? 'Saved' : 'Save'}</span>
             </div>
             <div className="orb-wrap">
-              <a className="orb" href="/profile#reader-shelf" aria-label="Your reading shelf" style={{ textDecoration: 'none' }}>▤</a>
+              <a className="orb" href="/alexandria?section=vault" aria-label="Your reading shelf" style={{ textDecoration: 'none' }}>▤</a>
               <span className="orb-label">My Shelf</span>
             </div>
           </div>

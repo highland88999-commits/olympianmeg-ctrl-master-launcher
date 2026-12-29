@@ -2,12 +2,21 @@
 /* eslint-disable */
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import * as THREE from 'three';
 import { guardCanvasContext } from '../../lib/scene-context-guard.js';
 import { mergeHouseBooks } from '@/lib/alexandria/house-books';
 import { ALEXANDRIA_PROGRAM_GROUPS } from '@/lib/alexandria/programs';
+import { ALEXANDRIA_SECTIONS, ALEXANDRIA_ECONOMICS, paneFromSectionParam, searchProgramGroups, bookMatchesQuery } from '@/lib/alexandria/sections';
+
+// Alexandria is ONE program (Dec 29 2026): Publisher Studio and the
+// Reader Vault mount as components in their panes — no iframes
+// loading whole other pages. Both load lazily on first visit to
+// their pane, so the library never pays for the editor up front.
+const PublisherStudio = dynamic(() => import('@/app/publisher-studio/page'), { ssr: false, loading: () => <div className="pane-loading">Opening the Publisher Studio…</div> });
+const ReaderVault = dynamic(() => import('@/components/profile/ReaderVault'), { ssr: false, loading: () => <div className="pane-loading">Opening your Reader Vault…</div> });
 import { orbitron, rajdhani } from '@/app/fonts';
 
 
@@ -74,6 +83,25 @@ export default function Alexandria() {
       router.push(program.route);
     }
   };
+  // One program shell: which pane is showing, which panes have been
+  // visited (their components mount on first visit and stay mounted,
+  // so a half-written draft survives a swipe back to the library),
+  // and the one search query shared by shelves + programs directory.
+  const [activePane, setActivePane] = useState('library');
+  const [visitedPanes, setVisitedPanes] = useState({ library: true });
+  const [searchQuery, setSearchQuery] = useState('');
+  const goToPane = (pane) => {
+    setVisitedPanes((v) => (v[pane] ? v : { ...v, [pane]: true }));
+    setActivePane(pane);
+    if (typeof window !== 'undefined' && window.scrollToPage) window.scrollToPage(pane);
+  };
+  const openSection = (section) => {
+    if (section.kind === 'route') { router.push(section.route); return; }
+    goToPane(section.pane);
+    if (section.kind === 'anchor') {
+      setTimeout(() => document.getElementById(section.anchor)?.scrollIntoView({ behavior: 'smooth' }), 450);
+    }
+  };
   const canvasRef = useRef(null);
   const gridRef = useRef(null);
   const [mounted, setMounted] = useState(false);
@@ -134,20 +162,37 @@ export default function Alexandria() {
     const swipeHint = document.getElementById('swipeHint');
     let hintDismissed = false;
 
+    const paneIndex = { studio: 0, library: 1, vault: 2 };
     window.scrollToPage = function(pageName) {
-      if (!carousel) return;
-      const vw = window.innerWidth;
-      if (pageName === 'studio') carousel.scrollTo({ left: 0, behavior: 'smooth' });
-      else if (pageName === 'library') carousel.scrollTo({ left: vw, behavior: 'smooth' });
-      else if (pageName === 'vault') carousel.scrollTo({ left: vw * 2, behavior: 'smooth' });
+      if (!carousel || !(pageName in paneIndex)) return;
+      setVisitedPanes((v) => (v[pageName] ? v : { ...v, [pageName]: true }));
+      setActivePane(pageName);
+      // Deep-linkable sections: /alexandria?section=studio|vault.
+      try {
+        const url = pageName === 'library' ? '/alexandria' : `/alexandria?section=${pageName}`;
+        window.history.replaceState(null, '', url);
+      } catch (e) {}
+      carousel.scrollTo({ left: window.innerWidth * paneIndex[pageName], behavior: 'smooth' });
     };
 
-    // Start on the library pane.
-    const jumpTimer = setTimeout(() => { if (carousel) carousel.scrollLeft = window.innerWidth; }, 100);
+    // Start on the library pane, or the deep-linked section pane.
+    const startPane = paneFromSectionParam(new URLSearchParams(window.location.search).get('section'));
+    if (startPane !== 'library') {
+      setVisitedPanes((v) => ({ ...v, [startPane]: true }));
+      setActivePane(startPane);
+    }
+    const jumpTimer = setTimeout(() => { if (carousel) carousel.scrollLeft = window.innerWidth * paneIndex[startPane]; }, 100);
 
     // Dismiss the swipe hint once the user navigates away from the library.
     on(carousel, 'scroll', () => {
-      if (hintDismissed || !carousel || !swipeHint) return;
+      if (!carousel) return;
+      // A swipe is navigation too: mount the pane being swiped to and
+      // keep the shell nav's active section honest.
+      const idx = Math.round(carousel.scrollLeft / Math.max(1, window.innerWidth));
+      const pane = ['studio', 'library', 'vault'][Math.min(2, Math.max(0, idx))];
+      setVisitedPanes((v) => (v[pane] ? v : { ...v, [pane]: true }));
+      setActivePane((cur) => (cur === pane ? cur : pane));
+      if (hintDismissed || !swipeHint) return;
       if (Math.abs(carousel.scrollLeft - window.innerWidth) > 48) {
         hintDismissed = true;
         swipeHint.classList.add('dismissed');
@@ -180,9 +225,7 @@ export default function Alexandria() {
       const query = document.getElementById('searchInput')?.value.toLowerCase() || '';
       const sortMethod = document.getElementById('sortDropdown')?.value || 'newest';
 
-      filteredLibrary = masterLibrary.filter(b =>
-        b.title?.toLowerCase().includes(query) || b.author?.toLowerCase().includes(query) || String(b.category || '').toLowerCase().includes(query)
-      );
+      filteredLibrary = masterLibrary.filter((b) => bookMatchesQuery(b, query));
       filteredLibrary.sort((a, b) => {
         if (sortMethod === 'newest') return new Date(b.created_at) - new Date(a.created_at);
         if (sortMethod === 'oldest') return new Date(a.created_at) - new Date(b.created_at);
@@ -300,7 +343,7 @@ export default function Alexandria() {
             <h2 class="book-title ${orbitron.className}">${title}</h2>
             <div class="book-author">${author}${book.category ? ` · ${escapeHtml(book.category)}` : ''}</div>
             <div class="book-foot">
-              <span class="book-price">${displayPrice}</span>
+              <span class="book-price">${displayPrice}${isFree ? '' : '<span class="book-checkout-note">Checkout not built yet</span>'}</span>
               <button class="book-btn ${orbitron.className}" data-url="${targetUrl}" style="border-color:${hex};color:${hex};">${BOOK_GLYPH_HTML}<span>Read</span></button>
             </div>
           </div>
@@ -416,8 +459,22 @@ export default function Alexandria() {
         .hologram-wrapper { width: 100%; height: 100%; min-height: 0; display: flex; flex-direction: column; position: relative; background: var(--bg-obsidian); }
         .hologram-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 15px 5%; padding-top: calc(15px + env(safe-area-inset-top)); background: rgba(12, 12, 18, 0.9); border-bottom: 1px solid rgba(8, 247, 254, 0.2); font-size: clamp(0.7rem, 2vw, 0.9rem); letter-spacing: 2px; z-index: 20; }
         .hologram-frame { flex: 1 1 auto; min-height: 0; width: 100%; border: none; background: var(--bg-obsidian); position: relative; z-index: 2; }
+        .shell-nav { position: relative; z-index: 30; flex: none; display: flex; gap: 8px; align-items: center; overflow-x: auto; scrollbar-width: none; padding: calc(8px + env(safe-area-inset-top)) 4% 8px 4%; background: rgba(5,5,8,0.92); border-bottom: 1px solid rgba(8,247,254,0.25); }
+        .shell-nav::-webkit-scrollbar { display: none; }
+        .shell-brand { font-size: 0.95rem; letter-spacing: 2px; text-transform: uppercase; color: var(--neon-gold); white-space: nowrap; margin-right: 4px; }
+        .shell-btn { flex: none; min-height: 44px; padding: 0.5rem 1rem; border-radius: 999px; border: 1px solid rgba(8,247,254,0.4); background: rgba(12,12,18,0.9); color: #cfe8ec; font-size: 0.8rem; letter-spacing: 1px; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; }
+        .shell-btn[aria-current="true"] { background: var(--neon-cyan); color: #000; border-color: var(--neon-cyan); font-weight: bold; }
+        .shell-btn:focus-visible { outline: 2px solid var(--neon-cyan); outline-offset: 2px; }
+        .pane-mount { flex: 1 1 auto; min-height: 0; width: 100%; overflow-y: auto; overflow-x: hidden; position: relative; z-index: 2; background: var(--bg-obsidian); -webkit-overflow-scrolling: touch; }
+        .pane-mount .forge-wrapper { min-height: 0 !important; height: 100%; }
+        .pane-loading { padding: 3rem 1.5rem; text-align: center; font-family: monospace; color: var(--neon-cyan); line-height: 1.7; }
+        .vault-mount { max-width: 900px; margin: 0 auto; padding: 1.25rem 5% 3rem 5%; box-sizing: border-box; width: 100%; }
+        .book-checkout-note { display: block; font-size: 0.68rem; color: #9fb7bd; font-weight: normal; letter-spacing: 0.5px; margin-top: 2px; }
+        /* The Studio's fixed controls belong to the Studio pane only —
+           never floating over the library or vault. */
+        #page-studio:not(.pane-active) .floating-action-btn, #page-studio:not(.pane-active) .app-modal { display: none !important; }
 
-        header { position: relative; z-index: 20; background-image: linear-gradient(rgba(5,5,8,0.88),rgba(5,5,8,0.92)), url('/textures/alexandria/header-panel.jpg'); background-size: cover; width: 100%; background: rgba(5, 5, 8, 0.85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid rgba(8, 247, 254, 0.1); padding: 1rem 5%; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 5px 25px rgba(8, 247, 254, 0.05); gap: 12px; flex-wrap: wrap; row-gap: 12px; }
+        #page-library > header { position: relative; z-index: 20; background-image: linear-gradient(rgba(5,5,8,0.88),rgba(5,5,8,0.92)), url('/textures/alexandria/header-panel.jpg'); background-size: cover; width: 100%; background: rgba(5, 5, 8, 0.85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid rgba(8, 247, 254, 0.1); padding: 1rem 5%; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 5px 25px rgba(8, 247, 254, 0.05); gap: 12px; flex-wrap: wrap; row-gap: 12px; }
         .logo { background-image: linear-gradient(180deg,#bffcff,#00f2ff 55%,#0a7d8c), url('/textures/alexandria/letter-wrap.jpg'); background-size: cover; -webkit-background-clip: text; background-clip: text; color: transparent; font-size: clamp(1.4rem, 4vw, 1.8rem); font-weight: bold; letter-spacing: 0.1em; text-transform: uppercase; }
         .search-wrap { display: flex; gap: 10px; flex: 1 1 280px; max-width: 700px; flex-wrap: wrap; }
         .search-input { flex: 1 1 160px; text-overflow: ellipsis; min-width: 0; min-height: 44px; padding: 0.65rem 1rem; background: #0a0a0c; border: 1px solid #333; border-radius: 6px; color: var(--neon-cyan); font-family: monospace; font-size: 16px; }
@@ -462,7 +519,7 @@ export default function Alexandria() {
         .page-btn:disabled { border-color: #333; color: #555; cursor: not-allowed; }
 
         @media (max-width: 640px) {
-          header { padding: 0.75rem 4%; }
+          #page-library > header { padding: 0.75rem 4%; }
           .grid { grid-template-columns: repeat(2, 1fr); gap: 1rem; }
           .book-card { padding: 0.9rem; }
           .book-title { font-size: 0.85rem; }
@@ -491,15 +548,31 @@ export default function Alexandria() {
 
       <div className={`alexandria-wrapper ${rajdhani.className}`}>
         <canvas id="webgl-canvas" ref={canvasRef} aria-hidden="true"></canvas>
+        <nav className="shell-nav" aria-label="Alexandria sections">
+          <span className={`shell-brand ${orbitron.className}`}>Alexandria</span>
+          {ALEXANDRIA_SECTIONS.map((section) => (
+            <button key={section.id} type="button" className={`shell-btn ${orbitron.className}`}
+              aria-current={section.kind === 'pane' && activePane === section.pane ? 'true' : undefined}
+              title={section.blurb} onClick={() => openSection(section)}>
+              {section.id === 'vault' ? <GlyphVault /> : section.id === 'studio' || section.id === 'forge' ? <GlyphStudio /> : <GlyphBook />}
+              {section.name}
+            </button>
+          ))}
+          <button type="button" className={`shell-btn ${orbitron.className}`} onClick={() => router.push('/')} style={{ borderColor: '#ff3366', color: '#ff3366' }}><GlyphHome />Home</button>
+        </nav>
         <div className="carousel-container" id="mainCarousel">
 
-          <div className="carousel-page" id="page-studio" aria-label="Publisher studio">
+          <div className={`carousel-page${activePane === 'studio' ? ' pane-active' : ''}`} id="page-studio" aria-label="Publisher studio">
             <div className="hologram-wrapper">
               <div className={`hologram-header ${orbitron.className}`} style={{ color: 'var(--neon-magenta)' }}>
-                <span>Publisher Studio</span>
-                <button className={`nav-btn ${orbitron.className}`} onClick={() => window.scrollToPage('library')} style={{ borderColor: 'var(--neon-magenta)', color: 'var(--neon-magenta)' }}><GlyphBook />Back to Library</button>
+                <span>Publisher Studio — the author side of Alexandria</span>
+                <button className={`nav-btn ${orbitron.className}`} onClick={() => goToPane('library')} style={{ borderColor: 'var(--neon-magenta)', color: 'var(--neon-magenta)' }}><GlyphBook />Back to Library</button>
               </div>
-              <iframe id="iframe-studio" className="hologram-frame" src="/publisher-studio" title="Publisher Studio"></iframe>
+              <div className="pane-mount">
+                {visitedPanes.studio
+                  ? <PublisherStudio />
+                  : <div className="pane-loading">Swipe here or tap Studio above to open the Publisher Studio.</div>}
+              </div>
             </div>
           </div>
 
@@ -507,7 +580,7 @@ export default function Alexandria() {
             <header>
               <div className={`logo ${orbitron.className}`}>Alexandria</div>
               <div className="search-wrap">
-                <input type="search" id="searchInput" className="search-input" placeholder="Search title or author" aria-label="Search books" />
+                <input type="search" id="searchInput" className="search-input" placeholder="Search books, authors, programs" aria-label="Search Alexandria — books, authors, and programs" onInput={(e) => setSearchQuery(e.target.value)} />
                 <select id="sortDropdown" className={`sort-select ${orbitron.className}`} aria-label="Sort books">
                   <option value="newest">Newest first</option>
                   <option value="oldest">Oldest first</option>
@@ -515,12 +588,8 @@ export default function Alexandria() {
                   <option value="author">Author A–Z</option>
                 </select>
               </div>
-              <nav className="nav-group" aria-label="Alexandria sections">
-                <button className={`nav-btn ${orbitron.className}`} style={{ borderColor: 'var(--neon-magenta)', color: 'var(--neon-magenta)' }} onClick={() => window.scrollToPage('studio')}><GlyphStudio />Studio</button>
-                <button className={`nav-btn ${orbitron.className}`} style={{ borderColor: 'var(--neon-gold)', color: 'var(--neon-gold)' }} onClick={() => router.push('/manuscript-forge')}><GlyphStudio />Manuscript Forge</button>
-                <button className={`nav-btn ${orbitron.className}`} onClick={() => window.scrollToPage('vault')}><GlyphVault />Vault</button>
-                <button className={`nav-btn ${orbitron.className}`} onClick={() => router.push('/')} style={{ borderColor: '#ff3366', color: '#ff3366' }}><GlyphHome />Home</button>
-              </nav>
+              {/* Section navigation lives in the one shell nav above
+                  the carousel — no second set of doors here. */}
             </header>
 
             <div className="video-hero-section">
@@ -534,10 +603,14 @@ export default function Alexandria() {
               <p>Bound geometries generated from the Nexus Codex. Direct, decentralized distribution — every book a world of its own.</p>
             </section>
 
-            <section className="programs-directory" aria-label="Alexandria programs">
+            <section className="programs-directory" id="alexandria-programs" aria-label="Alexandria programs">
               <h2 className={`programs-heading ${orbitron.className}`}>Alexandria programs</h2>
-              <p className="programs-intro">Everything related to Alexandria lives here. Pick a program and it opens — books, writing, publishing, learning, and knowledge, all from this one place.</p>
-              {ALEXANDRIA_PROGRAM_GROUPS.map((group) => (
+              <p className="programs-intro">Everything related to Alexandria lives here, in this one program. Pick a program and it opens — books, writing, publishing, learning, and knowledge, all from this one place. The search above searches these programs and the book shelves together.</p>
+              <p className="programs-intro">{ALEXANDRIA_ECONOMICS.checkoutNote}</p>
+              {searchProgramGroups(ALEXANDRIA_PROGRAM_GROUPS, searchQuery).length === 0 && (
+                <p className="programs-intro">No programs match &ldquo;{searchQuery}&rdquo;. Clear the search to see them all.</p>
+              )}
+              {searchProgramGroups(ALEXANDRIA_PROGRAM_GROUPS, searchQuery).map((group) => (
                 <div key={group.id}>
                   <h3 className={`programs-group-title ${orbitron.className}`}>{group.title}</h3>
                   <div className="programs-grid">
@@ -579,19 +652,29 @@ export default function Alexandria() {
             </main>
           </div>
 
-          <div className="carousel-page" id="page-vault" aria-label="Reader vault">
+          <div className={`carousel-page${activePane === 'vault' ? ' pane-active' : ''}`} id="page-vault" aria-label="Reader vault">
             <div className="hologram-wrapper">
               <div className={`hologram-header ${orbitron.className}`} style={{ color: 'var(--neon-cyan)' }}>
-                <button className={`nav-btn ${orbitron.className}`} onClick={() => window.scrollToPage('library')}><GlyphBook />Back to Library</button>
-                <span>Reader Vault</span>
+                <button className={`nav-btn ${orbitron.className}`} onClick={() => goToPane('library')}><GlyphBook />Back to Library</button>
+                <span>Reader Vault — your shelf inside Alexandria</span>
               </div>
-              <iframe id="iframe-vault" className="hologram-frame" src="/profile#vault" title="Reader Vault"></iframe>
+              <div className="pane-mount">
+                {visitedPanes.vault ? (
+                  <div className="vault-mount">
+                    <ReaderVault />
+                    <p style={{ fontFamily: 'monospace', color: '#9fb7bd', fontSize: '0.85rem', lineHeight: 1.7, marginTop: '1.5rem' }}>
+                      This is the same Reader Vault as in your one profile —{' '}
+                      <a href="/profile#vault" style={{ color: 'var(--neon-cyan)' }}>open it in your profile</a>.
+                    </p>
+                  </div>
+                ) : <div className="pane-loading">Swipe here or tap Vault above to open your Reader Vault.</div>}
+              </div>
             </div>
           </div>
         </div>
 
         <div className="global-footer">
-          <span>Hardcopy publisher contracts welcome · Authors keep 97% · Olympus 3% + $1 per sale</span>
+          <span>Hardcopy publisher contracts welcome · Authors set their price and keep 97% · Olympus 3% + $1 per sale · Checkout not built yet (waits on ID + Stripe)</span>
         </div>
         <div className="swipe-hint" id="swipeHint">← Swipe to explore Studio and Vault →</div>
       </div>

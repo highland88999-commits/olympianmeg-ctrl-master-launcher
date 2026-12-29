@@ -31,12 +31,14 @@ for (const p of ALEXANDRIA_PROGRAMS) {
 
 const page = readFileSync(new URL('../app/alexandria/page.tsx', import.meta.url), 'utf8');
 ok(page.includes("from '@/lib/alexandria/programs'"), 'page imports the register');
-ok(page.includes('ALEXANDRIA_PROGRAM_GROUPS.map'), 'page renders every section');
+ok(page.includes('searchProgramGroups(ALEXANDRIA_PROGRAM_GROUPS, searchQuery).map'), 'page renders every section (one search filters them)');
 ok(page.includes('openAlexandriaProgram'), 'page opens programs from the directory');
 ok(page.includes('Alexandria programs'), 'directory is labelled in plain English');
 // The pieces that were already reachable stay reachable.
-ok(page.includes('src="/publisher-studio"'), 'Publisher Studio pane stays');
-ok(page.includes("router.push('/manuscript-forge')"), 'Manuscript Forge nav stays');
-ok(page.includes('src="/profile#vault"'), 'Reader Vault pane opens the one profile vault section');
+ok(page.includes("import('@/app/publisher-studio/page')"), 'Publisher Studio mounts in its pane (no iframe)');
+ok(page.includes("'/manuscript-forge'") || page.includes('Manuscript Forge'), 'Manuscript Forge stays reachable');
+ok(page.includes("import('@/components/profile/ReaderVault')"), 'Reader Vault mounts in its pane (no iframe)');
+ok(page.includes('href="/profile#vault"'), 'Vault pane still links the one profile vault section');
+ok(!page.includes('<iframe'), 'Alexandria has no iframe fragmentation left');
 
 console.log(`alexandria-programs PASS ${pass}`);
