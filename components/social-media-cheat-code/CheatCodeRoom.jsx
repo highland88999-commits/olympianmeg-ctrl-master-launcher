@@ -3,7 +3,7 @@
 // components/social-media-cheat-code/CheatCodeRoom.jsx
 // THE SOCIAL MEDIA CHEAT CODE ROOM (Merlin, 2026-10-26) — the
 // town-and-city hashtag list, one piece at a time. Pick a
-// platform (TikTok 5, Instagram 5, Facebook 120, YouTube 60 —
+// platform (TikTok 5, Instagram 5, Facebook 30, YouTube 60 —
 // each cap labeled with its source in
 // lib/social-media-cheat-code/platforms.js), copy the piece,
 // check it off. 3,098 tags total, re-divvied per platform.

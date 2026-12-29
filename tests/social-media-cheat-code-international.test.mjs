@@ -53,7 +53,7 @@ describe('pieces + checks stay isolated from Canada', () => {
     assert.equal(piecesForTags(mx, 'facebook').flat().length, mx.length);
     assert.ok(piecesForTags(mx, 'tiktok').every((p) => p.length <= 5));
     assert.equal(pieceCountForTagCount(mx.length, 'facebook'), piecesForTags(mx, 'facebook').length);
-    assert.equal(pieceRangeForTags(mx, 'facebook', 0), `1-${Math.min(120, mx.length)}`);
+    assert.equal(pieceRangeForTags(mx, 'facebook', 0), `1-${Math.min(30, mx.length)}`);
     assert.equal(TOTAL_TAGS, 3098);
     assert.equal(platformPieces('facebook').flat().length, 3098);
   });

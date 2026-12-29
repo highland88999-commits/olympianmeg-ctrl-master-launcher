@@ -3,7 +3,7 @@
 // room carousel for the town-and-city hashtag list, featured on
 // every portal entry point:
 // - the source list (3,098 unique tags) re-divvies per platform
-//   at its verified cap: TikTok 5, Instagram 5, Facebook 120,
+//   at its verified cap: TikTok 5, Instagram 5, Facebook 30,
 //   YouTube 60 (each cap labeled with its source in platforms.js)
 // - each piece carries a Copy button + a per-account, per-platform
 //   remembered checkbox (never shared, never faked)
@@ -87,7 +87,7 @@ describe('source list + Facebook chunking (the 120 rooms)', () => {
 describe('platform re-divvying (verified caps only)', () => {
   it('ships exactly the four platforms with verified caps', () => {
     assert.deepEqual(PLATFORM_IDS, ['facebook', 'tiktok', 'instagram', 'youtube']);
-    assert.equal(getPlatform('facebook').cap, 120);
+    assert.equal(getPlatform('facebook').cap, 30);
     assert.equal(getPlatform('tiktok').cap, 5);
     assert.equal(getPlatform('instagram').cap, 5);
     assert.equal(getPlatform('youtube').cap, 60);
@@ -102,11 +102,11 @@ describe('platform re-divvying (verified caps only)', () => {
     assert.match(getPlatform('instagram').capSource, /old 30 no longer applies/);
     assert.match(getPlatform('youtube').capSource, /Help Center/);
     assert.match(getPlatform('tiktok').capSource, /observed cap/);
-    assert.match(getPlatform('facebook').capSource, /linkify/);
+    assert.match(getPlatform('facebook').capSource, /30 hashtags in Facebook/);
   });
 
   it('piece counts follow the caps exactly', () => {
-    assert.equal(platformPieceCount('facebook'), 26);
+    assert.equal(platformPieceCount('facebook'), 104);
     assert.equal(platformPieceCount('tiktok'), 620);
     assert.equal(platformPieceCount('instagram'), 620);
     assert.equal(platformPieceCount('youtube'), 52);
@@ -127,7 +127,8 @@ describe('platform re-divvying (verified caps only)', () => {
     assert.equal(pieceRange('tiktok', 0), '1-5');
     assert.equal(pieceRange('tiktok', 619), '3096-3098');
     assert.equal(pieceRange('youtube', 51), '3061-3098');
-    assert.equal(pieceRange('facebook', 25), '3001-3098');
+    assert.equal(pieceRange('facebook', 0), '1-30');
+    assert.equal(pieceRange('facebook', 103), '3091-3098');
   });
 
   it('the self-hosted logo files exist and are real SVGs', () => {
@@ -148,14 +149,14 @@ describe('platform re-divvying (verified caps only)', () => {
 describe('per-account per-platform tracking (never shared, never faked)', () => {
   it('keeps valid platform+piece checks and drops everything else', () => {
     const sane = sanitizeCheatCodeChecks({
-      facebook: { 0: true, 25: true, 26: true, nope: true, 3: false },
+      facebook: { 0: true, 103: true, 104: true, nope: true, 3: false },
       tiktok: { 619: true, 620: true },
       instagram: { 0: true },
       youtube: { 51: true, 52: true },
       x: { 0: true },
     });
     assert.deepEqual(sane, {
-      facebook: { 0: true, 25: true },
+      facebook: { 0: true, 103: true },
       tiktok: { 619: true },
       instagram: { 0: true },
       youtube: { 51: true },
