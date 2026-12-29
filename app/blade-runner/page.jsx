@@ -2076,6 +2076,7 @@ export default function BladeRunnerPage() {
               }}
             >
               <span style={{ fontSize: 13 }}>{opt.label}</span>
+              {opt.isTop && <span style={{ fontSize: 8, opacity: 0.9 }}>TOP</span>}
             </OrbButton>
           ))}
         </div>

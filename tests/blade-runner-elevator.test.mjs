@@ -68,3 +68,18 @@ ok(world3d.includes('radius={Math.min(lift.car.w, lift.car.d) / 2}'), 'car floor
 ok((world3d.match(/umbrellaLogo=\{isUmbrellaBuilding\(buildingId\)\}/g) || []).length === 2, 'front door + exit portal logo');
 ok(world3d.includes("buildingId.startsWith('umbrella-')"), 'all 3 umbrella buildings');
 console.log(`umbrella-logo: included in ${n} checks`);
+
+// Top floor actually shows (Merlin Dec 28 footage: chose a floor,
+// car never took him up): picker marks TOP, rider is carried with
+// the car, doorway boarding assist, wider car ground window.
+ok(floorOptions({ stops: umbStops })[0].isTop === true && floorOptions({ stops: umbStops })[0].y === 84, 'picker top floor marked');
+ok(world3d.includes('boardWalker') && world3d.includes('atCarDoor'), 'doorway boarding assist');
+ok(world3d.includes('if (inCar) { walker.y = st.y; walker.vy = 0; }'), 'rider carried with car');
+const interiorsSrc = readFileSync(new URL('../lib/blade-runner/interiors.js', import.meta.url), 'utf8');
+ok(interiorsSrc.includes('car.y <= y + 1.2 && car.y >= y - 1.2'), 'car ground window wider than ride step');
+// Bigger frame over Umbrella portals gone (Merlin Dec 28): the
+// 6x6.5 city-neon frame + glow in ZombiesScene removed; the
+// 3x4 portal frame with logo disc stands alone.
+const zombiesScene = readFileSync(new URL('../components/blade-runner/ZombiesScene.jsx', import.meta.url), 'utf8');
+ok(!zombiesScene.includes('portalGlowRef') && !zombiesScene.includes('args={[5.6, 6.4]}') && !zombiesScene.includes('args={[6, 0.16, 0.16]}'), 'bigger umbrella portal frame gone');
+console.log(`umbrella-topfloor: included in ${n} checks`);

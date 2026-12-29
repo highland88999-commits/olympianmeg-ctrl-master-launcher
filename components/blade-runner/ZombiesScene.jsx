@@ -19,7 +19,6 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { umbrellaSites, HORNS, ZOMBIE_TYPES } from '@/lib/blade-runner/zombies';
 import { wrapForSurface } from '@/lib/blade-runner/zombies-wraps';
-import { CITIES } from '@/lib/blade-runner/world';
 
 const MAX_RENDER_ZOMBIES = 96; // 32 fast alive PER BUILDING x 3 Umbrella buildings (Merlin, Dec 22, 2026); page sends nearest first
 const MAX_RENDER_DROPS = 16;
@@ -199,16 +198,12 @@ function umbrellaSignTexture() {
 }
 
 function UmbrellaBuilding({ site, reduced }) {
-  const city = CITIES.find((c) => c.key === site.city) || CITIES[0];
-  const neon = city.neon[0];
   const ry = Math.atan2(site.portal.dirX, site.portal.dirZ);
   const beamRef = useRef(null);
-  const portalGlowRef = useRef(null);
   useFrame(({ clock }) => {
     if (reduced) return;
     const t = clock.elapsedTime;
     if (beamRef.current) beamRef.current.opacity = 0.1 + 0.045 * Math.sin(t * 1.4);
-    if (portalGlowRef.current) portalGlowRef.current.opacity = 0.22 + 0.1 * Math.sin(t * 2.2);
   });
   return (
     <group position={[site.x, 0, site.z]} rotation-y={ry}>
@@ -325,14 +320,10 @@ function UmbrellaBuilding({ site, reduced }) {
         <planeGeometry args={[10, 3.2]} />
         <WrapMaterial surfaceId="brz-building-lab-floor" />
       </mesh>
-      {/* neon portal frame — city colour, walk-through threshold */}
-      <mesh position={[0, 3.2, 14.62]}>
-        <planeGeometry args={[5.6, 6.4]} />
-        <meshBasicMaterial ref={portalGlowRef} color={neon} transparent opacity={0.26} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
-      </mesh>
-      <mesh position={[0, 6.5, 14.66]}><boxGeometry args={[6, 0.16, 0.16]} /><meshBasicMaterial color={neon} toneMapped={false} /></mesh>
-      <mesh position={[-2.95, 3.25, 14.66]}><boxGeometry args={[0.16, 6.5, 0.16]} /><meshBasicMaterial color={neon} toneMapped={false} /></mesh>
-      <mesh position={[2.95, 3.25, 14.66]}><boxGeometry args={[0.16, 6.5, 0.16]} /><meshBasicMaterial color={neon} toneMapped={false} /></mesh>
+      {/* Bigger neon frame over the portal REMOVED (Merlin Dec 28:
+          "the bigger frame over the umbrella corporation portals
+          gone") — the 3x4 m portal frame with the logo disc and
+          name plate is the only frame now. */}
       <mesh position={[0, 7.3, 14.5]}>
         <planeGeometry args={[7.6, 1]} />
         <WrapMaterial surfaceId="brz-building-signage-band" />

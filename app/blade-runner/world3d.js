@@ -2866,15 +2866,30 @@ function updateInteriorLifts(buildingId, layout, walker, dt, liftStateRef, inter
     const st = states[lift.id];
     const cx = (lift.shaft.minX + lift.shaft.maxX) / 2;
     const cz = (lift.shaft.minZ + lift.shaft.maxZ) / 2;
-    const inCar = Math.abs(walker.x - cx) <= lift.car.w / 2
+    let inCar = Math.abs(walker.x - cx) <= lift.car.w / 2
       && Math.abs(walker.z - cz) <= lift.car.d / 2
       && Math.abs((walker.y ?? 0) - st.y) < 0.5;
+    // Boarding assist (Merlin Dec 28 footage: chose a floor, car
+    // never took him to the top floor): the door gap east of the
+    // car is outside the car footprint, so a walker standing in
+    // the doorway read as not aboard and the lift waited forever.
+    // Choosing a floor while at the car's door boards him into
+    // the car centre; same when a summoned car arrives at his
+    // stop with a floor already chosen.
+    const atCarDoor = Math.abs((walker.y ?? 0) - st.y) < 1
+      && Math.hypot(walker.x - cx, walker.z - cz)
+        <= Math.max(lift.car.w, lift.car.d) / 2 + 3.5;
+    const boardWalker = () => {
+      walker.x = cx; walker.z = cz; walker.y = st.y; walker.vy = 0;
+      inCar = true;
+    };
     // Floor choice (Merlin Dec 28): the HUD FLOOR orb drops a request
     // on the interior ref; every lift in every building honours it.
     const req = interiorRef && interiorRef.current.liftRequest;
     if (req && req.liftId === lift.id && lift.stops.includes(req.targetY)) {
       st.targetY = req.targetY;
       interiorRef.current.liftRequest = null;
+      if (!inCar && atCarDoor) boardWalker();
     }
     const startRide = (toY) => {
       st.riding = true;
@@ -2890,6 +2905,11 @@ function updateInteriorLifts(buildingId, layout, walker, dt, liftStateRef, inter
       // Ease in/out so long express rides do not lurch.
       const e = t * t * (3 - 2 * t);
       st.y = st.rideFrom + (st.rideTo - st.rideFrom) * e;
+      // Carry the rider with the car (Merlin Dec 28: top floor
+      // never showed): at ride speed the car outruns the ground
+      // snap window in stepInterior and leaves the walker behind
+      // to fall to the floor plate. Aboard = feet on the car.
+      if (inCar) { walker.y = st.y; walker.vy = 0; }
       if (t >= 1) {
         st.riding = false;
         st.stopIndex = lift.stops.indexOf(st.rideTo);
@@ -2909,7 +2929,12 @@ function updateInteriorLifts(buildingId, layout, walker, dt, liftStateRef, inter
           (Math.abs(b - (walker.y ?? 0)) < Math.abs(a - (walker.y ?? 0)) ? b : a));
         if (Math.abs(near - st.y) > 0.05) startRide(near);
       }
-      // 'wait-board': car holds at the door until the walker boards.
+      else if (action === 'wait-board' && atCarDoor) {
+        // Summoned car arrived at his stop, floor already chosen:
+        // board and ride — never wait in the doorway forever.
+        boardWalker();
+        startRide(st.targetY);
+      }
       st.dwell = 0;
     } else if (inCar) {
       st.dwell += dt;
