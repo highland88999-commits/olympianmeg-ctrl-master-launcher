@@ -34,6 +34,7 @@ import { createCameraState, dragCamera, dampCamera, cameraRelativeMove, turnHead
 import { modelYawOffset, peerHostYaw, BACKPACK_LOCAL, BACKPACK_PANEL, BACKPACK_PANEL_LOCAL, backpackStraighten, gaitLeanRotationX } from '@/lib/world/facing-law';
 import { OMEGA_FLAG_VIDEO_SRC } from '@/lib/skyscraper/omega-flag';
 import { staffCombatPose, axeCombatPose, saberDuelPose } from '@/lib/combat/conviction';
+import { buildStaffOrbGroup, animateStaffOrbGroup, staffOrbWrap } from '@/lib/combat/staff-orb';
 import { flameCutsceneAt, hearthFor, flameOrbCentre } from '@/lib/skyscraper/eternal-flame-cutscene';
 import { stickTargets, stepVelocity, steerYaw, isWallHitName, walkStep, WALK_SPEED, BACKPEDAL_FACTOR, stepJump, JUMP_VELOCITY, createJumpStreak, pressJumpStreak, landJumpStreak, jumpStreakBrokenByPause, chaseCameraOffset, stepJumpCameraFollow, cameraGroundFloorY, WALK_ACCEL, BIKE_ACCEL, BIKE_BRAKE, BIKE_MAX_SPEED } from '@/lib/skyscraper/movement';
 import { SUPER_SPEED_RESPAWN_MS, superSpeedAuraFlow, superSpeedAuraPose } from '@/lib/powerups/superspeed';
@@ -482,7 +483,18 @@ function WeaponModel({ drawn = false }) {
             </group>
             <group name="staff">
                 <mesh position={[0, 0, 0]}><cylinderGeometry args={[0.028, 0.034, 1.5, 10]} /><meshStandardMaterial color="#6b4a2a" roughness={0.85} /></mesh>
-                <mesh position={[0, 0.78, 0]}><sphereGeometry args={[0.055, 12, 10]} /><meshStandardMaterial color="#8a6238" roughness={0.7} /></mesh>
+                {/* ELEMENTAL ORB (Merlin Dec 28 late): the staff
+                    head seats the wizard's elemental orb — wrap
+                    + living effect per element (lib/combat/
+                    staff-orb), built into this slot by the frame
+                    loop from cv.element. Claw prongs hold it;
+                    no plain wood ball. */}
+                <group name="staff-orb-slot" position={[0, 0.84, 0]} />
+                {[0, 1, 2].map((i) => (
+                    <mesh key={i} position={[Math.cos(i * 2.094) * 0.055, 0.76, Math.sin(i * 2.094) * 0.055]} rotation={[Math.sin(i * 2.094) * 0.5, 0, -Math.cos(i * 2.094) * 0.5]}>
+                        <coneGeometry args={[0.016, 0.14, 6]} /><meshStandardMaterial color="#d8b25c" metalness={0.8} roughness={0.3} />
+                    </mesh>
+                ))}
                 <mesh position={[0, -0.78, 0]}><cylinderGeometry args={[0.04, 0.045, 0.09, 10]} /><meshStandardMaterial color="#3a2a18" roughness={0.9} /></mesh>
                 <mesh position={[0, 0.55, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.038, 0.012, 8, 16]} /><meshStandardMaterial color="#d8b25c" metalness={0.8} roughness={0.3} /></mesh>
             </group>
@@ -516,6 +528,23 @@ function WeaponModel({ drawn = false }) {
     );
 }
 const WEAPON_VARIANTS = ['blade', 'saber', 'firearm', 'native', 'bow', 'blunt', 'staff', 'cane', 'spear', 'axe', 'chain'];
+// Seat/refresh the elemental orb on a staff variant: rebuild
+// only when the element changes, animate the effect every
+// frame (wrap texture is one shared load per element).
+function updateStaffOrbSlot(weaponGroup, element, tier, tS, dt) {
+    if (!weaponGroup) return;
+    const staff = weaponGroup.children.find((c) => c.name === 'staff');
+    if (!staff) return;
+    const slot = staff.children.find((c) => c.name === 'staff-orb-slot');
+    if (!slot) return;
+    const key = staffOrbWrap(element).element || 'dormant';
+    if (slot.userData.orbKey !== key) {
+        while (slot.children.length) slot.remove(slot.children[0]);
+        slot.add(buildStaffOrbGroup(THREE, element));
+        slot.userData.orbKey = key;
+    }
+    if (slot.children[0]) animateStaffOrbGroup(slot.children[0], tier, tS, dt);
+}
 function showWeaponVariant(group, weaponClass) {
     if (!group) return;
     const want = WEAPON_VARIANTS.includes(weaponClass) ? weaponClass : 'blade';
@@ -1678,6 +1707,21 @@ export default function NexusEngine({
                 staffRef.current.position.set(pose.pos.x * 0.33, pose.pos.y * 0.33, pose.pos.z * 0.33);
                 staffRef.current.rotation.set(pose.rot.x, pose.rot.y, pose.rot.z);
             }
+        }
+
+        // ELEMENTAL STAFF ORB (Merlin Dec 28 late): every staff
+        // instance (drawn, stowed, Yoda's) wears the wizard's
+        // element wrap + effect; the orb swells with the cast
+        // tier of the form being thrown, ward while guarding.
+        {
+            const orbTier = cv && cv.weaponClass === 'staff' && cv.on
+                ? staffCombatPose({ step: cv.strikeStep || 0, p: Math.min(1, strikeAgeS / 0.46), guarding: !!aimingRef.current }).castTier
+                : 'bolt';
+            const orbElement = cv ? (cv.element || null) : null;
+            const tNow = state.clock.elapsedTime;
+            updateStaffOrbSlot(drawnWeaponRef.current, orbElement, orbTier, tNow, dt);
+            updateStaffOrbSlot(stowedWeaponRef.current, orbElement, 'bolt', tNow, dt);
+            updateStaffOrbSlot(staffRef.current, orbElement, orbTier, tNow, dt);
         }
 
         if (animState === 'DRIVING' && tunnelRef.current) {

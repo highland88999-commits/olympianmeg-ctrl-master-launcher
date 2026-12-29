@@ -48,6 +48,7 @@ import { recordSoulArrival } from '@/lib/land-of-the-dead/souls';
 import { damageDragonSentinel } from '@/lib/sentinels/dragon-sentinels';
 import { creatureVitalsFor, damageCreature, respawnCreature, tickCreature } from '@/lib/combat/creature-vitals';
 import { applyElementalEffect } from '@/lib/combat/elemental-effects';
+import { wizardElementalFor } from '@/lib/characters/wizard-elemental';
 import { engageOnly, disengage } from '@/lib/combat/demogorgon-sentry';
 import { GAZE_MAX_STATUES, GAZE_RANGE_M, applyGazePetrify, gazeTargetsInCone } from '@/lib/combat/medusa-gaze';
 import {
@@ -831,14 +832,18 @@ export default function OmegaTower() {
                 killed ? null : best.d.id));
             pushFx({ from, to: [best.d.pos[0], best.d.pos[1] + 1.4, best.d.pos[2]], boom, bullet: ['firearm','native'].includes(handling.weaponClass) && !profile.elemental, orb: !!(profile.elemental && profile.elemental.staffOrb), color: profile.elemental ? profile.elemental.color : (boom ? '#ffb35c' : '#ffd76a') });
             strikeStepRef.current += 1;
-            combatVisualRef.current = { ...combatVisualRef.current, on: true, weaponClass: handling.weaponClass, strikeAt: Date.now(), limb, strikeHand: profile.strikeHand || 'main', strikeStep: strikeStepRef.current };
+            combatVisualRef.current = { ...combatVisualRef.current, on: true, weaponClass: handling.weaponClass, strikeAt: Date.now(), limb, strikeHand: profile.strikeHand || 'main', strikeStep: strikeStepRef.current, element: profile.elemental ? profile.elemental.element : combatVisualRef.current.element };
             return { hit: true, damage, killed };
         },
     });
     useEffect(() => {
         const handling = handlingProfile(combat.entry, walkerPick);
         const freeHand = freeHandFor({ characterId: walkerPick, equippedUid: combat.entry ? combat.entry.uid : null, mainClass: handling.weaponClass });
-        combatVisualRef.current = { ...combatVisualRef.current, on: combat.combatOn, weaponClass: handling.weaponClass, offhandClass: null, staffHeld: !!(freeHand && freeHand.kind === 'staff') };
+        // Elemental staff orb (Merlin Dec 28 late): the orb on
+        // the staff wears the embodied wizard's primary element
+        // (wrap + effect in the engine); non-wizards dormant.
+        const wiz = wizardElementalFor(walkerPick);
+        combatVisualRef.current = { ...combatVisualRef.current, on: combat.combatOn, weaponClass: handling.weaponClass, offhandClass: null, staffHeld: !!(freeHand && freeHand.kind === 'staff'), element: wiz ? wiz.primary : null, secondaryElement: wiz ? wiz.secondary : null };
     }, [combat.combatOn, combat.entry, combat.weapons, walkerPick]);
     const [activePlot, setActivePlot] = useState(null); 
     const [showMilesModal, setShowMilesModal] = useState(false);
