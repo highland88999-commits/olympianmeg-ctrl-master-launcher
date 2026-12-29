@@ -1133,7 +1133,7 @@ CityNpcs.displayName = 'CityNpcs';
 export default function Exterior({ 
     currentFloor, setCurrentFloor, animState, setAnimState, setActivePlot, 
     inMilesRoom, setInMilesRoom, setShowMilesModal, isGhostMode, isDead, setShowRestrictedModal,
-    onEnterTower = null, onFlameActivate = null, flameRiseT = 0, towerWrapTex = null
+    onEnterTower = null, onFlameActivate = null, onEarthActivate = null, flameRiseT = 0, towerWrapTex = null
 }) {
     const videoTex = useVideoTexture('/media/skyscraper/0ihsu0.mp4', { muted: true, loop: true, playsInline: true });
     videoTex.colorSpace = THREE.SRGBColorSpace;
@@ -1314,9 +1314,9 @@ export default function Exterior({
             <EternalFlame position={[0, -479.9, 120]} hearth="ground" onActivate={onFlameActivate} riseT={flameRiseT} />
             {/* Dec28 earth-swap: hub Earth atop its plinth (Daily
                 Planet style) where the plaza Christmas tree stood,
-                left of the flame; tap = flame dive to /hub
-                (lib/skyscraper/plaza-earth.js placement law). */}
-            <PlazaEarth onActivate={onFlameActivate} />
+                left of the flame; tap = Earth menu in place
+                (Merlin Dec 29), flame beside it goes to /hub. */}
+            <PlazaEarth onActivate={onEarthActivate} />
             <CityNpcs />
             {/* Discovery rings (Merlin Dec 28 2026): every other
                 program wrapped out on the infinite land, rings

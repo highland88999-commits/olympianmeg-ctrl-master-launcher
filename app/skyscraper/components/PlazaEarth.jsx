@@ -17,7 +17,7 @@ import {
     PLAZA_EARTH_POSITION, PLAZA_EARTH_TIERS, PLAZA_EARTH_RADIUS,
     PLAZA_EARTH_PLINTH_H, PLAZA_EARTH_CENTRE_ABOVE_PLINTH,
     PLAZA_EARTH_LABEL, PLAZA_EARTH_LABEL_Y, PLAZA_EARTH_PHOTO_ORB,
-    PLAZA_EARTH_TEXTURE, PLAZA_EARTH_SPIN_RAD_S, PLAZA_EARTH_ROUTE,
+    PLAZA_EARTH_TEXTURE, PLAZA_EARTH_SPIN_RAD_S,
 } from '@/lib/skyscraper/plaza-earth';
 
 // Merlin Dec 28 2026: the plaza Christmas tree is swapped for
@@ -26,9 +26,10 @@ import {
 // gold ring, spin 0.12 rad/s) seated atop a stepped plinth,
 // Daily Planet style, sized to fit the tree's spot
 // (lib/skyscraper/plaza-earth.js placement law). Tap the globe
-// (or plinth) = dive to the hub: Exterior hands us the flame
-// cutscene starter, so the dive is the same one the Eternal
-// Flame gives; without it, straight to /hub?from=ground.
+// (or plinth) = open the Earth menu where you are (Merlin
+// Dec 29 2026): Earth versions, other planets, moons, solar
+// creation — no travel until a pick. The Eternal Flame beside
+// it is the /hub door. Exterior hands us the menu opener.
 // Seasonal pieces at this spot are gone: no tree, mistletoe,
 // snowy platform, sparkles or seasonal label, and no
 // seasonal gate — the Earth stands all year. The PHOTO orb
@@ -222,13 +223,12 @@ const PlazaEarth = memo(({ onActivate = null }) => {
         setFlash(clock.elapsedTime);
     };
 
-    // Tap = dive to the hub. Drags that end on the globe are
-    // look-around, not taps (r3f click delta guard).
-    const diveToHub = (e) => {
+    // Tap = open the Earth menu in place. Drags that end on the
+    // globe are look-around, not taps (r3f click delta guard).
+    const openEarthMenu = (e) => {
         e.stopPropagation();
         if (e.delta > 6) return;
-        if (onActivate) onActivate('ground');
-        else window.location.assign(PLAZA_EARTH_ROUTE);
+        if (onActivate) onActivate();
     };
     const hover = (e) => {
         e.stopPropagation();
@@ -250,7 +250,7 @@ const PlazaEarth = memo(({ onActivate = null }) => {
                 {/* Stepped plinth; shaft wears the window/sign face. */}
                 {tiers.map((tier) => (
                     <mesh key={tier.name} position={[0, tier.y, 0]}
-                        onClick={diveToHub} onPointerOver={hover} onPointerOut={unhover}
+                        onClick={openEarthMenu} onPointerOver={hover} onPointerOut={unhover}
                         dispose={null}>
                         <boxGeometry args={[tier.width, tier.height, tier.width]} />
                         {tier.name === 'shaft' && shaftTex ? (
@@ -275,7 +275,7 @@ const PlazaEarth = memo(({ onActivate = null }) => {
                 </mesh>
                 {/* The turning hub Earth, atop the plinth. */}
                 <group position={[0, centreY, 0]}>
-                    <mesh ref={spinRef} onClick={diveToHub}
+                    <mesh ref={spinRef} onClick={openEarthMenu}
                         onPointerOver={hover} onPointerOut={unhover} dispose={null}>
                         <sphereGeometry args={[PLAZA_EARTH_RADIUS, 48, 32]} />
                         {/* key remounts when the texture lands:
@@ -307,7 +307,7 @@ const PlazaEarth = memo(({ onActivate = null }) => {
             </group>
             <SignText
                 position={[PLAZA_EARTH_POSITION[0], PLAZA_EARTH_LABEL_Y, PLAZA_EARTH_POSITION[2]]}
-                fontSize={2.1} color="#7dd3fc" billboard onPointerDown={diveToHub}
+                fontSize={2.1} color="#7dd3fc" billboard onPointerDown={openEarthMenu}
             >
                 {PLAZA_EARTH_LABEL}
             </SignText>

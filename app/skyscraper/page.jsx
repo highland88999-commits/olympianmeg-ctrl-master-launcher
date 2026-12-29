@@ -65,6 +65,7 @@ import { toggleViewMode } from '@/lib/world/camera-law';
 import { FLAME_CUTSCENE_FAILSAFE_MS } from '@/lib/skyscraper/eternal-flame-cutscene';
 import { hubRouteForHearth } from '@/lib/skyscraper/tower-directory';
 import { LOBBY_SPAWN } from '@/lib/skyscraper/elevator';
+import EarthMenu from '@/components/EarthMenu';
 
 // APHRODITE light touch (per directive): icon glyphs on the page-level
 // buttons + shared panel texture on the two modal panels. Nothing structural.
@@ -351,6 +352,10 @@ export default function OmegaTower() {
     // cutscene state + SKIP + failsafe (never trapped).
     const [viewMode, setViewMode] = useState('third');
     const [flameCutscene, setFlameCutscene] = useState(null);
+    // Earth menu (Merlin Dec 29 2026): plaza Earth opens it where
+    // you stand — Earth versions, other planets, moons, solar
+    // creation (shared with the hub). Flame still goes to /hub.
+    const [showEarthMenu, setShowEarthMenu] = useState(false);
     const startFlameCutscene = (hearth) => {
         setFlameCutscene((cur) => cur || { hearth: hearth === 'crown' ? 'crown' : 'ground', startedAt: Date.now(), skip: false });
     };
@@ -1177,6 +1182,13 @@ export default function OmegaTower() {
                 </div>
             )}
 
+            {showEarthMenu && (
+                <EarthMenu
+                    onClose={() => setShowEarthMenu(false)}
+                    onPick={(entry) => { setShowEarthMenu(false); window.location.assign(entry.route); }}
+                />
+            )}
+
             {showRestrictedModal && (
                 <div style={{ position: 'absolute', inset: 0, zIndex: 7002, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.8)', backdropFilter: 'blur(8px)', padding: '16px' }}>
                     <div style={{ maxWidth: '400px', width: '100%', border: '2px solid #ff0000', padding: '32px', boxShadow: '0 0 40px rgba(255, 0, 0, 0.4)', position: 'relative', ...aphroPanel({ backgroundColor: 'rgba(10,2,4,0.97)' }) }}>
@@ -1352,7 +1364,7 @@ export default function OmegaTower() {
                                 combatVisualRef={combatVisualRef} dummies={currentFloor === 0 ? dummies : []}
                                 strikeEffects={strikeEffects} chainFx={chainThrow.chainFx} dustEffects={thanosSnap.dustEffects} engineStateRef={engineStateRef} onPortalTransport={startPortalTransport} furyHunt={furyHunt} onDragonKill={onDragonKill} onJumpStreak={(n) => setJumpStreak(n)} backpackAdsOptIn={backpackAdsOptIn}
                                 viewMode={viewMode} aiming={!!(combat.hud && combat.hud.aiming)}
-                                flameCutscene={flameCutscene} onFlameActivate={startFlameCutscene}
+                                flameCutscene={flameCutscene} onFlameActivate={startFlameCutscene} onEarthActivate={() => setShowEarthMenu(true)}
                                 onFlameTransport={flameTransport}
                             />
                         </Suspense>

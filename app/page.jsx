@@ -52,6 +52,7 @@ import NotificationsWindow from '@/components/NotificationsWindow';
 import EntranceSequence from '@/components/EntranceSequence';
 import { createEntranceMachine } from '@/lib/entrance-sequence';
 import EarthConsole from '@/components/EarthConsole';
+import EarthMenu from '@/components/EarthMenu';
 import { generateMarsProfile } from '@/lib/mars/engine';
 import { planetSeedFor } from '@/lib/planets/planet-seeds';
 import { generatePlanetProfile } from '@/lib/planets/profiles';
@@ -2196,81 +2197,17 @@ function NexusHub() {
           offers Earth 1, Earth 2 or Earth 3 — all three
           unlocked for all users (Merlin, 2026-11-14). */}
       {showEarthChooser && (
-        <div
-          className="fixed inset-0 flex items-center justify-center p-6"
-          style={{ zIndex: 2147483001 }}
-          role="dialog"
-          aria-label="Choose your Earth"
-        >
-          {/* Part 11: the same looping nebula video as the Landing
-              Setup flow, behind the menu — the static backdrop stays
-              underneath as the poster and the fallback: it shows until
-              the video can play, and again if the video fails (the
-              video hides itself on error). */}
-          <img src="/images/earth-chooser-bg.webp" alt="" aria-hidden="true" draggable={false}
-            className="pointer-events-none absolute inset-0 h-full w-full object-cover" />
-          <video muted loop playsInline autoPlay preload="metadata" poster="/images/earth-chooser-bg.webp" aria-hidden="true"
-            onError={(e) => { e.currentTarget.style.display = 'none'; }}
-            className="pointer-events-none absolute inset-0 h-full w-full object-cover">
-            <source src="/videos/onboarding/landing-setup-bg.mp4" type="video/mp4" />
-          </video>
-          {/* The card scrolls instead of running off the screen
-              (overlap audit, Merlin Nov 16): the four button
-              descs wrap to two lines at phone width, so the card
-              measures ~712 px tall — past the 692 px available
-              at 360×740 — and without a cap it ran ~10 px off
-              the top and bottom edges. At 390×844 it still fits
-              untouched; the cap only bites on the small phone. */}
-          <div className="w-full max-w-sm rounded-2xl bg-slate-900/80 p-6 text-center shadow-2xl backdrop-blur-sm max-h-[calc(100dvh-3rem)] overflow-y-auto">
-            <div className={`mb-1 text-2xl font-extrabold ${dialogStyles.goldTitle}`}>Choose your Earth</div>
-            <div className="mb-5 text-sm text-slate-300">Three worlds. One tap.</div>
-            {/* Part 12: unified see-through buttons — text only, no
-                image/gradient fills (the Earth 1/2 button photos and
-                the Earth 3/4 gradients are gone); silver text and
-                border from the shared style; the globe/moon glyphs in
-                the titles stay — they are text, like the × in Close. */}
-            <button
-              type="button"
-              onClick={chooseEarth1}
-              disabled={oblivion.active}
-              className={`mb-3 block w-full rounded-xl px-4 py-4 text-left ${dialogStyles.btn} disabled:opacity-60`}
-            >
-              <div className="text-lg font-bold">🌍 Earth 1</div>
-              <div className="text-sm opacity-90">{oblivion.active ? `Gone — returns in ${formatCountdown(oblivion.remainingMs)}` : 'The world you know. Streets, driving, the grind.'}</div>
-            </button>
-            <button
-              type="button"
-              onClick={chooseEarth2}
-              className={`mb-4 block w-full rounded-xl px-4 py-4 text-left ${dialogStyles.btn}`}
-            >
-              <div className="text-lg font-bold">🌑 Earth 2</div>
-              <div className="text-sm opacity-90">Monsters, gunplay, land, building — unlock what you want.</div>
-            </button>
-            {/* Earth 3 (renamed from Earth 4, Merlin Dec 26 2026):
-                true Earth size, fully explorable, true textures. */}
-            <button
-              type="button"
-              onClick={chooseEarth3}
-              className={`mb-4 block w-full rounded-xl px-4 py-4 text-left ${dialogStyles.btn}`}
-            >
-              <div className="text-lg font-bold">🌍 Earth 3</div>
-              <div className="text-sm opacity-90">True Earth size. Fully explorable. True textures.</div>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowEarthChooser(false)}
-              className={`mb-4 rounded-xl px-4 py-2 text-sm font-bold uppercase tracking-widest ${dialogStyles.btn}`}
-            >
-              Not now
-            </button>
-            {/* Omega portal street light (Merlin, 2026-10-31): the one
-                portal that used to stand behind the Sun, now a glowing
-                lamp in a street-light housing at the bottom of the menu.
-                Part 12: text-only like the other buttons — the lamp
-                image is out, the Ω glyph carries it, and the gold label
-                below stays. Dec 9, 2026: the button now wears the registered
-                hub-omega-portal graphic as its face; the Ω glyph stays
-                underneath as the fallback if the image fails. */}
+        <EarthMenu
+          onClose={() => setShowEarthChooser(false)}
+          earth1Disabled={oblivion.active}
+          earth1Note={oblivion.active ? `Gone — returns in ${formatCountdown(oblivion.remainingMs)}` : null}
+          onPick={(entry) => {
+            if (entry.id === 'earth-1') chooseEarth1();
+            else if (entry.id === 'earth-2') chooseEarth2();
+            else if (entry.id === 'earth-3') chooseEarth3();
+            else { setShowEarthChooser(false); window.location.href = entry.route; }
+          }}
+          footer={(
             <div className="flex flex-col items-center">
               <button
                 type="button"
@@ -2287,8 +2224,8 @@ function NexusHub() {
               </button>
               <div className="mt-2 text-xs font-bold tracking-widest text-amber-200/90">Ω OMEGA PORTAL</div>
             </div>
-          </div>
-        </div>
+          )}
+        />
       )}
       {/* Earth 1 vehicle entry (vehicles only, Merlin 2026-11-15):
           the chooser's Earth 1 button opens ONLY this menu — every

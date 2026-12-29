@@ -1,5 +1,6 @@
 // Merlin Dec 28 2026: plaza Christmas tree swapped for the hub
-// Earth atop a Daily Planet plinth; tap = dive to /hub.
+// Earth atop a Daily Planet plinth; tap = Earth menu in place
+// (Merlin Dec 29 2026), flame beside it goes to /hub.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -11,7 +12,7 @@ import {
   PLAZA_EARTH_PLINTH_H, PLAZA_EARTH_CENTRE_ABOVE_PLINTH,
   PLAZA_EARTH_LABEL, PLAZA_EARTH_LABEL_Y, PLAZA_EARTH_TOP_Y,
   PLAZA_EARTH_PHOTO_ORB, PLAZA_EARTH_TEXTURE, PLAZA_EARTH_SPIN_RAD_S,
-  PLAZA_EARTH_ROUTE, plazaEarthHeightM, plazaEarthPathEdgeX,
+  plazaEarthHeightM, plazaEarthPathEdgeX,
   plazaEarthFlameClearanceM, plazaEarthSpawnBearingDeg,
   plazaEarthTopElevationDeg,
 } from '../lib/skyscraper/plaza-earth.js';
@@ -62,24 +63,23 @@ describe('plaza Earth placement (Daily Planet fit)', () => {
   });
 
   it('label above the globe', () => {
-    assert.equal(PLAZA_EARTH_LABEL, 'HUB');
+    assert.equal(PLAZA_EARTH_LABEL, 'EARTH');
     assert.ok(PLAZA_EARTH_LABEL_Y > PLAZA_EARTH_TOP_Y);
   });
 
   it('hub Earth treatment constants reused', () => {
     assert.equal(PLAZA_EARTH_TEXTURE, '/textures/earth/earth-day.jpg');
     assert.equal(PLAZA_EARTH_SPIN_RAD_S, 0.12);
-    assert.equal(PLAZA_EARTH_ROUTE, '/hub?from=ground');
   });
 });
 
 describe('plaza Earth wiring', () => {
-  it('component: turning hub Earth, tap dives to hub, no seasonal pieces', () => {
+  it('component: turning hub Earth, tap opens Earth menu, no seasonal pieces', () => {
     const src = read('app/skyscraper/components/PlazaEarth.jsx');
     assert.match(src, /PLAZA_EARTH_TEXTURE/);
     assert.match(src, /spinRef\.current\.rotation\.y \+= step \* PLAZA_EARTH_SPIN_RAD_S/);
-    assert.match(src, /onActivate\('ground'\)/);
-    assert.match(src, /window\.location\.assign\(PLAZA_EARTH_ROUTE\)/);
+    assert.match(src, /onActivate\(\)/);
+    assert.doesNotMatch(src, /PLAZA_EARTH_ROUTE|diveToHub/);
     assert.match(src, /e\.delta > 6/, 'drag is not a tap');
     // Seasonal pieces at this spot are gone.
     assert.doesNotMatch(src, /buildChristmasTree|buildMistletoe|plazaTreeVisible|MERRY CHRISTMAS|decor-tree-platform/);
@@ -88,10 +88,10 @@ describe('plaza Earth wiring', () => {
     assert.match(src, /toDataURL/);
   });
 
-  it('Exterior mounts PlazaEarth with the flame dive, tree unmounted', () => {
+  it('Exterior mounts PlazaEarth with the menu opener, tree unmounted', () => {
     const src = read('app/skyscraper/components/Exterior.jsx');
     assert.match(src, /import PlazaEarth from '\.\/PlazaEarth'/);
-    assert.match(src, /<PlazaEarth onActivate=\{onFlameActivate\} \/>/);
+    assert.match(src, /<PlazaEarth onActivate=\{onEarthActivate\} \/>/);
     assert.doesNotMatch(src, /PlazaChristmasTree/);
   });
 

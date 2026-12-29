@@ -666,7 +666,7 @@ export default function NexusEngine({
     dummies = [], strikeEffects = [], chainFx = null, dustEffects = [], engineStateRef = null, onPortalTransport = null,
     furyHunt = false, onDragonKill = null, onJumpStreak = null, backpackAdsOptIn = false,
     viewMode = 'third', aiming = false, flameCutscene = null,
-    onFlameActivate = null, onFlameTransport = null
+    onFlameActivate = null, onFlameTransport = null, onEarthActivate = null
 }) {
     const { camera, scene, gl } = useThree();
     
@@ -2993,7 +2993,7 @@ export default function NexusEngine({
                         setActivePlot={setActivePlot} inMilesRoom={inMilesRoom} 
                         setInMilesRoom={setInMilesRoom} setShowMilesModal={setShowMilesModal}
                         isGhostMode={isGhostMode} isDead={isDead} setShowRestrictedModal={setShowRestrictedModal}
-                        onEnterTower={enterTower} onFlameActivate={onFlameActivate} flameRiseT={flameRiseT}
+                        onEnterTower={enterTower} onFlameActivate={onFlameActivate} onEarthActivate={onEarthActivate} flameRiseT={flameRiseT}
                     />
 
                     <Lightcycle 
