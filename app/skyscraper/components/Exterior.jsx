@@ -86,13 +86,14 @@ const sharedPlatformMat = sharedPlatformMaterial(THREE);
 
 const BLOCK_SIZE = 100; 
 
-// FLOOR-DROP PORTAL (Dec 2, 2026): the ring in the cloud floor
-// just ahead of the Descension column — the way out of the
-// clouds. NexusEngine imports this one constant for both the
-// walk-on trigger and the tap target, so the ring and the drop
-// can never drift apart. x/z are the cloud-floor coordinates;
-// the drop lands on the city floor below at (x, -478.3, z).
-export const SKY_DROP_PORTAL = { x: 0, z: -14, r: 4.5 };
+// Old upper-level portals removed Dec 28 2026 (Merlin
+// 18:16, "old portal brains still living in the upper
+// level"): the two old drop rings in front of the
+// entrance, their halos/sparkles and drop logic gone.
+// The upper entrance mirrors the lobby clean - title
+// video over door video, nothing else living in front
+// of it. Down from the clouds is through the door /
+// Floor 1 drop / exit, same as the lobby level.
 const ROAD_WIDTH = 12;
 // Merlin Dec 28 2026: the FLOOR ITSELF wears its own invented-
 // theme graphic, "Omega Current" (lib/skyscraper/plaza-floor-
@@ -951,29 +952,6 @@ const MilesPortalNode = memo(() => {
 });
 MilesPortalNode.displayName = 'MilesPortalNode';
 
-// Descension (Merlin, Dec 28 2026): works (drop to city), keep + wrap.
-const DescensionPortal = memo(({ onDropToCity }) => {
-    const mat = useMemo(() => {
-        const tex = new THREE.TextureLoader().load(PLAZA_PORTALS.excalibur.wrapAlt);
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.wrapS = THREE.MirroredRepeatWrapping;
-        tex.wrapT = THREE.MirroredRepeatWrapping;
-        return new THREE.MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 1.1, transparent: true, opacity: 0.95, side: THREE.DoubleSide });
-    }, []);
-    return (
-        <group position={[0, 0.1, 0]}>
-            <ScrollingHalo text="DESCENSION PORTAL" height={1.5} color="#00ffff" yOffset={5} speed={0.2} />
-            <mesh name="PORTAL_Descend" rotation={[-Math.PI/2, 0, 0]} material={mat} onPointerDown={(e) => { e.stopPropagation(); if (onDropToCity) onDropToCity(); }} dispose={null}>
-                <circleGeometry args={[4, 32]} />
-            </mesh>
-            <mesh rotation={[-Math.PI/2, 0, 0]} position={[0, 0.05, 0]} material={mat} dispose={null}>
-                <ringGeometry args={[4, 4.35, 32]} />
-            </mesh>
-            <Sparkles count={60} scale={[8, 10, 8]} size={4} color="#00ffff" speed={2} position={[0, 4, 0]} />
-        </group>
-    );
-});
-DescensionPortal.displayName = 'DescensionPortal';
 
 
 // CGI: the tower's flanks had no face — only the front wore its
@@ -1155,7 +1133,7 @@ CityNpcs.displayName = 'CityNpcs';
 export default function Exterior({ 
     currentFloor, setCurrentFloor, animState, setAnimState, setActivePlot, 
     inMilesRoom, setInMilesRoom, setShowMilesModal, isGhostMode, isDead, setShowRestrictedModal,
-    onDropToCity, onEnterTower = null, onFlameActivate = null, flameRiseT = 0, towerWrapTex = null
+    onEnterTower = null, onFlameActivate = null, flameRiseT = 0, towerWrapTex = null
 }) {
     const videoTex = useVideoTexture('/media/skyscraper/0ihsu0.mp4', { muted: true, loop: true, playsInline: true });
     videoTex.colorSpace = THREE.SRGBColorSpace;
@@ -1504,27 +1482,8 @@ export default function Exterior({
                     </group>
                 </group>
 
-                <DescensionPortal onDropToCity={onDropToCity} />
             </group>
 
-            {/* FLOOR-DROP PORTAL (Dec 2, 2026): the way out of the
-                clouds — a clear opening in the cloud floor just
-                ahead of the Descension column, on the spawn's
-                northward line. Walk onto it (or tap the ring) and
-                drop to the city floor below. A teleport, never a
-                fall: no damage, no HP loss, ever. */}
-            <group position={[SKY_DROP_PORTAL.x, 0.1, SKY_DROP_PORTAL.z]}>
-                <ScrollingHalo text="DROP TO THE CITY" height={1.5} color="#00ffff" yOffset={5} speed={0.2} />
-                <mesh name="PORTAL_SkyDrop" rotation={[-Math.PI/2, 0, 0]} onPointerDown={(e) => { e.stopPropagation(); if (onDropToCity) onDropToCity(); }} dispose={null}>
-                    <circleGeometry args={[SKY_DROP_PORTAL.r, 48]} />
-                    <meshStandardMaterial color="#000000" emissive="#000000" emissiveIntensity={0} transparent opacity={0.9} side={THREE.DoubleSide} />
-                </mesh>
-                <mesh rotation={[-Math.PI/2, 0, 0]} position={[0, 0.05, 0]} onPointerDown={(e) => { e.stopPropagation(); if (onDropToCity) onDropToCity(); }} dispose={null}>
-                    <ringGeometry args={[SKY_DROP_PORTAL.r, SKY_DROP_PORTAL.r + 0.35, 48]} />
-                    <meshStandardMaterial color="#00ffff" emissive="#00ffff" emissiveIntensity={2.5} transparent opacity={0.9} side={THREE.DoubleSide} />
-                </mesh>
-                <Sparkles count={60} scale={[9, 10, 9]} size={4} color="#00ffff" speed={2} position={[0, 3, 0]} />
-            </group>
 
             {/* Entrance, upper outdoor / cloud level (Merlin
                 Dec 28 2026 17:50): mirrors the lobby level -

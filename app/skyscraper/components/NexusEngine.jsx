@@ -6,7 +6,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { EffectComposer, Bloom } from '@react-three/postprocessing';
 import { Html, Sparkles, useVideoTexture } from '@react-three/drei';
 
-import Exterior, { SKY_DROP_PORTAL } from './Exterior';
+import Exterior from './Exterior';
 import SignText from './SignText';
 import {
     TOWER_DROP_PORTAL, TOWER_DROP_LANDING, TOWER_DOOR_PORTAL,
@@ -2136,17 +2136,6 @@ export default function NexusEngine({
                     }
                 }
 
-                // FLOOR-DROP PORTAL (Dec 2, 2026): the ring in the
-                // cloud floor just ahead of the Descension column
-                // drops the walker to the city floor below. A
-                // teleport, never a fall — no damage path runs.
-                if (!isGhostMode && playerPos.current.y > -200) {
-                    const dX = playerPos.current.x - SKY_DROP_PORTAL.x;
-                    const dZ = playerPos.current.z - SKY_DROP_PORTAL.z;
-                    if (dX * dX + dZ * dZ < SKY_DROP_PORTAL.r * SKY_DROP_PORTAL.r) {
-                        playerPos.current.set(SKY_DROP_PORTAL.x, -478.3, SKY_DROP_PORTAL.z);
-                    }
-                }
             } else {
                 // Strict bounds for internal rooms
                 playerPos.current.x = Math.max(-28, Math.min(28, playerPos.current.x));
@@ -2773,13 +2762,6 @@ export default function NexusEngine({
         }
     });
 
-    // Floor-drop portal: the tap targets in the Exterior and the
-    // walk-on trigger above share this one drop — teleport to the
-    // city floor below the ring, facing kept, no damage, ever.
-    const dropToCity = () => {
-        playerPos.current.set(SKY_DROP_PORTAL.x, -478.3, SKY_DROP_PORTAL.z);
-    };
-
     return (
         <>
             {/* Ambient floor (glow law: nothing fully dark — Merlin
@@ -2806,7 +2788,7 @@ export default function NexusEngine({
                         setActivePlot={setActivePlot} inMilesRoom={inMilesRoom} 
                         setInMilesRoom={setInMilesRoom} setShowMilesModal={setShowMilesModal}
                         isGhostMode={isGhostMode} isDead={isDead} setShowRestrictedModal={setShowRestrictedModal}
-                        onDropToCity={dropToCity} onEnterTower={enterTower} onFlameActivate={onFlameActivate} flameRiseT={flameRiseT}
+                        onEnterTower={enterTower} onFlameActivate={onFlameActivate} flameRiseT={flameRiseT}
                     />
 
                     <Lightcycle 
