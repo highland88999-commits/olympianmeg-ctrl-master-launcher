@@ -38,6 +38,7 @@ import {
 } from './singularity.js';
 import { createHoleScene } from './hole3d.js';
 import MultiverseWorld from './MultiverseWorld.jsx';
+import { GUIDE_DESTINATIONS, searchDestinations } from './destinations.js';
 import { parseWorldParams, mintMultiverseSeed, worldSharePath } from '../../lib/world-engine/multiverse.js';
 import {
   modeById,
@@ -150,10 +151,11 @@ export default function HitchhikersGuidePage() {
   // link (?mode=world&seed=...) opens straight into that world.
   const [guideMode, setGuideMode] = useState('singularity');
   const [worldSeed, setWorldSeed] = useState(() => mintMultiverseSeed());
+  const [indexQuery, setIndexQuery] = useState('');
   useEffect(() => {
     const parsed = parseWorldParams(window.location.search);
     if (parsed.seed) setWorldSeed(parsed.seed);
-    if (parsed.mode === 'world') setGuideMode('world');
+    if (parsed.mode === 'world' || parsed.mode === 'index') setGuideMode(parsed.mode);
   }, []);
   function openWorld(seed) {
     if (seed) setWorldSeed(seed);
@@ -163,6 +165,14 @@ export default function HitchhikersGuidePage() {
   function openSingularity() {
     setGuideMode('singularity');
     window.history.replaceState(null, '', '/hitchhikers-guide');
+  }
+  // Guide index (Dec 29 2026): every place/world realm as a
+  // destination — Visit rides its existing route, Seed grows its
+  // preset seeded world here in the Guide. Listing only; no
+  // portal or Floor Directory placement moves.
+  function openIndex() {
+    setGuideMode('index');
+    window.history.replaceState(null, '', '/hitchhikers-guide?mode=index');
   }
   useEffect(() => {
     if (!infoOpen) return undefined;
@@ -733,6 +743,9 @@ export default function HitchhikersGuidePage() {
           </Orb>
           <Orb label="Clear" accent="#66e0ff" size={68} onClick={clearField} />
           <Orb label="Worlds" accent="#00ff88" size={68} onClick={() => openWorld()} />
+          <Orb label="Guide" accent="#ffd700" size={68} onClick={openIndex}>
+            <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>&#128214;</span>
+          </Orb>
         </div>
         <div className="flex items-center justify-center gap-3">
           <Orb
@@ -760,6 +773,74 @@ export default function HitchhikersGuidePage() {
           </Orb>
         </div>
         </div>
+
+        {guideMode === 'index' && (
+          <div
+            className="absolute left-1/2 top-1/2 z-20 w-[min(94vw,430px)] max-h-[80dvh] overflow-y-auto rounded-3xl px-5 py-4"
+            style={{
+              transform: 'translate(-50%,-50%)',
+              ...wrapPlate(WRAP.panel, 0.42),
+              border: '1px solid rgba(255,215,0,0.55)',
+              boxShadow: '0 0 34px rgba(0,0,0,0.75)',
+            }}
+            role="dialog"
+            aria-label="Guide index of destinations"
+          >
+            <div className="text-center text-sm font-bold tracking-[0.3em] uppercase" style={{ color: '#ffd700' }}>
+              Guide index
+            </div>
+            <div className="text-center text-[11px] text-zinc-200 mt-1">
+              {searchDestinations(indexQuery).length} of {GUIDE_DESTINATIONS.length} destinations.
+              Visit rides the realm itself; Seed grows its preset world here.
+            </div>
+            <input
+              type="search" value={indexQuery} placeholder="Search destinations…"
+              aria-label="Search destinations"
+              onChange={(e) => setIndexQuery(e.target.value)}
+              className="mt-3 w-full rounded-full px-4 py-2 text-center text-sm text-white outline-none"
+              style={{ background: 'rgba(10,8,2,0.85)', border: '1px solid rgba(255,215,0,0.6)' }}
+            />
+            <div className="mt-2">
+              {searchDestinations(indexQuery).map((d) => (
+                <div
+                  key={d.slug}
+                  className="flex items-center justify-between gap-2 py-2"
+                  style={{ borderBottom: '1px solid rgba(255,215,0,0.18)' }}
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-zinc-50 truncate">{d.name}</div>
+                    <div className="text-[10px] tracking-[0.2em] uppercase text-zinc-300">
+                      {d.kind} &middot; seed {d.seed}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2" style={{ flex: 'none' }}>
+                    <a
+                      href={d.route}
+                      aria-label={`Visit ${d.name}`}
+                      className="rounded-full font-bold tracking-widest uppercase active:scale-95 flex items-center justify-center"
+                      style={{
+                        width: 54, height: 54, fontSize: 9,
+                        border: '2px solid #00ff88', color: '#00ff88',
+                        ...wrapPlate(WRAP.orbs, 0.62),
+                      }}
+                    >
+                      Visit
+                    </a>
+                    <Orb label="Seed" accent="#ffd700" size={54} onClick={() => openWorld(d.seed)} />
+                  </div>
+                </div>
+              ))}
+              {searchDestinations(indexQuery).length === 0 && (
+                <div className="text-center text-[11px] text-zinc-200 py-4">
+                  No destination matches &ldquo;{indexQuery}&rdquo;.
+                </div>
+              )}
+            </div>
+            <div className="flex items-center justify-center mt-4">
+              <Orb label="Close" accent="#ff8dff" size={62} onClick={openSingularity} />
+            </div>
+          </div>
+        )}
 
         {packOpen && (
           <div
