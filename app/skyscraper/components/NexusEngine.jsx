@@ -2349,6 +2349,7 @@ export default function NexusEngine({
                             step: cvStrike.strikeStep || 0,
                             phase: Math.min(1, strikeAge / 460),
                             guarding: aimingRef.current && strikeAge >= 460,
+                            counter: aimingRef.current && strikeAge < 460,
                         },
                     });
                 } else if (strikeAge < 320 && animState === 'FREE_ROAM' && !gunStrike) {

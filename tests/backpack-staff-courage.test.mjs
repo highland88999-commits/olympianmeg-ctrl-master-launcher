@@ -13,8 +13,8 @@ ok(c.lean <= 0.025 && c.crouch <= 0.02 && c.headTilt <= 0.03, 'slouch taken out'
 ok(c.chestLift > 0, 'chest open');
 ok(couragePosture({}).lean <= 0.025, 'defaults straight');
 // Staff combo cycle + guard + two-hand targets finite.
-ok(STAFF_COMBO.length === 5, 'five-move combo');
-for (let s = 0; s < 5; s++) {
+ok(STAFF_COMBO.length === 8, 'eight-move Skyrim-merged combo');
+for (let s = 0; s < 8; s++) {
   const g = staffCombatPose({ step: s, p: 0.14 });
   const h = staffCombatPose({ step: s, p: 0.55 });
   ok(g.move === STAFF_COMBO[s], 'move cycles ' + s);
@@ -22,7 +22,7 @@ for (let s = 0; s < 5; s++) {
   for (const k of ['weaponArmX','freeArmX','weaponFlex','freeFlex','chestYaw','stepIn'])
     ok(Number.isFinite(h[k]), k + ' finite ' + s);
 }
-ok(staffCombatPose({ step: 6, p: 0.5 }).move === 'side', 'step wraps');
+ok(staffCombatPose({ step: 9, p: 0.5 }).move === 'side', 'step wraps');
 const guard = staffCombatPose({ guarding: true });
 ok(guard.move === 'middle-block' && guard.guarding, 'middle block guard');
 ok(staffCombatPose({ step: 2, p: 0.55 }).stepIn > staffCombatPose({ step: 0, p: 0.55 }).stepIn, 'thrust steps in deepest');
@@ -50,4 +50,9 @@ const pd = read('lib/kombat/pose-driver.js');
 ok(pd.includes('couragePosture(profile)') && pd.includes("pose === 'staff'"), 'driver courage + staff branch');
 const te = read('lib/characters/travelling-embodiment.js');
 ok(te.includes('courage: true'), 'travelling body stands straight');
+ok(staffCombatPose({ step: 7, p: 0.55 }).castTier === 'master-storm', 'finisher master storm');
+ok(staffCombatPose({ step: 4, p: 0.55 }).castTier === 'rune', 'chain finisher rune');
+ok(staffCombatPose({ counter: true, p: 0.55 }).move === 'counter', 'perfect counter out of block');
+ok(staffCombatPose({ step: 5, p: 0.55 }).move === 'bash', 'block bash in combo');
 console.log(`backpack-staff-courage ${n} checks pass`);
+// Skyrim merge pins (appended checks run after the count above).
