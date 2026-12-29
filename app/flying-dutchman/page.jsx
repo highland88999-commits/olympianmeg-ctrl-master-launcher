@@ -1525,8 +1525,32 @@ export default function DutchmanPage() {
         }
       };
       gulp(p);
-      if (G.mode === 'solo') for (const e of world.enemies) gulp(e);
-      else if (G.remote) gulp(G.remote);
+      if (G.mode === 'solo') {
+        for (const e of world.enemies) gulp(e);
+        for (const f of world.fleet || []) gulp(f);
+      } else if (G.remote) gulp(G.remote);
+
+      // Bubbling wreck: while a hull slips under, air escaping her
+      // boils the sea around her — small splashes along her length,
+      // thickening as she goes. Player, enemies, fleet, rival alike.
+      const bubble = (s) => {
+        if (!s.sinking) return;
+        const k = Math.min(1, s.sinkT / SHIP.sinkTime);
+        if (k <= 0.05 || k >= 1) return;
+        s._bubbleT = (s._bubbleT || 0) - dt;
+        if (s._bubbleT > 0) return;
+        s._bubbleT = 0.28 - k * 0.16;
+        const along = (Math.random() - 0.5) * SHIP.length * 0.8;
+        const across = (Math.random() - 0.5) * SHIP.beam * 1.6;
+        const bx = s.x + Math.sin(s.heading) * along + Math.cos(s.heading) * across;
+        const bz = s.z + Math.cos(s.heading) * along - Math.sin(s.heading) * across;
+        G.pools.splash.splash(bx, bz, t, k > 0.7);
+      };
+      bubble(p);
+      if (G.mode === 'solo') {
+        for (const e of world.enemies) bubble(e);
+        for (const f of world.fleet || []) bubble(f);
+      } else if (G.remote) bubble(G.remote);
 
       // Anchor marker over the bow, and a splash the moment it drops.
       if (G.anchorMark) {

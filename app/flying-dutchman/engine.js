@@ -82,6 +82,28 @@ export function sinkDropK(k) {
   return c * c * SHIP.sinkDrop;
 }
 
+/**
+ * How a wreck lists as she goes down (Merlin, Dec 29 2026: enemy
+ * ships sink like the player does). Roll (list to one side) and
+ * pitch (bow or stern down first) ease in with sink progress k;
+ * the signs are per-ship (set in damageShip from the ship id) so
+ * no two wrecks go down the same way. Same law player, enemy,
+ * fleet and duel rival — poseShip is the only reader.
+ */
+export function sinkPoseK(k, rollSign = 1, pitchSign = 1) {
+  const c = clamp(k, 0, 1);
+  const ease = c * c * (3 - 2 * c);
+  return { roll: ease * 0.95 * (rollSign < 0 ? -1 : 1), pitch: ease * 0.5 * (pitchSign < 0 ? -1 : 1) };
+}
+
+/** Deterministic per-ship sink signs from the ship id. */
+export function sinkSignsFor(id) {
+  let h = 2166136261;
+  const str = String(id == null ? 'ship' : id);
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return { roll: (h & 1) ? 1 : -1, pitch: (h & 2) ? 1 : -1 };
+}
+
 // ---------------------------------------------------------------------------
 // Small helpers
 // ---------------------------------------------------------------------------
@@ -448,6 +470,9 @@ export function damageShip(ship, dmg, events, souls, rng, x, z) {
     ship.sinking = true;
     ship.burning = true; // wreck fire — the 3D layer reads this
     ship.sinkT = 0;
+    const signs = sinkSignsFor(ship.id);
+    ship._sinkRoll = signs.roll;
+    ship._sinkPitch = signs.pitch;
     if (ship.isPlayer) { ship._wreckX = ship.x; ship._wreckZ = ship.z; }
     // The Land of the Dead (Merlin, Nov 16 ~04:17): a sinking arrives
     // there too — additive only, the wreck-soul release below is
@@ -548,7 +573,14 @@ export function makeAI(index, x, z, difficulty = 1) {
  * fireBroadside and broadcasts).
  */
 export function stepAI(ai, player, wind, dt) {
-  if (!ai.alive || !player.alive) return null;
+  // A dead enemy still rides her sinking cinematic down — sinkT
+  // only advances inside stepShip. Returning early here (the old
+  // code) froze every enemy wreck at sinkT 0: she hung burning on
+  // the surface forever, never listed, never went under, and the
+  // engine could never prune her or clear the wave (Merlin,
+  // Dec 29 2026). Same fix the fleet got in stepFleetShip.
+  if (!ai.alive) { stepShip(ai, dt, wind); return null; }
+  if (!player.alive) return null;
   const st = ai._ai;
   const dx = player.x - ai.x, dz = player.z - ai.z;
   const d = Math.hypot(dx, dz) || 1;

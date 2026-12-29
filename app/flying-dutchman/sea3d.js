@@ -7,7 +7,7 @@
 // - Pools: cannonballs, muzzle flashes, splashes, soul wisps.
 
 import * as THREE from 'three';
-import { waveHeight, SHIP, sinkDropK } from './engine.js';
+import { waveHeight, SHIP, sinkDropK, sinkPoseK } from './engine.js';
 import { getParticleTexture } from '../../lib/particles/sprites.js';
 import { DUTCHMAN_WRAPS, loadDutchmanWrap, dutchmanWrapMaterial } from '../../lib/flying-dutchman/wraps.js';
 
@@ -218,8 +218,11 @@ export function poseShip(group, ship, t) {
     // Accelerating drop (sinkDropK): the hull slips under early and
     // the masthead goes last — at k = 1 the whole ship is under water.
     group.position.y -= sinkDropK(k);
-    group.rotation.z += k * 0.95;
-    group.rotation.x -= k * 0.5;
+    // List to her own side, bow or stern down first — per-ship
+    // signs, same law for player, enemy, fleet and rival.
+    const pose = sinkPoseK(k, ship._sinkRoll, ship._sinkPitch);
+    group.rotation.z += pose.roll;
+    group.rotation.x -= pose.pitch;
   }
 }
 
