@@ -21,8 +21,15 @@ let pass = 0;
 const ok = (cond, msg) => { assert.ok(cond, msg); pass += 1; };
 
 // Shell sections: exactly the existing pieces, none dead.
-ok(ALEXANDRIA_SECTIONS.map((s) => s.id).join(',') === 'library,reader,studio,vault,forge,programs',
-  'shell sections are library/reader/studio/vault/forge/programs');
+ok(ALEXANDRIA_SECTIONS.map((s) => s.id).join(',') === 'library,reader,studio,vault,forge,codex,programs',
+  'shell sections are library/reader/studio/vault/forge/codex/programs');
+// Floor Directory list 35: the Alexandria programs are exactly
+// Manuscript Forge, Publisher Studio, Nexus Codex — all three in
+// the shell (Studio as its pane, Forge + Codex as their routes).
+ok(sectionHref('forge') === '/manuscript-forge', 'Manuscript Forge section opens its route');
+ok(sectionHref('codex') === '/nexus-codex', 'Nexus Codex section opens its route');
+ok(ALEXANDRIA_SECTIONS.find((s) => s.id === 'studio').pane === 'studio',
+  'Publisher Studio section is the studio pane');
 for (const s of ALEXANDRIA_SECTIONS) {
   ok(s.name && s.blurb, `${s.id} has plain-English name and blurb`);
   if (s.kind === 'pane' || s.kind === 'anchor') {
