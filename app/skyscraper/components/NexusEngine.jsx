@@ -38,7 +38,7 @@ import { arrowFxLaw, arrowPoint, arrowOrientation } from '@/lib/combat/weapon-fi
 import { buildStaffOrbGroup, animateStaffOrbGroup, staffOrbWrap, staffOrbShotPoint } from '@/lib/combat/staff-orb';
 import { flameCutsceneAt, hearthFor, flameOrbCentre } from '@/lib/skyscraper/eternal-flame-cutscene';
 import { stickTargets, stepVelocity, steerYaw, isWallHitName, walkStep, WALK_SPEED, BACKPEDAL_FACTOR, stepJump, JUMP_VELOCITY, createJumpStreak, pressJumpStreak, landJumpStreak, jumpStreakBrokenByPause, chaseCameraOffset, stepJumpCameraFollow, cameraGroundFloorY, WALK_ACCEL, BIKE_ACCEL, BIKE_BRAKE, BIKE_MAX_SPEED } from '@/lib/skyscraper/movement';
-import { SUPER_SPEED_RESPAWN_MS, superSpeedAuraFlow, superSpeedAuraPose } from '@/lib/powerups/superspeed';
+import { SUPER_SPEED_RESPAWN_MS, superSpeedAuraFlow, superSpeedAuraPose, flashTrailLaw } from '@/lib/powerups/superspeed';
 import { VITALS_TYPES, UPGRADE_DEFS, UPGRADE_DAILY_CAP, upgradeSpotAt, msToNextRotation } from '@/lib/vitals/vitals';
 import { vitalsDamage } from '@/lib/vitals/bridge';
 import { demogorgonStep, DEMOGORGON_HEIGHT_M, DEMOGORGON_STRIKE_DAMAGE } from '@/lib/combat/demogorgon-sentry';
@@ -784,13 +784,14 @@ export default function NexusEngine({
         tex.needsUpdate = true;
         return new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
     }, [lightLoopTex]);
-    const trailMats = useMemo(() => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
+    const speedLineRefs = useRef([]);
+    const trailMats = useMemo(() => [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => {
         const tex = lightLoopTex.clone();
         tex.wrapS = THREE.MirroredRepeatWrapping;
         tex.wrapT = THREE.MirroredRepeatWrapping;
         tex.repeat.set(2, 2);
         tex.needsUpdate = true;
-        return new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.42 - i * 0.045, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+        return new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: Math.max(0.05, 0.42 - i * 0.032), depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
     }), [lightLoopTex]);
     const orbRef = useRef();
     const upgradeOrbRefs = useRef({});
@@ -1617,7 +1618,8 @@ export default function NexusEngine({
         }
         // Super-speed feel: FOV widens, trail ghosts stream.
         if (baseFovRef.current == null) baseFovRef.current = camera.fov;
-        const speedFov = baseFovRef.current + (speedMult > 2 && animState === 'FREE_ROAM' ? 14 : 0);
+        const flashLaw = flashTrailLaw({ speedMps: Math.hypot(walkVelRef.current.x, walkVelRef.current.z), flow: auraFlowRef.current });
+        const speedFov = baseFovRef.current + (speedMult > 2 && animState === 'FREE_ROAM' ? flashLaw.fovKick : 0);
         const targetFov = speedFov + (ADS_FOV - speedFov) * adsBlendRef.current;
         if (Math.abs(camera.fov - targetFov) > 0.1) {
             camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-5 * dt));
@@ -1629,15 +1631,38 @@ export default function NexusEngine({
         const superRunning = speedMult > 2 && animState === 'FREE_ROAM' && Math.hypot(joy.x || 0, joy.y || 0) > 0.12;
         if (superRunning) {
             trailHistoryRef.current.unshift({ x: playerPos.current.x, y: playerPos.current.y + hopRef.current.y, z: playerPos.current.z, ry: headingRef.current });
-            if (trailHistoryRef.current.length > 40) trailHistoryRef.current.pop();
+            if (trailHistoryRef.current.length > 60) trailHistoryRef.current.pop();
         } else if (trailHistoryRef.current.length) {
             trailHistoryRef.current.pop();
         }
+        // FLASH TRAIL (Merlin Dec 29): ghosts stretch along
+        // travel and brighten with speed — lightning afterimages,
+        // not plain pills. Speed lines streak past the body.
         trailRefs.current.forEach((mesh, i) => {
             if (!mesh) return;
             const h = trailHistoryRef.current[(i + 1) * 4];
-            mesh.visible = !!h;
-            if (h) { mesh.position.set(h.x, h.y + 1, h.z); mesh.rotation.y = h.ry; }
+            mesh.visible = !!h && i < flashLaw.ghostCount;
+            if (h && mesh.visible) {
+                mesh.position.set(h.x, h.y + 1, h.z); mesh.rotation.y = h.ry;
+                mesh.scale.set(1, 1, flashLaw.ghostStretch);
+                if (trailMats[i]) trailMats[i].opacity = flashLaw.ghostOpacity * (1 - i / 14);
+            }
+        });
+        speedLineRefs.current.forEach((mesh, i) => {
+            if (!mesh) return;
+            mesh.visible = superRunning && i < flashLaw.speedLineCount;
+            if (!mesh.visible) return;
+            const a = (i / 24) * Math.PI * 2 + state.clock.elapsedTime * 2.2;
+            const r = 1.1 + (i % 5) * 0.45;
+            const back = ((i * 37) % 10) / 10 * 6 - 1;
+            const hx = Math.sin(headingRef.current), hz = Math.cos(headingRef.current);
+            mesh.position.set(
+                playerPos.current.x + Math.cos(a) * r - hx * back,
+                playerPos.current.y + hopRef.current.y + 0.4 + (i % 7) * 0.32,
+                playerPos.current.z + Math.sin(a) * r - hz * back);
+            mesh.rotation.y = headingRef.current;
+            mesh.scale.set(1, 1, flashLaw.speedLineLength);
+            if (mesh.material) mesh.material.opacity = flashLaw.speedLineOpacity;
         });
         // Phasing aura (Merlin Dec 28 late): flows OUT of the
         // character up to full height when the run starts, and
@@ -1651,15 +1676,15 @@ export default function NexusEngine({
             auraRef.current.visible = pose.visible;
             if (pose.visible) {
                 const t = state.clock.elapsedTime;
-                const pulse = Math.sin(t * 16);
+                const pulse = Math.sin(t * flashLaw.auraPulseHz);
                 // Base anchored at the feet: centre rises with
                 // scaleY, so the aura grows to full height.
                 auraRef.current.position.set(playerPos.current.x, playerPos.current.y + hopRef.current.y + pose.scaleY, playerPos.current.z);
                 auraRef.current.rotation.y = headingRef.current;
                 const s = (1 + pulse * 0.07) * pose.scaleXZ;
                 auraRef.current.scale.set(s, pose.scaleY * (1 + pulse * 0.03), s);
-                auraMat.opacity = (0.38 + pulse * 0.18) * pose.opacity;
-                auraWrapRef.current = (auraWrapRef.current + dt * auraFlowRef.current * 1.2) % 1;
+                auraMat.opacity = (flashLaw.auraOpacity + pulse * 0.18) * pose.opacity; // stronger orb aura
+                auraWrapRef.current = (auraWrapRef.current + dt * auraFlowRef.current * (1.2 + flashLaw.heat * 2.4)) % 1;
                 if (auraMat.map) auraMat.map.offset.set(0, -auraWrapRef.current);
             }
         }
@@ -3277,9 +3302,17 @@ export default function NexusEngine({
             </mesh>
             {/* Super-speed trail ghosts — same light-loop graphic,
                 fading down the phasing sequence behind. */}
-            {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+            {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => (
                 <mesh key={`trail-${i}`} ref={(el) => { trailRefs.current[i] = el; }} visible={false} material={trailMats[i]}>
                     <capsuleGeometry args={[0.38, 1.15, 4, 8]} />
+                </mesh>
+            ))}
+            {/* Flash speed lines — thin streaks past the body,
+                length/opacity from flashTrailLaw. */}
+            {Array.from({ length: 24 }, (_, i) => (
+                <mesh key={`speedline-${i}`} ref={(el) => { speedLineRefs.current[i] = el; }} visible={false}>
+                    <boxGeometry args={[0.025, 0.025, 1]} />
+                    <meshBasicMaterial color="#ffe9a8" transparent opacity={0.3} depthWrite={false} blending={THREE.AdditiveBlending} />
                 </mesh>
             ))}
             {/* Super Speed glowing orb — underground riding area,
