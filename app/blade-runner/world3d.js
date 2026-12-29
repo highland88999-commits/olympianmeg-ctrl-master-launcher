@@ -91,7 +91,7 @@ import {
   stepInterior,
   worldToLocal,
 } from '@/lib/blade-runner/interiors';
-import { nextLiftAction, rideDurationS } from '@/lib/blade-runner/elevator';
+import { containRiderInCar, liftWaitsAtStop, nextLiftAction, rideDurationS } from '@/lib/blade-runner/elevator';
 // THE MEMORY VAULT (Merlin, Dec 8, 2026) — pure lib: addresses, orb
 // sizes, labels, copy rules. No three.js here.
 import {
@@ -2855,13 +2855,14 @@ function updateInteriorLifts(buildingId, layout, walker, dt, liftStateRef, inter
     for (const lift of layout.lifts) {
       const gi = lift.stops.indexOf(0);
       const stopIndex = gi >= 0 ? gi : 0;
-      per[lift.id] = { y: lift.stops[stopIndex], stopIndex, dwell: 0, riding: false, rideFrom: 0, rideTo: 0, rideT: 0, rideDur: ELEVATOR_RIDE_S, targetY: null };
+      per[lift.id] = { y: lift.stops[stopIndex], stopIndex, dwell: 0, riding: false, rideFrom: 0, rideTo: 0, rideT: 0, rideDur: ELEVATOR_RIDE_S, targetY: null, riderAboard: false };
     }
     liftStateRef.current[buildingId] = per;
   }
   const states = liftStateRef.current[buildingId];
   const liftCars = [];
   const liftDoors = [];
+  let contain = null;
   for (const lift of layout.lifts) {
     const st = states[lift.id];
     const cx = (lift.shaft.minX + lift.shaft.maxX) / 2;
@@ -2898,6 +2899,7 @@ function updateInteriorLifts(buildingId, layout, walker, dt, liftStateRef, inter
       st.rideT = 0;
       st.rideDur = rideDurationS(st.y, toY);
       st.dwell = 0;
+      st.riderAboard = inCar;
     };
     if (st.riding) {
       st.rideT += dt;
@@ -2909,13 +2911,14 @@ function updateInteriorLifts(buildingId, layout, walker, dt, liftStateRef, inter
       // never showed): at ride speed the car outruns the ground
       // snap window in stepInterior and leaves the walker behind
       // to fall to the floor plate. Aboard = feet on the car.
-      if (inCar) { walker.y = st.y; walker.vy = 0; }
+      if (st.riderAboard || inCar) { containRiderInCar(lift, walker, st.y); inCar = true; contain = { lift, carY: st.y }; }
       if (t >= 1) {
         st.riding = false;
         st.stopIndex = lift.stops.indexOf(st.rideTo);
         st.y = st.rideTo;
         st.dwell = 0;
         if (st.targetY !== null && Math.abs(st.y - st.targetY) <= 0.05) st.targetY = null;
+        st.riderAboard = false; // arrived: car waits here until rider exits/boards + chooses
       }
     } else if (st.targetY !== null) {
       const action = nextLiftAction({
@@ -2936,12 +2939,8 @@ function updateInteriorLifts(buildingId, layout, walker, dt, liftStateRef, inter
         startRide(st.targetY);
       }
       st.dwell = 0;
-    } else if (inCar) {
-      st.dwell += dt;
-      if (st.dwell >= ELEVATOR_DWELL_S) {
-        const nextIndex = (st.stopIndex + 1) % lift.stops.length;
-        startRide(lift.stops[nextIndex]);
-      }
+    } else if (liftWaitsAtStop(st)) {
+      st.dwell = 0; // Merlin Dec 29: stopped car waits for you, never auto-departs
     } else {
       st.dwell = 0;
     }
@@ -2965,7 +2964,7 @@ function updateInteriorLifts(buildingId, layout, walker, dt, liftStateRef, inter
     for (const lift of layout.lifts) ys[lift.id] = states[lift.id].y;
     interiorRef.current.liftCarYs = ys;
   }
-  return { liftCars, liftDoors };
+  return { liftCars, liftDoors, contain };
 }
 
 // One interior: the layout's meshes in the building local frame, the
@@ -3800,6 +3799,7 @@ export function BladeRunnerScene({ playerRef, inputRef, modeRef, trainRef, spinn
         playerRef.current.z = stepped.z;
         playerRef.current.y = stepped.y;
         playerRef.current.vy = stepped.vy;
+        if (dynamic.contain) containRiderInCar(dynamic.contain.lift, playerRef.current, dynamic.contain.carY);
         // Exit: the raw step across the exit wall plane, tested before
         // the collision resolution (the liner stops the walker at the
         // plane — the raw step is what crosses it).

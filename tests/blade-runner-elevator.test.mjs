@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { floorLabel, floorOptions, liftNearPlayer, nextLiftAction, rideDurationS } from '../lib/blade-runner/elevator.js';
+import { containRiderInCar, floorLabel, floorOptions, liftNearPlayer, liftWaitsAtStop, nextLiftAction, rideDurationS } from '../lib/blade-runner/elevator.js';
 import { interiorLayout, interiorIds } from '../lib/blade-runner/interiors.js';
 
 let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
@@ -74,7 +74,7 @@ console.log(`umbrella-logo: included in ${n} checks`);
 // the car, doorway boarding assist, wider car ground window.
 ok(floorOptions({ stops: umbStops })[0].isTop === true && floorOptions({ stops: umbStops })[0].y === 84, 'picker top floor marked');
 ok(world3d.includes('boardWalker') && world3d.includes('atCarDoor'), 'doorway boarding assist');
-ok(world3d.includes('if (inCar) { walker.y = st.y; walker.vy = 0; }'), 'rider carried with car');
+ok(world3d.includes('containRiderInCar(lift, walker, st.y)'), 'rider contained+carried');
 const interiorsSrc = readFileSync(new URL('../lib/blade-runner/interiors.js', import.meta.url), 'utf8');
 ok(interiorsSrc.includes('car.y <= y + 1.2 && car.y >= y - 1.2'), 'car ground window wider than ride step');
 // Bigger frame over Umbrella portals gone (Merlin Dec 28): the
@@ -83,3 +83,10 @@ ok(interiorsSrc.includes('car.y <= y + 1.2 && car.y >= y - 1.2'), 'car ground wi
 const zombiesScene = readFileSync(new URL('../components/blade-runner/ZombiesScene.jsx', import.meta.url), 'utf8');
 ok(!zombiesScene.includes('portalGlowRef') && !zombiesScene.includes('args={[5.6, 6.4]}') && !zombiesScene.includes('args={[6, 0.16, 0.16]}'), 'bigger umbrella portal frame gone');
 console.log(`umbrella-topfloor: included in ${n} checks`);
+
+ok(floorLabel(umbStops, 49.937321777704) === '12' && !floorLabel(umbStops, 83.726).includes('.'), 'clean label between stops');
+const w={x:cx+99,z:cz-99,y:0,vy:-9}; containRiderInCar(lift,w,42);
+ok(Math.abs(w.x-cx)<=lift.car.w/2 && Math.abs(w.z-cz)<=lift.car.d/2 && w.y===42 && w.vy===0,'cannot fall out car');
+ok(liftWaitsAtStop({riding:false,targetY:null}) && !liftWaitsAtStop({riding:true,targetY:null}),'car waits at floor');
+ok(!world3d.includes('st.dwell >= ELEVATOR_DWELL_S'),'no dwell auto-depart');
+console.log(`elevator-wait: included in ${n} checks`);
