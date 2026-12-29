@@ -33,7 +33,7 @@ import { createCameraState, dragCamera, dampCamera, cameraRelativeMove, turnHead
 // heading, backpack on the back, peers included. No exceptions.
 import { modelYawOffset, peerHostYaw, BACKPACK_LOCAL, BACKPACK_PANEL, BACKPACK_PANEL_LOCAL, backpackStraighten, gaitLeanRotationX } from '@/lib/world/facing-law';
 import { OMEGA_FLAG_VIDEO_SRC } from '@/lib/skyscraper/omega-flag';
-import { staffCombatPose, axeCombatPose } from '@/lib/combat/conviction';
+import { staffCombatPose, axeCombatPose, saberDuelPose } from '@/lib/combat/conviction';
 import { flameCutsceneAt, hearthFor, flameOrbCentre } from '@/lib/skyscraper/eternal-flame-cutscene';
 import { stickTargets, stepVelocity, steerYaw, isWallHitName, walkStep, WALK_SPEED, BACKPEDAL_FACTOR, stepJump, JUMP_VELOCITY, createJumpStreak, pressJumpStreak, landJumpStreak, jumpStreakBrokenByPause, chaseCameraOffset, stepJumpCameraFollow, cameraGroundFloorY, WALK_ACCEL, BIKE_ACCEL, BIKE_BRAKE, BIKE_MAX_SPEED } from '@/lib/skyscraper/movement';
 import { SUPER_SPEED_RESPAWN_MS } from '@/lib/powerups/superspeed';
@@ -1602,9 +1602,20 @@ export default function NexusEngine({
                 // still pose from swordOp.arm via the driver,
                 // and the grip origin parks on that hand below,
                 // so hilt stays in the fist through the combo.
+                // Duel flourish (Dec 28 late): a saber blade
+                // never parks — wrist roll from the duel law
+                // rides the arc (small, clamped by the form).
+                const duelRoll = cv && cv.weaponClass === 'saber'
+                    ? saberDuelPose({
+                        step: cv.strikeStep || 0,
+                        p: Math.min(1, strikeAgeS / 0.38),
+                        guarding: !!(cv.on && aimingRef.current) && strikeAgeS >= 0.38,
+                        counter: !!(cv.on && aimingRef.current) && strikeAgeS < 0.38,
+                    }).bladeRoll * 0.35
+                    : 0;
                 drawnWeaponRef.current.rotation.set(
                     swordOp.blade.rx, swordOp.blade.ry,
-                    swordOp.blade.rz, 'YXZ');
+                    swordOp.blade.rz + duelRoll, 'YXZ');
                 // Capsule/no-bone fallback hand path follows the
                 // arc's hand offsets (bone attach overrides).
                 drawnWeaponRef.current.position.set(
@@ -2338,7 +2349,15 @@ export default function NexusEngine({
                         weaponClass: cvStrike.weaponClass,
                         lookYaw: Math.atan2(Math.sin(camCurrentRef.current.yaw - headingRef.current), Math.cos(camCurrentRef.current.yaw - headingRef.current)),
                         lookPitch: camCurrentRef.current.pitch || 0,
-                        sword: { ...swordOpNow, guarding: swordGuarding && strikeAge >= 460 },
+                        sword: { ...swordOpNow, guarding: swordGuarding && strikeAge >= 460,
+                            // Duel body law for a drawn saber only
+                            // (steel keeps the plain style body).
+                            duel: cvStrike.weaponClass === 'saber' ? {
+                                step: cvStrike.strikeStep || 0,
+                                phase: Math.min(1, strikeAge / 380),
+                                guarding: swordGuarding && strikeAge >= 460,
+                                counter: swordGuarding && strikeAge < 460,
+                            } : null },
                     });
                 } else if (cvStrike && cvStrike.weaponClass === 'staff' && cvStrike.on
                     && (strikeAge < 460 || aimingRef.current) && animState === 'FREE_ROAM') {
