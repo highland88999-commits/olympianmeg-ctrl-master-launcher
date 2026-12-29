@@ -36,7 +36,7 @@ import { OMEGA_FLAG_VIDEO_SRC } from '@/lib/skyscraper/omega-flag';
 import { staffCombatPose, axeCombatPose, saberDuelPose } from '@/lib/combat/conviction';
 import { flameCutsceneAt, hearthFor, flameOrbCentre } from '@/lib/skyscraper/eternal-flame-cutscene';
 import { stickTargets, stepVelocity, steerYaw, isWallHitName, walkStep, WALK_SPEED, BACKPEDAL_FACTOR, stepJump, JUMP_VELOCITY, createJumpStreak, pressJumpStreak, landJumpStreak, jumpStreakBrokenByPause, chaseCameraOffset, stepJumpCameraFollow, cameraGroundFloorY, WALK_ACCEL, BIKE_ACCEL, BIKE_BRAKE, BIKE_MAX_SPEED } from '@/lib/skyscraper/movement';
-import { SUPER_SPEED_RESPAWN_MS } from '@/lib/powerups/superspeed';
+import { SUPER_SPEED_RESPAWN_MS, superSpeedAuraFlow, superSpeedAuraPose } from '@/lib/powerups/superspeed';
 import { VITALS_TYPES, UPGRADE_DEFS, UPGRADE_DAILY_CAP, upgradeSpotAt, msToNextRotation } from '@/lib/vitals/vitals';
 import { vitalsDamage } from '@/lib/vitals/bridge';
 import { demogorgonStep, DEMOGORGON_HEIGHT_M, DEMOGORGON_STRIKE_DAMAGE } from '@/lib/combat/demogorgon-sentry';
@@ -650,6 +650,10 @@ export default function NexusEngine({
     const lightLoopTex = useVideoTexture('/media/skyscraper/light-loop-wrap.mp4', { muted: true, loop: true, playsInline: true });
     lightLoopTex.colorSpace = THREE.SRGBColorSpace;
     const auraRef = useRef();
+    // Aura flow envelope (Merlin Dec 28 late): 0 = inside the
+    // user, 1 = flowed out to full height. Stepped in useFrame.
+    const auraFlowRef = useRef(0);
+    const auraWrapRef = useRef(0);
     const auraMat = useMemo(() => {
         const tex = lightLoopTex.clone();
         tex.wrapS = THREE.MirroredRepeatWrapping;
@@ -1488,7 +1492,11 @@ export default function NexusEngine({
             camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-5 * dt));
             camera.updateProjectionMatrix();
         }
-        if (speedMult > 2 && animState === 'FREE_ROAM') {
+        // Actually running in super speed = power on AND moving.
+        // Standing still with the power on is stopping: the aura
+        // phases back into the user (Merlin Dec 28 late).
+        const superRunning = speedMult > 2 && animState === 'FREE_ROAM' && Math.hypot(joy.x || 0, joy.y || 0) > 0.12;
+        if (superRunning) {
             trailHistoryRef.current.unshift({ x: playerPos.current.x, y: playerPos.current.y + hopRef.current.y, z: playerPos.current.z, ry: headingRef.current });
             if (trailHistoryRef.current.length > 40) trailHistoryRef.current.pop();
         } else if (trailHistoryRef.current.length) {
@@ -1500,21 +1508,28 @@ export default function NexusEngine({
             mesh.visible = !!h;
             if (h) { mesh.position.set(h.x, h.y + 1, h.z); mesh.rotation.y = h.ry; }
         });
-        // Phasing aura: the light-loop capsule hugs the character
-        // only while actually running in super speed, breathing
-        // in/out of phase (opacity + scale pulse) with the same
-        // flowing motion as the wrap on the towers.
+        // Phasing aura (Merlin Dec 28 late): flows OUT of the
+        // character up to full height when the run starts, and
+        // upon stopping phases BACK INTO the user — never a
+        // pop-in/pop-out shell. The light-loop wrap itself
+        // streams upward while flowed out, same motion family
+        // as the towers. Breathing pulse rides on top.
         if (auraRef.current) {
-            const phasing = speedMult > 2 && animState === 'FREE_ROAM';
-            auraRef.current.visible = phasing;
-            if (phasing) {
+            auraFlowRef.current = superSpeedAuraFlow(auraFlowRef.current, superRunning, dt);
+            const pose = superSpeedAuraPose(auraFlowRef.current);
+            auraRef.current.visible = pose.visible;
+            if (pose.visible) {
                 const t = state.clock.elapsedTime;
                 const pulse = Math.sin(t * 16);
-                auraRef.current.position.set(playerPos.current.x, playerPos.current.y + hopRef.current.y + 1, playerPos.current.z);
+                // Base anchored at the feet: centre rises with
+                // scaleY, so the aura grows to full height.
+                auraRef.current.position.set(playerPos.current.x, playerPos.current.y + hopRef.current.y + pose.scaleY, playerPos.current.z);
                 auraRef.current.rotation.y = headingRef.current;
-                const s = 1 + pulse * 0.07;
-                auraRef.current.scale.set(s, 1 + pulse * 0.03, s);
-                auraMat.opacity = 0.38 + pulse * 0.18;
+                const s = (1 + pulse * 0.07) * pose.scaleXZ;
+                auraRef.current.scale.set(s, pose.scaleY * (1 + pulse * 0.03), s);
+                auraMat.opacity = (0.38 + pulse * 0.18) * pose.opacity;
+                auraWrapRef.current = (auraWrapRef.current + dt * auraFlowRef.current * 1.2) % 1;
+                if (auraMat.map) auraMat.map.offset.set(0, -auraWrapRef.current);
             }
         }
         // Arms: martial strikes swing the taught limb; stowed
