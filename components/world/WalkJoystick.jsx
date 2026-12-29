@@ -7,11 +7,13 @@
 // joystick graphic; worlds that pass none keep the plain disc.
 
 import { useCallback, useEffect, useRef } from 'react';
+import { createJoystickLock } from '@/lib/world/joystick-lock';
 
 export default function WalkJoystick({ onMove, size = 120, backgroundImage }) {
   const baseRef = useRef(null);
   const knobRef = useRef(null);
-  const activeRef = useRef(null); // owning pointerId (multitouch law)
+  const lockRef = useRef(null);
+  if (!lockRef.current) lockRef.current = createJoystickLock();
   // Latest onMove, for the unmount cleanup below (the effect itself
   // runs once, so it must not close over a stale first-render prop).
   const onMoveRef = useRef(onMove);
@@ -22,11 +24,34 @@ export default function WalkJoystick({ onMove, size = 120, backgroundImage }) {
   // would leave the knob deflected and the last move latched.
   // Unmounting mid-drag centres it too, so a move value can never
   // outlive the stick.
-  useEffect(() => () => {
-    activeRef.current = null;
+  const centre = useCallback(() => {
     if (knobRef.current) knobRef.current.style.transform = 'translate(0px, 0px)';
     onMoveRef.current(0, 0);
   }, []);
+  // Release must not depend on capture surviving (Dec 29 lock):
+  // window-level up/cancel catch releases outside the element,
+  // blur/hidden/pagehide free a stick whose finger vanished with
+  // the app, unmount centres it. Any path frees exactly once.
+  useEffect(() => {
+    const lock = lockRef.current;
+    const onWindowRelease = (e) => { if (lock.release(e.pointerId)) centre(); };
+    const onForce = () => { if (lock.forceReset()) centre(); };
+    const onVis = () => { if (document.visibilityState === 'hidden') onForce(); };
+    window.addEventListener('pointerup', onWindowRelease, true);
+    window.addEventListener('pointercancel', onWindowRelease, true);
+    window.addEventListener('blur', onForce);
+    window.addEventListener('pagehide', onForce);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('pointerup', onWindowRelease, true);
+      window.removeEventListener('pointercancel', onWindowRelease, true);
+      window.removeEventListener('blur', onForce);
+      window.removeEventListener('pagehide', onForce);
+      document.removeEventListener('visibilitychange', onVis);
+      lock.forceReset();
+      centre();
+    };
+  }, [centre]);
 
   const setKnob = (dx, dy) => {
     if (knobRef.current) knobRef.current.style.transform = `translate(${dx}px, ${dy}px)`;
@@ -34,7 +59,7 @@ export default function WalkJoystick({ onMove, size = 120, backgroundImage }) {
 
   const handle = useCallback((e) => {
     const base = baseRef.current;
-    if (!base || activeRef.current === null) return;
+    if (!base || lockRef.current.activeId() === null) return;
     const r = base.getBoundingClientRect();
     const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
     let dx = e.clientX - cx, dy = e.clientY - cy;
@@ -54,29 +79,25 @@ export default function WalkJoystick({ onMove, size = 120, backgroundImage }) {
       aria-valuemin={-1}
       aria-valuemax={1}
       onPointerDown={(e) => {
-        // Pointer ownership (Merlin multitouch): the first finger
-        // owns the stick; other fingers tap orbs / swipe-look
-        // freely and never steal or cancel this one.
-        if (activeRef.current !== null && activeRef.current !== e.pointerId) return;
-        activeRef.current = e.pointerId;
+        // First finger owns the stick; other fingers tap orbs /
+        // swipe-look freely and never steal a LIVE owner. A stale
+        // owner (lost release) is reclaimed so it can never lock.
+        if (!lockRef.current.claim(e.pointerId)) return;
         try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
         handle(e);
       }}
-      onPointerMove={(e) => { if (activeRef.current === e.pointerId) handle(e); }}
-      onPointerUp={(e) => {
-        if (activeRef.current === e.pointerId) {
-          activeRef.current = null; setKnob(0, 0); onMove(0, 0);
-        }
-      }}
-      onPointerCancel={(e) => { if (activeRef.current === e.pointerId) { activeRef.current = null; setKnob(0, 0); onMove(0, 0); } }}
-      onLostPointerCapture={(e) => { if (activeRef.current === e.pointerId) { activeRef.current = null; setKnob(0, 0); onMove(0, 0); } }}
+      onPointerMove={(e) => { if (lockRef.current.move(e.pointerId)) handle(e); }}
+      onPointerUp={(e) => { if (lockRef.current.release(e.pointerId)) centre(); }}
+      onPointerCancel={(e) => { if (lockRef.current.release(e.pointerId)) centre(); }}
+      onLostPointerCapture={(e) => { if (lockRef.current.release(e.pointerId)) centre(); }}
+      onContextMenu={(e) => e.preventDefault()}
       style={{
         width: size, height: size, borderRadius: '50%',
         border: '1px solid rgba(255,255,255,0.25)',
         background: 'rgba(10,14,20,0.35)',
         backgroundImage: backgroundImage ? `url(${backgroundImage})` : undefined, backgroundSize: 'cover',
         position: 'relative', touchAction: 'none',
-        WebkitUserSelect: 'none', userSelect: 'none',
+        WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none',
       }}
     >
       <div
@@ -85,7 +106,7 @@ export default function WalkJoystick({ onMove, size = 120, backgroundImage }) {
           width: size * 0.42, height: size * 0.42, borderRadius: '50%',
           background: 'rgba(255,255,255,0.35)',
           border: '1px solid rgba(255,255,255,0.5)',
-          position: 'absolute', left: R - size * 0.21, top: R - size * 0.21,
+          position: 'absolute', left: R - size * 0.21, top: R - size * 0.21, pointerEvents: 'none',
         }}
       />
     </div>
