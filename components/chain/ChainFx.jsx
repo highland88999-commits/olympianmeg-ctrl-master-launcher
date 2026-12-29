@@ -52,12 +52,16 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useHotMetalTexture, makeHotMetalMaterial, scrollHotMetal } from '@/lib/textures/hot-metal';
 import { useFireTexture, makeChainFlameMaterial, scrollFire, chainFlameShell } from '@/lib/textures/fire';
-import { chainThrowPlan, CHAIN_WRAP_TURNS } from '@/lib/ghost-rider/chain';
+import { chainThrowPlan, CHAIN_WRAP_TURNS, CHAIN_LINK_STYLE, chainExtendLinkRadiusM, chainLinkTaper } from '@/lib/ghost-rider/chain';
 
-const COIL_LINKS_PER_TURN = 12;
-const COIL_LINK_COUNT = COIL_LINKS_PER_TURN * CHAIN_WRAP_TURNS; // 36
-const COIL_RADIUS_LOOSE = 0.95;
-const COIL_RADIUS_TIGHT = 0.58;
+// Thinner, sharper, more epic (Merlin, Dec 28 2026 late): every
+// link dimension comes from CHAIN_LINK_STYLE in the chain law —
+// slim diamond-section ovals, tapered to the tip, denser coil.
+const COIL_LINKS_PER_TURN = CHAIN_LINK_STYLE.coilLinksPerTurn;
+const COIL_LINK_COUNT = COIL_LINKS_PER_TURN * CHAIN_WRAP_TURNS; // 48
+const COIL_RADIUS_LOOSE = CHAIN_LINK_STYLE.coilLooseM;
+const COIL_RADIUS_TIGHT = CHAIN_LINK_STYLE.coilTightM;
+const LINK_SCALE = [CHAIN_LINK_STYLE.ovalNarrow, CHAIN_LINK_STYLE.ovalLong, 1];
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -77,11 +81,11 @@ export function ChainFx({ chainFx, reduced, getOrigin }) {
   // with no phase is the old single-act shape — it reads as a burn.
   const burning = !chainFx || chainFx.phase !== 'wrap';
   const extendChainMat = useMemo(
-    () => (hotMetalTex ? makeHotMetalMaterial(THREE, hotMetalTex, { emissiveIntensity: 0.5 }) : null),
+    () => (hotMetalTex ? makeHotMetalMaterial(THREE, hotMetalTex, { emissiveIntensity: CHAIN_LINK_STYLE.extendEmissive }) : null),
     [hotMetalTex],
   );
   const coilChainMat = useMemo(
-    () => (hotMetalTex ? makeHotMetalMaterial(THREE, hotMetalTex, { emissiveIntensity: 0.9 }) : null),
+    () => (hotMetalTex ? makeHotMetalMaterial(THREE, hotMetalTex, { emissiveIntensity: CHAIN_LINK_STYLE.coilEmissive }) : null),
     [hotMetalTex],
   );
   const flameMat = useMemo(
@@ -227,6 +231,9 @@ export function ChainFx({ chainFx, reduced, getOrigin }) {
         );
         if (i % 2 === 0) m.rotation.set(0, oyaw, Math.PI / 2);
         else m.rotation.set(Math.PI / 2, oyaw, Math.PI / 2);
+        // Taper: fuller at the free hand, finer point at the tip.
+        const taper = chainLinkTaper(l.f);
+        m.scale.set(LINK_SCALE[0] * taper, LINK_SCALE[1] * taper, taper);
       });
 
       if (!burning) {
@@ -349,13 +356,13 @@ export function ChainFx({ chainFx, reduced, getOrigin }) {
             ref={(m) => { extendRefs.current[l.flat] = m; }}
             position={[l.x, l.y, l.z]}
             rotation={l.rot}
-            scale={[1, 1.35, 1]}
+            scale={LINK_SCALE}
             visible={false}
             material={extendChainMat || undefined}
           >
-            <torusGeometry args={[0.16 + Math.min(0.36, chain.dist / 300 * 0.36), 0.07, 6, 10]} />
+            <torusGeometry args={[chainExtendLinkRadiusM(chain.dist), CHAIN_LINK_STYLE.extendTubeM, CHAIN_LINK_STYLE.radialSegments, CHAIN_LINK_STYLE.tubularSegments]} />
             {!extendChainMat && (
-              <meshStandardMaterial color="#3a3a40" metalness={0.8} roughness={0.4} emissive="#ff5a00" emissiveIntensity={0.5} />
+              <meshStandardMaterial color="#2c2c32" metalness={CHAIN_LINK_STYLE.metalness} roughness={CHAIN_LINK_STYLE.roughness} emissive="#ff6a00" emissiveIntensity={CHAIN_LINK_STYLE.extendEmissive} flatShading />
             )}
           </mesh>
         )))}
@@ -375,13 +382,13 @@ export function ChainFx({ chainFx, reduced, getOrigin }) {
               chain.to.z + Math.sin(l.angle) * COIL_RADIUS_LOOSE,
             ]}
             rotation={l.rot}
-            scale={[1, 1.35, 1]}
+            scale={LINK_SCALE}
             visible={false}
             material={coilChainMat || undefined}
           >
-            <torusGeometry args={[0.24, 0.075, 6, 12]} />
+            <torusGeometry args={[CHAIN_LINK_STYLE.coilRadiusM, CHAIN_LINK_STYLE.coilTubeM, CHAIN_LINK_STYLE.radialSegments, CHAIN_LINK_STYLE.tubularSegments]} />
             {!coilChainMat && (
-              <meshStandardMaterial color="#3a3a40" metalness={0.8} roughness={0.4} emissive="#ff5a00" emissiveIntensity={0.9} />
+              <meshStandardMaterial color="#2c2c32" metalness={CHAIN_LINK_STYLE.metalness} roughness={CHAIN_LINK_STYLE.roughness} emissive="#ff6a00" emissiveIntensity={CHAIN_LINK_STYLE.coilEmissive} flatShading />
             )}
           </mesh>
         )))}
@@ -416,7 +423,7 @@ export function ChainFx({ chainFx, reduced, getOrigin }) {
                 position={[chain.to.x, 1.15, chain.to.z]}
                 visible={false}
               >
-                <sphereGeometry args={[0.035, 6, 6]} />
+                <sphereGeometry args={[CHAIN_LINK_STYLE.sparkRadiusM, 6, 6]} />
                 <meshBasicMaterial
                   color={i % 2 === 0 ? '#ffd27a' : '#ff7a1a'}
                   transparent

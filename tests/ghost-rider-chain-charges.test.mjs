@@ -102,8 +102,8 @@ test('plan: extend / wrap 3 turns / compress / burn-tip / retract', () => {
     assert.equal(plan.holdAfter, 'compress', 'holds after compressing, until the pull');
   }
   // Link count scales with distance, capped; durations scale too.
-  assert.equal(near.linkCount, Math.ceil(10 / 0.45));
-  assert.equal(far.linkCount, 160, 'link count capped at 300 m');
+  assert.equal(near.linkCount, Math.ceil(10 / 0.36));
+  assert.equal(far.linkCount, 200, 'link count capped at 300 m');
   assert.ok(far.extendMs > near.extendMs && far.retractMs > near.retractMs);
   // Out-of-range / junk distances clamp to the 300 m reach.
   assert.equal(chainThrowPlan(9999).distanceM, 300);
