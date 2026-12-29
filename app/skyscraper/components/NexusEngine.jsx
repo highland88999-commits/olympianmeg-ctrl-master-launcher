@@ -1841,7 +1841,7 @@ export default function NexusEngine({
             wasDriving.current = true;
             const tr = tunnelRef.current;
             const throttle = Math.max(-1, Math.min(1, joy.y || 0));
-            const stepped = tunnelStep(tr, dt, throttle === 0 ? 0.6 * (tr.direction || 1) : throttle);
+            const stepped = tunnelStep(tr, dt, throttle === 0 ? 0.6 : throttle); // rider-relative throttle
             tr.u = stepped.u; tr.speed = stepped.speed;
             tr.lateral += (joy.x || 0) * dt * 9;
             // Entrance funnel centres the rider on the inside deck.
@@ -1856,7 +1856,11 @@ export default function NexusEngine({
             const meshRef = isUnderT ? underworldBikeRef : bikeRef;
             posRef.current.set(tr.origin[0] + fr.pos[0], tr.origin[1] + fr.pos[1], tr.origin[2] + fr.pos[2]);
             tempVec1.set(fr.up[0], fr.up[1], fr.up[2]).normalize();
-            tempVec2.set(-fr.tangent[0], -fr.tangent[1], -fr.tangent[2]).normalize(); // local +z
+            // Face the TRAVEL direction (Dec 29: reverse rides
+            // faced +tangent while travelling -tangent, camera
+            // looking the wrong way down the tube).
+            const travel = tr.direction < 0 ? -1 : 1;
+            tempVec2.set(-fr.tangent[0] * travel, -fr.tangent[1] * travel, -fr.tangent[2] * travel).normalize(); // local +z
             tempVec3.crossVectors(tempVec1, tempVec2).normalize(); // local +x
             rotMatrix.makeBasis(tempVec3, tempVec1, tempVec2);
             quatRef.current.setFromRotationMatrix(rotMatrix);
@@ -1878,7 +1882,7 @@ export default function NexusEngine({
                 tunnelCooldownRef.current = Date.now() + 3000;
                 if (onTunnelMode) onTunnelMode(null);
                 velocity.current.set(0, 0, (stepped.exit === 'start' ? -1 : 1) * Math.max(6, Math.abs(tr.speed) * 0.7));
-                bikeSteer.current = Math.atan2(-fr.tangent[0], -fr.tangent[2]);
+                bikeSteer.current = Math.atan2(-fr.tangent[0] * travel, -fr.tangent[2] * travel);
                 camera.up.set(0, 1, 0);
             }
         } else if (animState === 'DRIVING') {
@@ -1921,7 +1925,10 @@ export default function NexusEngine({
             const allMeshes = [];
             scene.traverse((o) => {
                 if (!o.isMesh) return;
-                if (typeof o.name === 'string' && o.name.startsWith('DRIVE_')) driveGround.push(o);
+                // Tube shell is never ground (Dec 29): the down
+                // ray snapping to DRIVE_Tunnel pinned the bike
+                // to the shell wall; deck/ramp/floors only.
+                if (typeof o.name === 'string' && o.name.startsWith('DRIVE_') && o.name !== 'DRIVE_Tunnel') driveGround.push(o);
                 allMeshes.push(o);
             });
             rayOrigin.copy(currentPosRef.current).addScaledVector(localUp, 2.0);
@@ -1934,7 +1941,7 @@ export default function NexusEngine({
             let isMagnetized = false;
 
             if (groundHit && groundHit.distance < 4.0) {
-                if (groundHit.object.name.includes('Tunnel')) {
+                if (groundHit.object.name === 'DRIVE_TunnelDeck' || groundHit.object.name === 'DRIVE_Ramp') {
                     isMagnetized = true; 
                     targetNormal.copy(groundHit.normal);
                     currentPosRef.current.copy(groundHit.point).addScaledVector(targetNormal, 0.5); 
@@ -2000,7 +2007,8 @@ export default function NexusEngine({
                 return isWallHitName(objName);
             });
 
-            if (wallHit && wallHit.distance < 2.5 && velocity.current.z > 0) velocity.current.z = 0; 
+            if (wallHit && wallHit.distance < 2.5 && velocity.current.z > 0
+                && !tunnelNearShell(currentPosRef.current.x, currentPosRef.current.y, currentPosRef.current.z)) velocity.current.z = 0; 
 
             const portalHit = forwardHits.find(h => h.object.isMesh && h.object.name.startsWith('PORTAL_'));
             if (portalHit && portalHit.distance < 3.0) {
@@ -2022,7 +2030,7 @@ export default function NexusEngine({
             currentPosRef.current.addScaledVector(localForward, velocity.current.z * dt);
             // Tunnel capture: approach/mount position picks the
             // surface — centre lane inside, shell outside.
-            if (!tunnelRef.current && Math.abs(velocity.current.z) > 0.1 && Date.now() > tunnelCooldownRef.current) {
+            if (!tunnelRef.current && (Math.abs(velocity.current.z) > 0.1 || Math.abs(joy.y || 0) > 0.35) && Date.now() > tunnelCooldownRef.current) {
                 // Travel direction, not nose direction: reversing
                 // flips it. Capture travelling EITHER way (Merlin
                 // Dec 28: entering from the far mouth blocked
@@ -2031,11 +2039,17 @@ export default function NexusEngine({
                 // loops are refused (tunnelCaptureAllowed):
                 // backing out of the start mouth (Dec 21 loop)
                 // and riding out of the far mouth.
-                const travelSign = velocity.current.z < 0 ? -1 : 1;
+                const travelSign = Math.abs(velocity.current.z) > 0.1
+                    ? (velocity.current.z < 0 ? -1 : 1)
+                    : ((joy.y || 0) < 0 ? -1 : 1);
                 const cap = tunnelCapture(
                     [currentPosRef.current.x, currentPosRef.current.y, currentPosRef.current.z],
                     [localForward.x * travelSign, localForward.y * travelSign, localForward.z * travelSign]);
-                if (cap && tunnelCaptureAllowed(cap) && ((cap.tunnel === 'underworld') === isUnder)) {
+                // Either bike rides either tube (Dec 29: the
+                // wrong-bike gate refused capture and the deck
+                // stopped him); the tunnel's bike becomes active.
+                if (cap && tunnelCaptureAllowed(cap)) {
+                    activeBike.current = cap.tunnel === 'underworld' ? 'underworld' : 'surface';
                     tunnelRef.current = { ...cap, speed: cap.direction * Math.max(12, Math.abs(velocity.current.z)), lateral: cap.lateral || 0 };
                     if (onTunnelMode) onTunnelMode(cap.mode);
                 }
