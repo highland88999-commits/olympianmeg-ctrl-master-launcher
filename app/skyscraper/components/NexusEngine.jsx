@@ -34,6 +34,7 @@ import { createCameraState, dragCamera, dampCamera, cameraRelativeMove, turnHead
 import { modelYawOffset, peerHostYaw, BACKPACK_LOCAL, BACKPACK_PANEL, BACKPACK_PANEL_LOCAL, backpackStraighten, gaitLeanRotationX } from '@/lib/world/facing-law';
 import { OMEGA_FLAG_VIDEO_SRC } from '@/lib/skyscraper/omega-flag';
 import { staffCombatPose, axeCombatPose, saberDuelPose, bulletFxLaw, bulletPoint } from '@/lib/combat/conviction';
+import { arrowFxLaw, arrowPoint, arrowOrientation } from '@/lib/combat/weapon-fire';
 import { buildStaffOrbGroup, animateStaffOrbGroup, staffOrbWrap, staffOrbShotPoint } from '@/lib/combat/staff-orb';
 import { flameCutsceneAt, hearthFor, flameOrbCentre } from '@/lib/skyscraper/eternal-flame-cutscene';
 import { stickTargets, stepVelocity, steerYaw, isWallHitName, walkStep, WALK_SPEED, BACKPEDAL_FACTOR, stepJump, JUMP_VELOCITY, createJumpStreak, pressJumpStreak, landJumpStreak, jumpStreakBrokenByPause, chaseCameraOffset, stepJumpCameraFollow, cameraGroundFloorY, WALK_ACCEL, BIKE_ACCEL, BIKE_BRAKE, BIKE_MAX_SPEED } from '@/lib/skyscraper/movement';
@@ -480,6 +481,16 @@ function WeaponModel({ drawn = false }) {
             <group name="bow" rotation={[0, -Math.PI / 2, 0]}><group name="muzzle-tip" position={[0, 0.02, -0.12]} />
                 <mesh rotation={[0, 0, Math.PI / 2]}><torusGeometry args={[0.42, 0.028, 8, 24, Math.PI]} /><meshStandardMaterial color="#5b3a1e" roughness={0.7} /></mesh>
                 <mesh position={[0, 0, 0]}><cylinderGeometry args={[0.006, 0.006, 0.84, 6]} /><meshBasicMaterial color="#e8e2d0" /></mesh>
+                {/* Nocked arrow on the string, tip forward (-X in
+                    bow-local = -Z world after the group turn):
+                    shaft + steel head + fletching, so a drawn bow
+                    reads loaded before release (Dec 29). */}
+                <group name="nocked-arrow" position={[0, 0.02, 0]}>
+                    <mesh position={[-0.08, 0, 0]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.008, 0.008, 0.72, 6]} /><meshStandardMaterial color="#8a5a2e" roughness={0.8} /></mesh>
+                    <mesh position={[-0.49, 0, 0]} rotation={[0, 0, Math.PI / 2]}><coneGeometry args={[0.022, 0.1, 6]} /><meshStandardMaterial color="#cfd8e3" metalness={0.85} roughness={0.25} /></mesh>
+                    <mesh position={[0.24, 0.035, 0]}><boxGeometry args={[0.14, 0.07, 0.006]} /><meshBasicMaterial color="#e8e2d0" side={2} /></mesh>
+                    <mesh position={[0.24, 0, 0.035]} rotation={[Math.PI / 2, 0, 0]}><boxGeometry args={[0.14, 0.07, 0.006]} /><meshBasicMaterial color="#c0392b" side={2} /></mesh>
+                </group>
             </group>
             <group name="staff">
                 <mesh position={[0, 0, 0]}><cylinderGeometry args={[0.028, 0.034, 1.5, 10]} /><meshStandardMaterial color="#6b4a2a" roughness={0.85} /></mesh>
@@ -590,6 +601,32 @@ function BulletProjectile({ fx }) {
             <cylinderGeometry args={[0.018, 0.018, 0.16, 10]} />
             <meshStandardMaterial color="#ffffff" metalness={1} roughness={0.08} onUpdate={(m) => applyProjectileWrap(THREE, m, 'bullet')} />
         </mesh>
+    );
+}
+// The arrow in flight (Merlin Dec 29: "No arrows flying from
+// bows" — bow fx was only a thick instant beam, no arrow ever
+// travelled). Shaft + head + fletching born at the bowstring
+// (fx.from is the drawn bow tip), flying straight to the aim
+// point, nose exactly on the flight line.
+function ArrowProjectile({ fx }) {
+    const ref = useRef();
+    const dist = Math.hypot(fx.to[0] - fx.from[0], fx.to[1] - fx.from[1], fx.to[2] - fx.from[2]);
+    const law = arrowFxLaw(dist);
+    const ori = arrowOrientation(fx.from, fx.to);
+    useFrame(() => {
+        if (!ref.current) return;
+        const pos = arrowPoint(fx.from, fx.to, Date.now() - (fx.at || Date.now()), law);
+        ref.current.position.set(pos[0], pos[1], pos[2]);
+    });
+    return (
+        <group ref={ref} position={fx.from} rotation={[0, ori.yaw, 0]}>
+            <group rotation={[ori.pitch, 0, 0]}>
+                <mesh rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.011, 0.011, 0.78, 6]} /><meshStandardMaterial color="#8a5a2e" roughness={0.8} /></mesh>
+                <mesh position={[0, 0, -0.45]} rotation={[-Math.PI / 2, 0, 0]}><coneGeometry args={[0.03, 0.13, 6]} /><meshStandardMaterial color="#e8f6ff" metalness={0.85} roughness={0.2} emissive="#7dd3fc" emissiveIntensity={0.35} /></mesh>
+                <mesh position={[0, 0.045, 0.3]}><boxGeometry args={[0.006, 0.09, 0.16]} /><meshBasicMaterial color="#e8e2d0" side={2} /></mesh>
+                <mesh position={[0.045, 0, 0.3]}><boxGeometry args={[0.09, 0.006, 0.16]} /><meshBasicMaterial color="#c0392b" side={2} /></mesh>
+            </group>
+        </group>
     );
 }
 function showWeaponVariant(group, weaponClass) {
@@ -3233,12 +3270,13 @@ export default function NexusEngine({
                     {fx.from && fx.to && (
                         <mesh position={[(fx.from[0] + fx.to[0]) / 2, (fx.from[1] + fx.to[1]) / 2, (fx.from[2] + fx.to[2]) / 2]}
                             rotation={[0, Math.atan2(fx.to[0] - fx.from[0], fx.to[2] - fx.from[2]), Math.PI / 2]}>
-                            <cylinderGeometry args={[fx.bullet ? 0.012 : fx.boom ? 0.09 : 0.045, fx.bullet ? 0.012 : fx.boom ? 0.09 : 0.045, Math.hypot(fx.to[0] - fx.from[0], fx.to[1] - fx.from[1], fx.to[2] - fx.from[2]), 8]} />
-                            <meshBasicMaterial color={fx.color || '#ffd76a'} transparent opacity={fx.bullet ? 0.55 : 0.9} />
+                            <cylinderGeometry args={[fx.arrow ? 0.006 : fx.bullet ? 0.012 : fx.boom ? 0.09 : 0.045, fx.arrow ? 0.006 : fx.bullet ? 0.012 : fx.boom ? 0.09 : 0.045, Math.hypot(fx.to[0] - fx.from[0], fx.to[1] - fx.from[1], fx.to[2] - fx.from[2]), 8]} />
+                            <meshBasicMaterial color={fx.color || '#ffd76a'} transparent opacity={fx.arrow ? 0.3 : fx.bullet ? 0.55 : 0.9} />
                         </mesh>
                     )}
                     {fx.orb && fx.from && fx.to && <StaffOrbProjectile fx={fx} />}
                     {fx.bullet && fx.from && fx.to && <BulletProjectile fx={fx} />}
+                    {fx.arrow && fx.from && fx.to && <ArrowProjectile fx={fx} />}
                     {fx.to && (
                         <mesh position={fx.to} rotation={[Math.PI / 2, 0, 0]}>
                             <torusGeometry args={[fx.boom ? 0.85 : 0.5, 0.07, 8, 28]} />

@@ -775,7 +775,7 @@ export default function OmegaTower() {
                         if (crumbled.note) setStatueNote(crumbled.note);
                     }).catch(() => { /* tombstone next entry */ });
                 }
-                pushFx({ from, to: [statueBest.sp[0], statueBest.sp[1] + 1.2, statueBest.sp[2]], boom: false, color: '#cfd2d8' });
+                pushFx({ from, to: [statueBest.sp[0], statueBest.sp[1] + 1.2, statueBest.sp[2]], boom: false, arrow: handling.weaponClass === 'bow', color: '#cfd2d8' });
                 strikeStepRef.current += 1;
                 combatVisualRef.current = { ...combatVisualRef.current, on: true, weaponClass: handling.weaponClass, strikeAt: Date.now(), limb: 'right-hand', strikeHand: profile.strikeHand || 'main', strikeStep: strikeStepRef.current };
                 return { hit: true, damage: 0, killed: true, crumbled: true, statueId: target.statueId || null };
@@ -791,7 +791,7 @@ export default function OmegaTower() {
                     if (dot < 0.55) continue;
                     const verdict = damageDragonSentinel(dr, profile.damage || 20);
                     setComboHud(verdict.reason);
-                    pushFx({ from, to: [dr.pos[0], dr.pos[1] + 2.2, dr.pos[2]], boom: handling.boom, color: '#7df9ff' });
+                    pushFx({ from, to: [dr.pos[0], dr.pos[1] + 2.2, dr.pos[2]], boom: handling.boom, arrow: handling.weaponClass === 'bow', color: '#7df9ff' });
                     return { hit: false, damage: 0, invulnerable: true };
                 }
             }
@@ -799,7 +799,7 @@ export default function OmegaTower() {
                 comboRef.current = nextCombo(comboRef.current, false);
                 setComboHud(null);
                 if (handling.boom || staffOrbShot || (builtin && builtin.kind === 'ranged')) {
-                    pushFx({ from, to: shotTo(Math.min(rangeM, 24)), boom: true, bullet: ['firearm','native'].includes(handling.weaponClass) && !staffOrbShot, orb: staffOrbShot, element: staffOrbShot ? profile.elemental.element : null, color: staffOrbShot ? profile.elemental.color : '#ffb35c' });
+                    pushFx({ from, to: shotTo(Math.min(rangeM, 24)), boom: true, bullet: ['firearm','native'].includes(handling.weaponClass) && !staffOrbShot, arrow: handling.weaponClass === 'bow' && !staffOrbShot, orb: staffOrbShot, element: staffOrbShot ? profile.elemental.element : null, color: staffOrbShot ? profile.elemental.color : '#ffb35c' });
                 }
                 strikeStepRef.current += 1;
                 combatVisualRef.current = { ...combatVisualRef.current, on: true, weaponClass: handling.weaponClass, strikeAt: Date.now(), limb: 'right-hand', strikeHand: profile.strikeHand || 'main', strikeStep: strikeStepRef.current };
@@ -862,7 +862,7 @@ export default function OmegaTower() {
             setDummies((prev) => engageOnly(
                 prev.map((d) => d.id === best.d.id ? { ...best.d } : d),
                 killed ? null : best.d.id));
-            pushFx({ from, to: isProjectileClass(handling.weaponClass) ? shotTo(best.dist) : [best.d.pos[0], best.d.pos[1] + 1.4, best.d.pos[2]], boom, bullet: ['firearm','native'].includes(handling.weaponClass) && !profile.elemental, orb: staffOrbShot, element: staffOrbShot ? profile.elemental.element : null, color: profile.elemental ? profile.elemental.color : (boom ? '#ffb35c' : '#ffd76a') });
+            pushFx({ from, to: isProjectileClass(handling.weaponClass) ? shotTo(best.dist) : [best.d.pos[0], best.d.pos[1] + 1.4, best.d.pos[2]], boom, bullet: ['firearm','native'].includes(handling.weaponClass) && !profile.elemental, arrow: handling.weaponClass === 'bow' && !staffOrbShot, orb: staffOrbShot, element: staffOrbShot ? profile.elemental.element : null, color: profile.elemental ? profile.elemental.color : (boom ? '#ffb35c' : '#ffd76a') });
             strikeStepRef.current += 1;
             combatVisualRef.current = { ...combatVisualRef.current, on: true, weaponClass: handling.weaponClass, strikeAt: Date.now(), limb, strikeHand: profile.strikeHand || 'main', strikeStep: strikeStepRef.current, element: profile.elemental ? profile.elemental.element : combatVisualRef.current.element };
             return { hit: true, damage, killed };
