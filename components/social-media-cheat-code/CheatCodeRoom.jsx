@@ -29,6 +29,15 @@
 // localStorage instant cache; the DB wins on login. Guests keep
 // a device-only record. An unchecked piece is honestly unchecked.
 //
+// WHERE YOU LEFT OFF (Merlin, Dec 28 2026): mode, country,
+// platform, piece, view and gatekeeper persist per account in
+// public.cheat_code_user_state via /api/cheat-code/state, so
+// loading in from any computer returns to the page and
+// settings left off. The SQL is written/staged, not run —
+// until Merlin green-lights it the route answers 503 and the
+// room keeps the place on the device and says so. An explicit
+// ?country=/?mode= deep link still wins over the saved place.
+//
 // The per-visit prompt appears on EVERY visit and is dismissed
 // by tapping it — never a blocking modal, and the dismissal is
 // NEVER saved anywhere, so it returns on the next visit.
@@ -62,6 +71,11 @@ import {
   saveLocalIntlChecks,
   sanitizeCheatCodeIntlChecks,
 } from '@/lib/social-media-cheat-code/tracking';
+import {
+  loadLocalUserState,
+  saveLocalUserState,
+  sanitizeCheatCodeUserState,
+} from '@/lib/social-media-cheat-code/user-state';
 import {
   INTERNATIONAL_COUNTRIES,
   INTERNATIONAL_TOTAL_TAGS,
@@ -193,6 +207,13 @@ export default function CheatCodeRoom() {
   const [promptDismissed, setPromptDismissed] = useState(false);
   const press = useRef(null);
   const saveTimer = useRef(null);
+  // Place-saving: nothing is written back until the saved place
+  // has been read (stateReady), so defaults can never overwrite
+  // the account record before it loads.
+  const [stateReady, setStateReady] = useState(false);
+  const [stateSyncOk, setStateSyncOk] = useState(null); // null | true | false
+  const stateSaveTimer = useRef(null);
+  const deepLinkRef = useRef(false);
 
   const isIntl = mode === 'international';
   const country = getInternationalCountry(countryIso);
@@ -248,6 +269,7 @@ export default function CheatCodeRoom() {
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
+      if (params.get('country') || params.get('mode')) deepLinkRef.current = true;
       const c = params.get('country');
       if (c && getInternationalCountry(c.toUpperCase())) {
         setCountryIso(c.toUpperCase());
@@ -268,10 +290,24 @@ export default function CheatCodeRoom() {
     return () => { alive = false; };
   }, [isIntl, countryIso]);
 
+  const applyUserState = useCallback((raw) => {
+    const state = sanitizeCheatCodeUserState(raw);
+    if (!state || deepLinkRef.current) return;
+    setMode(state.mode);
+    setCountryIso(state.countryIso);
+    setPlatformId(state.platformId);
+    setIndex(state.pieceIndex);
+    setView(state.view);
+    if (state.gatekeeperId && characters.some((c) => c.id === state.gatekeeperId)) {
+      setGatekeeperId(state.gatekeeperId);
+    }
+  }, [characters]);
+
   useEffect(() => {
     let alive = true;
     setChecks(loadLocalChecks());
     setIntlChecks(loadLocalIntlChecks());
+    applyUserState(loadLocalUserState());
     try {
       const stored = localStorage.getItem(GATEKEEPER_LS_KEY);
       const earthExt = localStorage.getItem(EARTH_EXTENSION_CHARACTER_KEY);
@@ -284,6 +320,7 @@ export default function CheatCodeRoom() {
       setSignedIn(!!token);
       if (!token) {
         setLoaded(true);
+        if (alive) setStateReady(true);
         return;
       }
       try {
@@ -302,13 +339,64 @@ export default function CheatCodeRoom() {
           saveLocalIntlChecks(dbIntl);
         }
       } catch {}
-      if (alive) setLoaded(true);
+      // The account place wins over the device cache.
+      try {
+        const res = await fetch('/api/cheat-code/state', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const body = await res.json().catch(() => null);
+        if (alive) {
+          setStateSyncOk(res.ok);
+          if (res.ok && body && body.state) {
+            applyUserState(body.state);
+            saveLocalUserState(body.state);
+          }
+        }
+      } catch {
+        if (alive) setStateSyncOk(false);
+      }
+      if (alive) {
+        setLoaded(true);
+        setStateReady(true);
+      }
     })();
     return () => {
       alive = false;
       if (saveTimer.current) clearTimeout(saveTimer.current);
     };
-  }, [characters]);
+  }, [characters, applyUserState]);
+
+  // Save the place whenever it changes: device instantly,
+  // account debounced. While International tags are still
+  // loading the piece count is unknown, so saving waits —
+  // a clamped-to-zero index must never overwrite the record.
+  useEffect(() => {
+    if (!stateReady) return undefined;
+    if (isIntl && countryTags === null) return undefined;
+    const state = {
+      mode, countryIso, platformId,
+      pieceIndex: safeIndex, view, gatekeeperId,
+    };
+    saveLocalUserState(state);
+    if (stateSaveTimer.current) clearTimeout(stateSaveTimer.current);
+    stateSaveTimer.current = setTimeout(async () => {
+      const token = await getToken();
+      if (!token) return;
+      try {
+        const res = await fetch('/api/cheat-code/state', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ state }),
+        });
+        setStateSyncOk(res.ok);
+      } catch {
+        setStateSyncOk(false);
+      }
+    }, 600);
+    return () => {
+      if (stateSaveTimer.current) clearTimeout(stateSaveTimer.current);
+    };
+  }, [stateReady, isIntl, countryTags, mode, countryIso, platformId, safeIndex, view, gatekeeperId]);
 
   const persist = useCallback((nextChecks) => {
     saveLocalChecks(nextChecks);
@@ -661,7 +749,12 @@ export default function CheatCodeRoom() {
           </div>
           {!signedIn && loaded && (
             <p className="mt-2 text-center text-xs" style={{ color: SILVER_MUTED }}>
-              Sign in to keep your checks on every device — otherwise they live on this device only.
+              Sign in to keep your checks and your place on every device — otherwise they live on this device only.
+            </p>
+          )}
+          {signedIn && loaded && stateSyncOk === false && (
+            <p className="mt-2 text-center text-xs" style={{ color: SILVER_MUTED }}>
+              Your checks sync to your account. Your place is saved on this device for now — account place-saving needs its database table switched on.
             </p>
           )}
           <p aria-live="polite" className="mt-1 min-h-[1.25rem] text-center text-xs font-bold" style={{ color: SILVER }}>{copied}</p>
