@@ -33,7 +33,9 @@ import { speederInPromptRange, speederDismountSpot } from './riding';
 import {
   gridSlots, raceGates, createRace, stepRace, aiInput, damagePod,
   collisionDamage, wallDamage, stepPodSystems, respawnPose,
-  standings, racerPlace, POD_PLAYER_SLOT,
+  standings, racerPlace, POD_PLAYER_SLOT, cutsceneState,
+  startCutsceneCamera, finishCutsceneCamera, POD_CUTSCENE_TOTAL,
+  POD_FINISH_CUTSCENE,
 } from '@/lib/pod-racing/race';
 import { graphicForPlanet, artScrimBackground, NEUTRAL_GRAPHIC } from '../../lib/star-wars/menu-graphics';
 import { lifeFor } from './operators';
@@ -479,6 +481,8 @@ export default function StarWarsPage() {
       const raceSlots = raceMission ? gridSlots(def.podRace.start) : [];
       let race = null;
       let raceHudKey = '';
+      let finishCutT = 0; // finish celebration orbit timer
+      const igniteArcs = []; // purple engine arcs, one per pod
       /* The user-run pod is the footage model exactly as built
        * (orange podracer, landmarks.js) — never tinted. AI rivals
        * are variants: own hull colour, slight scale difference. */
@@ -532,6 +536,19 @@ export default function StarWarsPage() {
           laps: def.podRace.laps || 3,
           racers,
         });
+        /* Purple arc between the engines ahead of each pod,
+         * igniting through the start cutscene (frame footage). */
+        for (const v of ordered) {
+          const pts = [];
+          for (let i = 0; i <= 12; i++) pts.push(new THREE.Vector3(-2.6 + i * (5.2 / 12), 1.5, -5.2));
+          const arc = new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints(pts),
+            new THREE.LineBasicMaterial({ color: 0xb46bff, transparent: true, opacity: 0 })
+          );
+          arc.visible = false;
+          v.group.add(arc);
+          igniteArcs.push(arc);
+        }
         showToast('Pod race — ' + racePods.length + ' pods, ' + race.laps + ' laps. On the grid…');
       };
       const podOf = (id) => racePods.find((v) => v.id === id);
@@ -690,7 +707,7 @@ export default function StarWarsPage() {
               const st = mounted.state;
               st.yaw += dragDelta;
               const me = race ? racerOf(mounted.id) : null;
-              const locked = !!(race && (race.phase === 'countdown' || (me && me.blownT > 0)));
+              const locked = !!(race && (race.phase === 'countdown' || finishCutT > 0 || (me && me.blownT > 0)));
               const sys = me
                 ? stepPodSystems(me, dt, { boost: boostRef.current, repair: repairRef.current })
                 : { scale: 1 };
@@ -758,7 +775,31 @@ export default function StarWarsPage() {
               }
             }
           }
-          if (mounted) {
+          if (mounted && race && race.phase === 'countdown' && def.podRace) {
+            /* Start cutscene: aerial grandstands -> grid sweep ->
+             * engines ignite -> behind the pod for 3-2-1-GO. */
+            const elapsed = POD_CUTSCENE_TOTAL - race.countdown;
+            const cs = cutsceneState(elapsed);
+            for (const arc of igniteArcs) {
+              arc.visible = cs.ignite > 0;
+              arc.material.opacity = cs.ignite * (0.55 + 0.45 * Math.sin(t * 31));
+              const pos = arc.geometry.attributes.position;
+              for (let i = 1; i < pos.count - 1; i++) {
+                pos.setY(i, 1.5 + Math.sin(t * 27 + i * 1.7) * 0.16 * cs.ignite);
+              }
+              pos.needsUpdate = true;
+            }
+            const st = def.podRace.start;
+            const pose = startCutsceneCamera(elapsed, st, zone.groundHeight(st.x, st.z));
+            camera.position.set(pose.x, pose.y, pose.z);
+            camera.lookAt(pose.lx, pose.ly, pose.lz);
+          } else if (mounted && finishCutT > 0) {
+            /* Finish celebration: orbit the pod, crowd-side. */
+            finishCutT = Math.max(0, finishCutT - dt);
+            const pose = finishCutsceneCamera(POD_FINISH_CUTSCENE - finishCutT, mounted.state, zone.groundHeight(mounted.state.x, mounted.state.z));
+            camera.position.set(pose.x, pose.y, pose.z);
+            camera.lookAt(pose.lx, pose.ly, pose.lz);
+          } else if (mounted) {
             const pose = chaseCameraPose(mounted.state);
             camera.position.set(pose.x, pose.y, pose.z);
             camera.lookAt(pose.lx, pose.ly, pose.lz);
@@ -831,7 +872,7 @@ export default function StarWarsPage() {
             }
             const events = stepRace(race, dt, positions);
             for (const ev of events) {
-              if (ev.type === 'go') showToast('GO!');
+              if (ev.type === 'go') { showToast('GO!'); for (const arc of igniteArcs) arc.visible = false; }
               if (ev.type === 'respawn') {
                 const pod = podOf(ev.id);
                 const r = racerOf(ev.id);
@@ -849,6 +890,7 @@ export default function StarWarsPage() {
               }
               if (ev.type === 'finish' && mounted && ev.id === mounted.id) {
                 showToast('Finished ' + ev.place + ' of ' + race.racers.length);
+                finishCutT = POD_FINISH_CUTSCENE;
                 complete();
               }
             }
@@ -860,7 +902,18 @@ export default function StarWarsPage() {
               });
               const hud = {
                 phase: race.phase,
-                countdown: Math.max(0, Math.ceil(race.countdown)),
+                banner: race.phase === 'countdown'
+                  ? cutsceneState(POD_CUTSCENE_TOTAL - race.countdown).banner : '',
+                countdown: race.phase === 'countdown'
+                  ? cutsceneState(POD_CUTSCENE_TOTAL - race.countdown).number : 0,
+                time: Math.floor(race.time),
+                speed: mounted ? Math.round(Math.abs(mounted.state.speed) * 3.6) : 0,
+                finishCut: finishCutT > 0,
+                dots: race.racers.map((r) => {
+                  const pod = podOf(r.id);
+                  return pod ? { x: Math.round(pod.state.x), z: Math.round(pod.state.z), you: !r.ai } : null;
+                }).filter(Boolean),
+                gates: race.gates.map((g) => ({ x: Math.round(g.x), z: Math.round(g.z) })),
                 place: racerPlace(race, me.id),
                 count: race.racers.length,
                 lap: Math.min(me.lap, race.laps),
@@ -1222,7 +1275,7 @@ export default function StarWarsPage() {
                 fontSize: 12, letterSpacing: 1, minWidth: 132, pointerEvents: 'none',
               }}>
                 <div style={{ fontWeight: 700, fontSize: 15 }}>
-                  {raceHud.place}/{raceHud.count} · Lap {raceHud.lap}/{raceHud.laps}
+                  {raceHud.place}/{raceHud.count} · Lap {raceHud.lap}/{raceHud.laps} · {Math.floor(raceHud.time / 60)}:{String(raceHud.time % 60).padStart(2, '0')} · {raceHud.speed} km/h
                 </div>
                 <div style={{ marginTop: 6 }}>Damage {raceHud.damage}</div>
                 <div style={{ height: 6, background: 'rgba(255,255,255,0.15)', borderRadius: 3 }}>
@@ -1238,8 +1291,32 @@ export default function StarWarsPage() {
                   ))}
                 </div>
                 {raceHud.blown && <div style={{ marginTop: 6, color: '#ff6666' }}>Pod blown — respawning…</div>}
+                <div style={{ position: 'relative', marginTop: 8, width: 110, height: 84, background: 'rgba(20,26,44,0.7)', borderRadius: 8 }}>
+                  {raceHud.gates.map((g, i) => (
+                    <div key={'g' + i} style={{ position: 'absolute', width: 5, height: 5, borderRadius: '50%', background: '#ffe81f', left: 52 + g.x * 0.55, top: 40 + g.z * 0.4 }} />
+                  ))}
+                  {raceHud.dots.map((d, i) => (
+                    <div key={'d' + i} style={{ position: 'absolute', width: d.you ? 8 : 6, height: d.you ? 8 : 6, borderRadius: '50%', background: d.you ? '#ff9a3a' : '#c9d6ee', border: d.you ? '1px solid #fff' : 'none', left: 51 + d.x * 0.55, top: 39 + d.z * 0.4 }} />
+                  ))}
+                </div>
               </div>
-              {raceHud.phase === 'countdown' && (
+              {raceHud.banner && (
+                <div style={{
+                  position: 'absolute', left: '50%', top: '16%',
+                  transform: 'translateX(-50%)', fontSize: 22, fontWeight: 800,
+                  color: '#ffe9b0', textShadow: '0 2px 18px rgba(0,0,0,0.8)',
+                  letterSpacing: 2, pointerEvents: 'none', whiteSpace: 'nowrap',
+                }}>{raceHud.banner}</div>
+              )}
+              {raceHud.finishCut && (
+                <div style={{
+                  position: 'absolute', left: '50%', top: '16%',
+                  transform: 'translateX(-50%)', fontSize: 26, fontWeight: 800,
+                  color: '#ffe81f', textShadow: '0 2px 18px rgba(0,0,0,0.8)',
+                  letterSpacing: 2, pointerEvents: 'none', whiteSpace: 'nowrap',
+                }}>🏁 Finished {raceHud.place} of {raceHud.count}!</div>
+              )}
+              {raceHud.phase === 'countdown' && raceHud.countdown > 0 && (
                 <div style={{
                   position: 'absolute', left: '50%', top: '38%',
                   transform: 'translate(-50%,-50%)', fontSize: 84, fontWeight: 800,

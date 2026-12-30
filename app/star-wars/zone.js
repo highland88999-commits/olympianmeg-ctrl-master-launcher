@@ -1224,6 +1224,25 @@ export function buildZone(THREE, planetDef, T, opts) {
       pad.position.set(slot.lat, 0.05, slot.back);
       line.add(pad);
     }
+    /* Grandstand rows flanking the start straight (Merlin Dec 29
+     * frame footage: aerial start straight, rows of stands) —
+     * stepped benches with crowd dots, both sides of the grid. */
+    const standMat = new R.MeshStandardMaterial({ color: 0x8a6a4a, roughness: 0.9 });
+    const crowdMats = [0xc22e2e, 0x2e6fd1, 0xe8dcc0, 0x2e9e5b, 0xd96c27]
+      .map((c) => new R.MeshBasicMaterial({ color: c }));
+    for (const side of [-1, 1]) {
+      for (let row = 0; row < 5; row++) {
+        const bench = new R.Mesh(new R.BoxGeometry(46, 0.9, 1.6), standMat);
+        bench.position.set(side * (13 + row * 1.7), 0.6 + row * 0.95, 10);
+        line.add(bench);
+        for (let i = 0; i < 30; i++) {
+          if ((i * 7 + row * 3 + (side > 0 ? 1 : 0)) % 5 === 0) continue;
+          const fan = new R.Mesh(new R.SphereGeometry(0.32, 6, 5), crowdMats[(i + row) % crowdMats.length]);
+          fan.position.set(side * (13 + row * 1.7), 1.35 + row * 0.95, -11 + i * 1.45);
+          line.add(fan);
+        }
+      }
+    }
     group.add(line);
   }
 
