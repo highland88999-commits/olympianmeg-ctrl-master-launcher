@@ -21,7 +21,7 @@ import {
 import { createWalker, stepWalker, applyLook, walkerCamera } from '@/lib/world/walk-controls';
 import { createKeyInput, attachDragLook } from '@/lib/world/walk-input';
 import ControlsCore from '@/components/world/ControlsCore'; // universal controls (Dec 21 2026): old joystick deleted
-import OrbButton from '@/components/world/OrbButton';
+import OrbButton, { OrbLabel } from '@/components/world/OrbButton';
 import BackpackHud from '@/components/backpack/BackpackHud';
 import {
   mountVehicle, dismountPoint, parkVehicle, stepVehicle,
@@ -1146,8 +1146,10 @@ export default function StarWarsPage() {
         <div style={styles.hud}>
           <div style={styles.zoneTop}>
             <div style={styles.zoneName}>{def.name}</div>
-            <OrbButton accent="#ffe81f" onClick={() => { setIntro(false); setMode('map'); }} ariaLabel="Map">
-              <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🗺</span>
+            <OrbButton accent="#ffe81f" onPointerDown={(e) => { e.preventDefault(); setIntro(false); setMode('map'); }} ariaLabel="Map"
+              style={{ pointerEvents: 'auto' }}>
+              <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>🗺</span>
+              <OrbLabel>MAP</OrbLabel>
             </OrbButton>
             <BackpackHud realm="star-wars" realmLabel="Star Wars" docked
               displayNote="The saber stays — lightsaber encounters keep their own blades. The pack rides along." />
@@ -1181,22 +1183,30 @@ export default function StarWarsPage() {
             <ControlsCore world="star-wars" onMove={onJoy} size={120} />
           </div>
 
-          {/* rideable vehicles: walk-up prompt + exit control — plain
-              circle orbs now, each in its own spot, never overlapping. */}
+          {/* rideable vehicles: walk-up MOUNT prompt + EXIT control — plain
+              circle orbs, each in its own spot, never overlapping.
+              The zone HUD is pointerEvents:'none', so every orb here
+              MUST re-enable pointerEvents:'auto' or taps pass through
+              to the canvas and the button reads dead (Merlin Dec 29:
+              mount button not working). Plain word labels on each:
+              MOUNT / EXIT / SUMMON (bottom-right up-arrow is SUMMON,
+              not JUMP — this page wires no jump orb). */}
           {ridePrompt && !mountedId && !intro && (
             <OrbButton accent="#ffe81f"
-              onClick={() => { if (vehicleApiRef.current) vehicleApiRef.current.mount(ridePrompt); }}
-              ariaLabel="Tap to ride"
-              style={{ position: 'absolute', left: '50%', bottom: 'calc(' + BOTTOM_CLEAR + ' + 132px)', transform: 'translateX(-50%)' }}>
-              <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🛸</span>
+              onPointerDown={(e) => { e.preventDefault(); if (vehicleApiRef.current) vehicleApiRef.current.mount(ridePrompt); }}
+              ariaLabel="Mount vehicle"
+              style={{ position: 'absolute', left: '50%', bottom: 'calc(' + BOTTOM_CLEAR + ' + 132px)', transform: 'translateX(-50%)', pointerEvents: 'auto', zIndex: 60 }}>
+              <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>🛸</span>
+              <OrbLabel>MOUNT</OrbLabel>
             </OrbButton>
           )}
           {mountedId && (
             <OrbButton accent="#ffe81f"
-              onClick={() => { if (vehicleApiRef.current) vehicleApiRef.current.dismount(); }}
-              ariaLabel="Exit vehicle"
-              style={{ position: 'absolute', right: 20, bottom: BOTTOM_CLEAR }}>
-              <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⬇</span>
+              onPointerDown={(e) => { e.preventDefault(); if (vehicleApiRef.current) vehicleApiRef.current.dismount(); }}
+              ariaLabel="Dismount vehicle"
+              style={{ position: 'absolute', right: 20, bottom: BOTTOM_CLEAR, pointerEvents: 'auto', zIndex: 60 }}>
+              <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>⬇</span>
+              <OrbLabel>EXIT</OrbLabel>
             </OrbButton>
           )}
 
@@ -1277,9 +1287,11 @@ export default function StarWarsPage() {
               (the two never show together). */}
           {!mountedId && !intro && !showVehicleMenu && (
             <OrbButton fn="summon" accent="#ffe81f"
-              onClick={() => setShowVehicleMenu(true)}
+              onPointerDown={(e) => { e.preventDefault(); setShowVehicleMenu(true); }}
               ariaLabel="Summon a vehicle"
-              style={{ position: 'absolute', right: 20, bottom: BOTTOM_CLEAR }} />
+              style={{ position: 'absolute', right: 20, bottom: BOTTOM_CLEAR, pointerEvents: 'auto', zIndex: 60 }}>
+              <OrbLabel>SUMMON</OrbLabel>
+            </OrbButton>
           )}
           {showVehicleMenu && !mountedId && (
             <VehicleSelectMenu
@@ -1298,7 +1310,7 @@ export default function StarWarsPage() {
               <div style={styles.lifeName}>{lifeCard.name}</div>
               <div style={styles.lifeMeta}>{lifeCard.kind}{lifeCard.planet ? ` · ${lifeCard.planet}` : ''}</div>
               {lifeCard.line && <div style={styles.lifeLine}>{lifeCard.line}</div>}
-              <OrbButton accent="#ffe81f" size={48} onClick={() => setLifeCard(null)} ariaLabel="Close" style={{ position: 'absolute', top: 10, right: 10 }}>
+              <OrbButton accent="#ffe81f" size={48} onClick={() => setLifeCard(null)} ariaLabel="Close" style={{ position: 'absolute', top: 10, right: 10, pointerEvents: 'auto' }}>
                 <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>✕</span>
               </OrbButton>
             </div>
