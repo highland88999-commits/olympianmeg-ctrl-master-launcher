@@ -160,6 +160,14 @@ export const PLANETS = {
       path: [[52, 128], [25, 55], [-20, 75], [-50, 40], [20, 35], [-14, -36],
         [-64, -78], [-118, -64], [-146, -6], [-128, 52], [-84, 44]],
     },
+    /* POD RACE (Merlin Dec 29, 2026): start/finish line at Canyon
+     * Gate, facing Canyon Spine; 5 pods, 3 laps. The race law is
+     * lib/pod-racing/race.js; zone.js draws the start line. */
+    podRace: {
+      missionId: 'tatooine-beat',
+      start: { x: 25, z: 55, yaw: 1.99 },
+      laps: 3,
+    },
     scatter: [
       { kind: 'rock', count: 150, minR: 18, maxR: 460, size: [0.8, 3.4] },
       { kind: 'rock', count: 40, minR: 120, maxR: 460, size: [2, 5] },
@@ -173,18 +181,20 @@ export const PLANETS = {
       { type: 'moisture-farm', x: 45, z: 20, s: 1, model: 'homestead' },
       { type: 'cantina', x: 10, z: -28, s: 1, ry: 0.8, model: 'cantina' },
       { type: 'podrace-arch', x: -50, z: 30, s: 1.4, ry: 0.9 },
-      /* THE POD GRID — staged ON the canyon floor at Canyon Gate, the
-       * first thing a racer sees. (They used to be parked behind Mos
-       * Eisley, 135 m off the course and out of the race entirely —
-       * the pods never loaded into the podrace. Fixed 2026-10-23.)
-       * A third pod waits at the mesa-circuit finish. */
-      { type: 'podracer', x: 31, z: 64, s: 1.2, ry: -0.55, vehicle: 'podracer', vid: 'pod-grid-a' },
-      { type: 'podracer', x: 13, z: 70, s: 1.2, ry: -0.55, vehicle: 'podracer', vid: 'pod-grid-b' },
-      /* The winner's pod is rideable too (all-worlds QA, 2026-10-23):
-       * the QA round left it dressing while its two grid siblings
-       * drove, which read as a bug from the saddle. Same type, same
-       * law — a champion's machine you can actually take out. */
-      { type: 'podracer', x: -92, z: 58, s: 1.2, ry: 2.4, vehicle: 'podracer', vid: 'pod-winner' },
+      /* THE POD GRID — Merlin Dec 29, 2026: "the race should be
+       * 5 pods shrunken to size, add a start line". Five pods on
+       * the starting grid behind the Canyon Gate start line,
+       * shrunken to size (s 0.6, was 1.2 — one pod filled the
+       * whole screen in his footage), all facing down the course
+       * toward Canyon Spine (ry 1.99; the old -0.55 faced away).
+       * Slot positions are lib/pod-racing/race.js gridSlots() for
+       * start {25, 55, yaw 1.99}; the player takes the middle
+       * slot, four AI rivals fill the rest when the race starts. */
+      { type: 'podracer', x: 31.9, z: 55.9, s: 0.6, ry: 1.99, vehicle: 'podracer', vid: 'pod-grid-1' },
+      { type: 'podracer', x: 29, z: 49.3, s: 0.6, ry: 1.99, vehicle: 'podracer', vid: 'pod-grid-2' },
+      { type: 'podracer', x: 36.4, z: 49.9, s: 0.6, ry: 1.99, vehicle: 'podracer', vid: 'pod-grid-3' },
+      { type: 'podracer', x: 43.8, z: 50.6, s: 0.6, ry: 1.99, vehicle: 'podracer', vid: 'pod-grid-4' },
+      { type: 'podracer', x: 40.9, z: 44, s: 0.6, ry: 1.99, vehicle: 'podracer', vid: 'pod-grid-5' },
       { type: 'landspeeder', x: 60, z: 26, s: 1, ry: -0.7, model: 'landspeeder', vehicle: 'landspeeder', vid: 'landspeeder' },
       /* THE CRASH SITE (Nov 15, 2026 rework — Merlin: "the rover with
        * a chunk of god knows what under it?"). The old 'rover' seat
@@ -195,7 +205,7 @@ export const PLANETS = {
        * that file. In its place, a deliberate crash site at the same
        * vehicle-area spot: a downed starship hull settled into the
        * dunes, half-buried, debris scattered — no ride, no pedestal.
-       * The landspeeder + three pods stay rideable. */
+       * The landspeeder + five grid pods stay rideable. */
       { type: 'crashed-ship', x: 76, z: 40, s: 1, ry: 0.6 },
     ],
     ambient: [
@@ -222,8 +232,8 @@ export const PLANETS = {
       {
         id: 'tatooine-beat',
         title: 'Beggar\u2019s Canyon Run',
-        text: 'Anakin\u2019s old podrace circuit is still marked through the canyon — and it has grown. The pods are staged on the grid at Canyon Gate. Run the canyon, then the full mesa circuit extension.',
-        objective: 'Run the expanded Beggar\u2019s Canyon podrace circuit',
+        text: 'Anakin\u2019s old podrace circuit is still marked through the canyon — and it has grown. Five pods wait on the grid at Canyon Gate. Mount yours: countdown, three laps against four rivals. Boost cooks your engines, repair sacrifices speed, and a pod that takes too much damage blows up and respawns at the last gate.',
+        objective: 'Pod race: 3 laps, 5 pods — finish first',
         difficulty: 2,
         par: 210,
         checkpoints: [

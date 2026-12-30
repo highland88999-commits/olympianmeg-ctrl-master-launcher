@@ -50,10 +50,10 @@ describe('star-wars pods', () => {
       for (const c of built.colliders) assert.ok(c.r > 0);
     });
   });
-  it('Tatooine carries three podracers (two grid pods + the winner pod)', () => {
+  it('Tatooine carries five grid podracers, shrunken to size (Merlin Dec 29)', () => {
     const pods = PLANETS.tatooine.landmarks.filter((l) => l.type === 'podracer');
-    // the winner's pod joined the two grid pods in the Oct 23
-    // all-worlds pass; builders.test pins "three pods staged"
-    assert.equal(pods.length, 3);
+    assert.equal(pods.length, 5);
+    for (const pod of pods) assert.equal(pod.s, 0.6);
+    assert.ok(PLANETS.tatooine.podRace, 'pod race start line defined');
   });
 });

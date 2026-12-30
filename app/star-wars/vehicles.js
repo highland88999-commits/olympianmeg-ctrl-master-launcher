@@ -146,7 +146,10 @@ export function stepVehicle(state, input = {}, dt = 0.016, world = {}) {
 
   // Throttle: ease toward the target speed; brake harder when the
   // input fights the current motion (or asks for a stop from speed).
-  const target = fwdIn * def.cruise;
+  /* Pod-race systems (boost / repair / hurt cap) scale cruise
+   * through input.speedScale; absent, the drive is unchanged. */
+  const scale = input.speedScale == null ? 1 : clamp(input.speedScale, 0.1, 1.8);
+  const target = fwdIn * def.cruise * scale;
   const dv = target - state.speed;
   const fighting = (state.speed !== 0 && Math.sign(dv) !== Math.sign(state.speed))
     || (target === 0 && state.speed !== 0);

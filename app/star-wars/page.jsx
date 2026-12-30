@@ -30,6 +30,11 @@ import {
 import VehicleSelectMenu from '@/components/world/VehicleSelectMenu';
 import { starWarsVehicleOptions, summonSpawnPose } from '@/lib/world/vehicle-select';
 import { speederInPromptRange, speederDismountSpot } from './riding';
+import {
+  gridSlots, raceGates, createRace, stepRace, aiInput, damagePod,
+  collisionDamage, wallDamage, stepPodSystems, respawnPose,
+  standings, racerPlace, POD_PLAYER_SLOT,
+} from '@/lib/pod-racing/race';
 import { graphicForPlanet, artScrimBackground, NEUTRAL_GRAPHIC } from '../../lib/star-wars/menu-graphics';
 import { lifeFor } from './operators';
 import { isFxEnabled } from '@/lib/fx';
@@ -148,6 +153,13 @@ export default function StarWarsPage() {
   const [zoneVehicles, setZoneVehicles] = useState([]);
   const [lifeCard, setLifeCard] = useState(null); // tapped life: { name, line, kind, planet }
   const [roamCard, setRoamCard] = useState(true); // free-roam banner: full card -> chip
+  /* POD RACE HUD (Merlin Dec 29, 2026): place/lap/damage/heat +
+   * standings, fed by the zone effect; boost/repair orbs write refs
+   * the drive step reads. */
+  const [raceHud, setRaceHud] = useState(null);
+  const [repairOn, setRepairOn] = useState(false);
+  const boostRef = useRef(false);
+  const repairRef = useRef(false);
 
   // Sounds (Dec 4, 2026): real recordings through the shared engine.
   // The engine is created once per page lifetime; the zone effect
@@ -371,7 +383,7 @@ export default function StarWarsPage() {
       const zone = buildZone(THREE, def, T, roam ? { freeRoam: true } : { mission });
       scene.add(zone.group);
       // The parked roster, for the vehicle selection menu (one
-      // landspeeder + three podracers, each with its own vid).
+      // landspeeder + five grid podracers, each with its own vid).
       setZoneVehicles((zone.vehicles || []).map((v) => ({ id: v.id, type: v.type })));
       if (def.sky) scene.background = new THREE.Color(def.sky);
       if (def.fog) scene.fog = new THREE.FogExp2(new THREE.Color(def.fog), def.fogDensity || 0.015);
@@ -453,6 +465,77 @@ export default function StarWarsPage() {
        * parked vehicles stay solid to the walker. */
       let mounted = null;
       const vehIgnore = new Set();
+
+      /* POD RACE (Merlin Dec 29, 2026): mounting a grid pod in the
+       * Beggar's Canyon mission starts the race — five pods on the
+       * grid behind the start line, countdown, four AI rivals,
+       * laps through the mission gates, damage/heat/boost/repair,
+       * blow up and respawn at the last gate. Law:
+       * lib/pod-racing/race.js. */
+      const raceMission = !!(def.podRace && mission && mission.id === def.podRace.missionId);
+      const racePods = raceMission
+        ? (zone.vehicles || []).filter((v) => v.type === 'podracer')
+        : [];
+      const raceSlots = raceMission ? gridSlots(def.podRace.start) : [];
+      let race = null;
+      let raceHudKey = '';
+      /* The user-run pod is the footage model exactly as built
+       * (orange podracer, landmarks.js) — never tinted. AI rivals
+       * are variants: own hull colour, slight scale difference. */
+      const AI_RIVALS = [
+        { name: 'Sebulba', skill: 0.99, color: 0x7a3fd1, scale: 0.63 },
+        { name: 'Gasgano', skill: 0.96, color: 0x2e9e5b, scale: 0.58 },
+        { name: 'Mawhonic', skill: 0.94, color: 0xc22e2e, scale: 0.61 },
+        { name: 'Dud Bolt', skill: 0.92, color: 0x2e6fd1, scale: 0.59 },
+      ];
+      const tintPod = (pod, color) => {
+        pod.group.traverse((o) => {
+          if (!o.isMesh || !o.material || !o.material.color) return;
+          if (o.userData.origColor == null) {
+            o.material = o.material.clone();
+            o.userData.origColor = o.material.color.getHex();
+          }
+          /* Only the orange hull panels take the variant colour;
+           * silver engines, dark canopy, energy beam stay. */
+          if (o.userData.origColor === 0xd96c27) {
+            o.material.color.setHex(color == null ? o.userData.origColor : color);
+          }
+        });
+      };
+      const startRace = (playerPod) => {
+        if (race || racePods.length < 2) return;
+        const aiPods = racePods.filter((v) => v !== playerPod);
+        const ordered = [];
+        let ai = 0;
+        for (let slot = 0; slot < racePods.length; slot++) {
+          ordered.push(slot === POD_PLAYER_SLOT ? playerPod : aiPods[ai++]);
+        }
+        const racers = ordered.map((v, slot) => {
+          const pose = raceSlots[slot];
+          v.state.x = pose.x; v.state.z = pose.z; v.state.yaw = pose.yaw;
+          v.state.speed = 0;
+          v.state.y = zone.groundHeight(pose.x, pose.z) + 0.55;
+          v.state.mode = 'mounted';
+          v.group.visible = true;
+          const rival = slot === POD_PLAYER_SLOT ? null : AI_RIVALS[slot < POD_PLAYER_SLOT ? slot : slot - 1];
+          tintPod(v, rival ? rival.color : null);
+          v.group.scale.setScalar(rival ? rival.scale : 0.6);
+          return {
+            id: v.id,
+            name: rival ? rival.name : 'You',
+            ai: !!rival,
+            skill: rival ? rival.skill : 1,
+          };
+        });
+        race = createRace({
+          gates: raceGates(mission),
+          laps: def.podRace.laps || 3,
+          racers,
+        });
+        showToast('Pod race — ' + racePods.length + ' pods, ' + race.laps + ' laps. On the grid…');
+      };
+      const podOf = (id) => racePods.find((v) => v.id === id);
+      const racerOf = (id) => (race ? race.racers.find((r) => r.id === id) : null);
       let lastYaw = spawn.yaw || 0;
       vehicleApiRef.current = {
         mount(id) {
@@ -465,6 +548,7 @@ export default function StarWarsPage() {
           walker.yaw = v.state.yaw;
           lastYaw = walker.yaw;
           setMountedId(id);
+          if (raceMission && v.type === 'podracer') startRace(v);
           ridePromptRef.current = null;
           setRidePrompt(null);
           playSfx('starwars-mount', { x: v.state.x, z: v.state.z }, { x: walker.pos.x, y: 1.6, z: walker.pos.z, yaw: walker.yaw });
@@ -605,15 +689,36 @@ export default function StarWarsPage() {
             if (mounted) {
               const st = mounted.state;
               st.yaw += dragDelta;
+              const me = race ? racerOf(mounted.id) : null;
+              const locked = !!(race && (race.phase === 'countdown' || (me && me.blownT > 0)));
+              const sys = me
+                ? stepPodSystems(me, dt, { boost: boostRef.current, repair: repairRef.current })
+                : { scale: 1 };
+              if (me && me.damage >= 100 && me.blownT > 0 && mounted.group.visible) {
+                mounted.group.visible = false;
+                showToast('Your pod blew up — respawning at the last gate');
+              }
+              const px = st.x, pz = st.z, pSpeed = Math.abs(st.speed);
               stepVehicle(st, {
-                fwd: keys.state.fwd + joyRef.current.y,
+                fwd: locked ? 0 : keys.state.fwd + joyRef.current.y,
                 turn: keys.state.strafe + joyRef.current.x,
+                speedScale: sys.scale,
               }, dt, {
                 groundHeight: zone.groundHeight,
                 colliders: zone.colliders,
                 bounds: zone.bounds,
                 ignore: vehIgnore,
               });
+              if (me && !locked && pSpeed > 6) {
+                const moved = Math.hypot(st.x - px, st.z - pz);
+                const deficit = pSpeed * dt - moved;
+                const dmg = wallDamage(pSpeed, deficit);
+                if (dmg > 0 && damagePod(race, me.id, dmg) === 'blown') {
+                  mounted.group.visible = false;
+                  st.speed = 0;
+                  showToast('Your pod blew up — respawning at the last gate');
+                }
+              }
               /* Rider, mission gates and saber proximity all read
                * the VEHICLE's position while mounted — the podrace
                * runs on the pod. */
@@ -662,7 +767,115 @@ export default function StarWarsPage() {
             camera.position.set(cam.x, cam.y, cam.z);
             camera.rotation.set(walker.pitch, walker.yaw, 0);
           }
-          checkBeat(walker.pos.x, walker.pos.z);
+          if (race) {
+            /* AI rivals drive the same vehicle law the player does. */
+            if (race.phase === 'racing') {
+              for (const r of race.racers) {
+                if (!r.ai || r.finished) continue;
+                const pod = podOf(r.id);
+                if (!pod) continue;
+                if (r.blownT > 0) { pod.group.visible = false; pod.state.speed = 0; continue; }
+                const input = aiInput(race, r, pod.state);
+                const sys = stepPodSystems(r, dt, input);
+                const ax = pod.state.x, az = pod.state.z, aSpeed = Math.abs(pod.state.speed);
+                stepVehicle(pod.state, {
+                  fwd: input.fwd, turn: input.turn, speedScale: sys.scale,
+                }, dt, {
+                  groundHeight: zone.groundHeight,
+                  colliders: zone.colliders,
+                  bounds: zone.bounds,
+                  ignore: new Set(pod.colliders),
+                });
+                if (aSpeed > 6) {
+                  const deficit = aSpeed * dt - Math.hypot(pod.state.x - ax, pod.state.z - az);
+                  if (damagePod(race, r.id, wallDamage(aSpeed, deficit)) === 'blown') {
+                    pod.group.visible = false;
+                    pod.state.speed = 0;
+                    showToast(r.name + "'s pod blew up");
+                  }
+                }
+              }
+              /* Pod-on-pod: closing speed is damage points, both ways,
+               * and the pods shove apart — no passing through. */
+              for (let i = 0; i < race.racers.length; i++) {
+                for (let j = i + 1; j < race.racers.length; j++) {
+                  const ra = race.racers[i], rb = race.racers[j];
+                  if (ra.blownT > 0 || rb.blownT > 0 || ra.finished || rb.finished) continue;
+                  const pa = podOf(ra.id), pb = podOf(rb.id);
+                  if (!pa || !pb) continue;
+                  const dx = pb.state.x - pa.state.x, dz = pb.state.z - pa.state.z;
+                  const d = Math.hypot(dx, dz);
+                  if (d < 4.2 && d > 1e-4) {
+                    const fa = { x: -Math.sin(pa.state.yaw), z: -Math.cos(pa.state.yaw) };
+                    const fb = { x: -Math.sin(pb.state.yaw), z: -Math.cos(pb.state.yaw) };
+                    const closing = Math.abs(
+                      (fa.x * pa.state.speed - fb.x * pb.state.speed) * (dx / d)
+                      + (fa.z * pa.state.speed - fb.z * pb.state.speed) * (dz / d)
+                    );
+                    const dmg = collisionDamage(closing);
+                    if (dmg > 0) {
+                      if (damagePod(race, ra.id, dmg) === 'blown') { pa.group.visible = false; pa.state.speed = 0; }
+                      if (damagePod(race, rb.id, dmg) === 'blown') { pb.group.visible = false; pb.state.speed = 0; }
+                    }
+                    const push = (4.2 - d) / 2;
+                    pa.state.x -= (dx / d) * push; pa.state.z -= (dz / d) * push;
+                    pb.state.x += (dx / d) * push; pb.state.z += (dz / d) * push;
+                  }
+                }
+              }
+            }
+            const positions = {};
+            for (const r of race.racers) {
+              const pod = podOf(r.id);
+              if (pod) positions[r.id] = { x: pod.state.x, z: pod.state.z };
+            }
+            const events = stepRace(race, dt, positions);
+            for (const ev of events) {
+              if (ev.type === 'go') showToast('GO!');
+              if (ev.type === 'respawn') {
+                const pod = podOf(ev.id);
+                const r = racerOf(ev.id);
+                if (pod && r) {
+                  const pose = respawnPose(race, r, raceSlots);
+                  pod.state.x = pose.x; pod.state.z = pose.z; pod.state.yaw = pose.yaw;
+                  pod.state.speed = 0;
+                  pod.state.y = zone.groundHeight(pose.x, pose.z) + 0.55;
+                  pod.group.visible = true;
+                  if (!r.ai) { walker.pos.x = pose.x; walker.pos.z = pose.z; }
+                }
+              }
+              if (ev.type === 'lap' && mounted && ev.id === mounted.id) {
+                showToast('Lap ' + ev.lap + ' of ' + race.laps);
+              }
+              if (ev.type === 'finish' && mounted && ev.id === mounted.id) {
+                showToast('Finished ' + ev.place + ' of ' + race.racers.length);
+                complete();
+              }
+            }
+            const me = mounted ? racerOf(mounted.id) : null;
+            if (me) {
+              setBeatState({
+                reached: (me.lap - 1) * race.gates.length + me.gate,
+                total: race.laps * race.gates.length,
+              });
+              const hud = {
+                phase: race.phase,
+                countdown: Math.max(0, Math.ceil(race.countdown)),
+                place: racerPlace(race, me.id),
+                count: race.racers.length,
+                lap: Math.min(me.lap, race.laps),
+                laps: race.laps,
+                damage: Math.round(me.damage),
+                heat: Math.round(me.heat),
+                blown: me.blownT > 0,
+                board: standings(race).map((r) => r.name + (r.finished ? ' ✓' : '')),
+              };
+              const key = JSON.stringify(hud);
+              if (key !== raceHudKey) { raceHudKey = key; setRaceHud(hud); }
+            }
+          } else {
+            checkBeat(walker.pos.x, walker.pos.z);
+          }
         } else if (isFly) {
           if (!introRef.current) {
             const jr = joyRef.current;
@@ -731,6 +944,10 @@ export default function StarWarsPage() {
       setRidePrompt(null);
       setMountedId(null);
       setZoneVehicles([]);
+      setRaceHud(null);
+      boostRef.current = false;
+      repairRef.current = false;
+      setRepairOn(false);
       setShowVehicleMenu(false);
       setLifeCard(null);
     };
@@ -981,6 +1198,73 @@ export default function StarWarsPage() {
               style={{ position: 'absolute', right: 20, bottom: BOTTOM_CLEAR }}>
               <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>⬇</span>
             </OrbButton>
+          )}
+
+          {/* POD RACE HUD (Merlin Dec 29, 2026): place, lap, damage
+              and heat bars, standings; BOOST (hold) and REPAIR
+              (toggle) plain circle orbs clear of the exit orb. */}
+          {raceHud && mountedId && (
+            <>
+              <div style={{
+                position: 'absolute', left: 16, top: 'calc(' + BANNER_CLEAR + ' + 170px)',
+                background: 'rgba(5,5,12,0.62)', border: '1px solid rgba(255,232,31,0.4)',
+                borderRadius: 12, padding: '10px 12px', color: '#ffe9b0',
+                fontSize: 12, letterSpacing: 1, minWidth: 132, pointerEvents: 'none',
+              }}>
+                <div style={{ fontWeight: 700, fontSize: 15 }}>
+                  {raceHud.place}/{raceHud.count} · Lap {raceHud.lap}/{raceHud.laps}
+                </div>
+                <div style={{ marginTop: 6 }}>Damage {raceHud.damage}</div>
+                <div style={{ height: 6, background: 'rgba(255,255,255,0.15)', borderRadius: 3 }}>
+                  <div style={{ height: 6, borderRadius: 3, width: raceHud.damage + '%', background: raceHud.damage > 70 ? '#ff4444' : '#ff9a3a' }} />
+                </div>
+                <div style={{ marginTop: 6 }}>Heat {raceHud.heat}</div>
+                <div style={{ height: 6, background: 'rgba(255,255,255,0.15)', borderRadius: 3 }}>
+                  <div style={{ height: 6, borderRadius: 3, width: raceHud.heat + '%', background: raceHud.heat > 80 ? '#ff4444' : '#ffe81f' }} />
+                </div>
+                <div style={{ marginTop: 8, lineHeight: 1.5, color: '#c9d6ee' }}>
+                  {raceHud.board.map((n, i) => (
+                    <div key={n + i}>{i + 1}. {n}</div>
+                  ))}
+                </div>
+                {raceHud.blown && <div style={{ marginTop: 6, color: '#ff6666' }}>Pod blown — respawning…</div>}
+              </div>
+              {raceHud.phase === 'countdown' && (
+                <div style={{
+                  position: 'absolute', left: '50%', top: '38%',
+                  transform: 'translate(-50%,-50%)', fontSize: 84, fontWeight: 800,
+                  color: '#ffe81f', textShadow: '0 0 30px rgba(255,232,31,0.6)',
+                  pointerEvents: 'none',
+                }}>{raceHud.countdown}</div>
+              )}
+              <button
+                aria-label="Boost (hold)"
+                onPointerDown={(e) => { e.preventDefault(); boostRef.current = true; }}
+                onPointerUp={() => { boostRef.current = false; }}
+                onPointerLeave={() => { boostRef.current = false; }}
+                onPointerCancel={() => { boostRef.current = false; }}
+                style={{
+                  position: 'absolute', right: 20, bottom: 'calc(' + BOTTOM_CLEAR + ' + 152px)',
+                  width: 56, height: 56, borderRadius: '50%', pointerEvents: 'auto',
+                  background: 'rgba(10,10,20,0.72)', color: '#ffe81f',
+                  border: '2px solid rgba(255,232,31,0.8)', fontSize: 10,
+                  fontWeight: 700, letterSpacing: 1, touchAction: 'none',
+                }}>BOOST</button>
+              <button
+                aria-label="Repair (toggle, sacrifices speed)"
+                onClick={() => {
+                  repairRef.current = !repairRef.current;
+                  setRepairOn(repairRef.current);
+                }}
+                style={{
+                  position: 'absolute', right: 20, bottom: 'calc(' + BOTTOM_CLEAR + ' + 76px)',
+                  width: 56, height: 56, borderRadius: '50%', pointerEvents: 'auto',
+                  background: repairOn ? 'rgba(255,232,31,0.85)' : 'rgba(10,10,20,0.72)',
+                  color: repairOn ? '#0a0a12' : '#ffe81f',
+                  border: '2px solid rgba(255,232,31,0.8)', fontSize: 9,
+                  fontWeight: 700, letterSpacing: 1, touchAction: 'none',
+                }}>REPAIR</button>
+            </>
           )}
 
           {/* VEHICLE SELECTION MENU (Merlin, Nov 16 ~03:49 —

@@ -1178,6 +1178,55 @@ export function buildZone(THREE, planetDef, T, opts) {
     target = { x: tg.x, z: tg.z, r: tg.r || 6, label: tg.label || '', pillar: pillar, zone: targetZone };
   }
 
+  /* ---------- POD RACE start line (Merlin Dec 29, 2026) ----------
+   * A checkered strip across the course at the start/finish,
+   * gold posts either side, grid slot pads behind it. Drawn in
+   * every mode so the grid reads as a grid in free roam too. */
+  if (kind === 'walk' && def.podRace && def.podRace.start) {
+    const st = def.podRace.start;
+    const gy = heightAt(st.x, st.z);
+    const line = new R.Group();
+    line.position.set(st.x, gy + 0.35, st.z);
+    line.rotation.y = st.yaw;
+    const black = new R.MeshBasicMaterial({ color: 0x11131a });
+    const white = new R.MeshBasicMaterial({ color: 0xf4f1e6 });
+    for (let i = 0; i < 14; i++) {
+      for (let j = 0; j < 2; j++) {
+        const sq = new R.Mesh(
+          new R.BoxGeometry(1, 0.08, 1),
+          (i + j) % 2 ? black : white
+        );
+        sq.position.set(-6.5 + i, 0, -0.5 + j);
+        line.add(sq);
+      }
+    }
+    const gold = new R.MeshBasicMaterial({ color: 0xffc63a });
+    for (const s of [-1, 1]) {
+      const post = new R.Mesh(new R.CylinderGeometry(0.22, 0.22, 7, 8), gold);
+      post.position.set(s * 7.6, 3.5, 0);
+      line.add(post);
+      const ball = new R.Mesh(new R.SphereGeometry(0.55, 10, 8), gold);
+      ball.position.set(s * 7.6, 7.2, 0);
+      line.add(ball);
+    }
+    /* Grid slot pads behind the line (race.js gridSlots layout). */
+    const padMat = new R.MeshBasicMaterial({
+      color: 0xffc63a, transparent: true, opacity: 0.35,
+      side: R.DoubleSide, depthWrite: false,
+    });
+    for (const slot of [
+      { lat: -3.6, back: 6 }, { lat: 3.6, back: 6 }, { lat: 0, back: 12.5 },
+      { lat: -3.6, back: 19 }, { lat: 3.6, back: 19 },
+    ]) {
+      const pad = new R.Mesh(new R.CircleGeometry(2.4, 24), padMat);
+      pad.rotation.x = -Math.PI / 2;
+      /* local +z is behind the line (vehicles drive toward -z) */
+      pad.position.set(slot.lat, 0.05, slot.back);
+      line.add(pad);
+    }
+    group.add(line);
+  }
+
   /* ---------- emissive pulse: anything tagged userData.pulse ---------- */
   group.traverse(function (o) {
     if ((o.isMesh || o.isSprite) && o.userData && o.userData.pulse && o.material) {
